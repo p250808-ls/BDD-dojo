@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BDD 道場｜一個人開發的測試學習路線</title>
+<link rel="stylesheet" href="assets/style.css">
+<script type="module" src="assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar"></aside>
+<main>
+  <p class="eyebrow">總覽</p>
+  <h1>從「Given / When / Then」和「pytest TDD」入手</h1>
+  <p class="lead">前者是 BDD 的寫法，後者是 TDD 的基本功。不要一開始就學整套 ATDD 或 BDD 框架。</p>
+
+  <h2 id="why">為什麼這樣選</h2>
+  <table>
+    <thead><tr><th>方法</th><th>入門難度</th><th>一個人開發的效益</th><th>建議時機</th></tr></thead>
+    <tbody>
+      <tr class="pick"><td>Given / When / Then 寫法</td><td>很低，只要會寫中文</td><td>很高，馬上讓需求變清楚</td><td><strong>第一步</strong></td></tr>
+      <tr class="pick"><td>TDD（pytest）</td><td>中等</td><td>高，商業邏輯不怕改壞</td><td><strong>第二步</strong></td></tr>
+      <tr><td>E2E 測試（Playwright）</td><td>中等</td><td>中高，保護關鍵流程</td><td>第三步</td></tr>
+      <tr><td>BDD 框架（pytest-bdd、Cucumber）</td><td>偏高</td><td>偏低，主要價值在團隊溝通</td><td>有團隊再學</td></tr>
+      <tr><td>完整 ATDD 流程</td><td>高</td><td>低，需要多角色配合</td><td>先懂概念就好</td></tr>
+    </tbody>
+  </table>
+  <div class="note">
+    <p>BDD 和 ATDD 的價值有一大半在於「讓 PM、設計師、工程師講同一種語言」。一個人開發時這部分用不太到，所以<strong>學它的寫法，不必學它的工具</strong>。</p>
+  </div>
+
+  <h2 id="route">學習路線</h2>
+  <div class="grid">
+    <a class="card stage-card" href="stage1.html"><span class="tag">1–2 天</span><h3>1. 寫驗收條件</h3><p>用純文字列出情境，練習把空值、錯誤、邊界值也想到。附線上檢查器。</p></a>
+    <a class="card stage-card" href="stage2.html"><span class="tag">約 1–2 週</span><h3>2. pytest 練 TDD</h3><p>assert、fixture、parametrize；照「紅 → 綠 → 重構」一步一步走。</p></a>
+    <a class="card stage-card" href="stage3.html"><span class="tag">約 1 週</span><h3>3. 處理外部依賴</h3><p>用假物件和 mock 代替 LINE API、資料庫，測試不必真的連線。</p></a>
+    <a class="card stage-card" href="stage4.html"><span class="tag later">需要時再學</span><h3>4. E2E 測試</h3><p>Playwright 跑完整流程，只挑 3–5 條最重要的路徑。</p></a>
+  </div>
+
+  <h2 id="how">怎麼用這個網站</h2>
+  <ol>
+    <li>每一章最後有<strong>檢查清單</strong>，打勾會記在這台電腦的瀏覽器裡（不會上傳），左邊會顯示完成進度。</li>
+    <li>網站裡的程式碼都在 repo 的 <code>practice/</code> 資料夾，可以直接執行：</li>
+  </ol>
+  <div class="code"><span class="label">PowerShell 或終端機</span><pre>cd practice
+uv run --group dev pytest</pre></div>
+  <ol start="3">
+    <li>練習的順序：先看記帳範例學方法，再拿<a href="practice.html">我的長照專案的真實函式</a>自己練一次。</li>
+    <li>和 AI 一起練的方式見<a href="claude.html">搭配 Claude Code 的練法</a>：<strong>規格你寫，實作 AI 寫，測試把關</strong>。</li>
+  </ol>
+
+  <h2 id="map">repo 裡有什麼</h2>
+  <table>
+    <tbody>
+      <tr><td><code>site/</code></td><td>這個網站（純 HTML／CSS／JS，不用安裝任何東西）</td></tr>
+      <tr><td><code>practice/specs/</code></td><td>第 1 階段：Given / When / Then 範例</td></tr>
+      <tr><td><code>practice/ledger/</code>、<code>practice/tests/</code></td><td>第 2、3 階段：記帳範例的實作與測試</td></tr>
+      <tr><td><code>practice/e2e/</code></td><td>第 4 階段：用 Playwright 測這個網站本身</td></tr>
+      <tr><td><code>practice/exercises/</code></td><td>練習題：民國生日解析（取自我的長照專案）</td></tr>
+      <tr><td><code>practice/solutions/</code></td><td>練習題參考解答（做完再看）</td></tr>
+    </tbody>
+  </table>
+
+  <nav class="pager"><a class="next" href="stage1.html"><small>下一章</small>1. 寫驗收條件 →</a></nav>
+</main>
+</div>
+</body>
+</html>

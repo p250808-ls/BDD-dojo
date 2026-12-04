@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 2 階段：pytest 練 TDD｜BDD 道場</title>
+<link rel="stylesheet" href="assets/style.css">
+<script type="module" src="assets/app.js"></script>
+<script type="module">
+  import { mount } from "./assets/stepper.js";
+  mount(document.querySelector(".stepper"));
+</script>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar"></aside>
+<main>
+  <p class="eyebrow">第 2 階段・約 1–2 週</p>
+  <h1>用 pytest 練 TDD</h1>
+  <p class="lead">把第 1 階段的每個情境轉成一個測試函式，嚴格照「紅 → 綠 → 重構」走幾次，養成習慣。</p>
+
+  <div class="flow" aria-label="TDD 循環">
+    <span class="phase red">紅：寫一個會失敗的測試</span><span class="arrow">→</span>
+    <span class="phase green">綠：用最少的程式讓它通過</span><span class="arrow">→</span>
+    <span class="phase refactor">重構：整理程式，測試保持綠</span><span class="arrow">↺</span>
+  </div>
+
+  <div class="warn">
+    <p><strong>這個階段只測純邏輯函式</strong>：解析輸入、計算金額、分類判斷。輸入一樣、輸出就一樣，不碰資料庫、LINE API、檔案、現在時間。外部依賴留到第 3 階段。</p>
+  </div>
+
+  <h2 id="setup">準備</h2>
+  <p>需要 Python 3.12 以上和 <a href="https://docs.astral.sh/uv/">uv</a>。在 repo 的 <code>practice/</code> 資料夾：</p>
+  <div class="code"><span class="label">終端機</span><pre>cd practice
+uv run --group dev pytest            # 跑全部
+uv run --group dev pytest -k 邊界     # 只跑名稱有「邊界」的測試
+uv run --group dev pytest -x         # 遇到第一個失敗就停</pre></div>
+
+  <h2 id="basics">pytest 三個基本語法</h2>
+
+  <h3>1. assert：Then 就是斷言</h3>
+  <p>不用學一堆 <code>assertEqual</code>，直接用 Python 的 <code>assert</code>。失敗時 pytest 會把兩邊的值都印出來。</p>
+  <div class="code"><span class="label">tests/test_parser.py</span><pre>def test_正常輸入_記錄餐飲支出():                   <span class="cm"># 情境 1</span>
+    result = parse_expense("午餐 120")               <span class="cm"># When</span>
+    assert result == Expense("午餐", "餐飲", 120)    <span class="cm"># Then</span></pre></div>
+  <p>預期「會丟出錯誤」時用 <code>pytest.raises</code>：</p>
+  <div class="code"><pre>def test_金額不是數字():                             <span class="cm"># 情境 4</span>
+    with pytest.raises(ExpenseError, match="金額請輸入數字"):
+        parse_expense("午餐 一百")</pre></div>
+
+  <h3>2. parametrize：同一個規則、很多組例子</h3>
+  <p>邊界值、錯誤輸入通常是「同一個檢查，換不同的值」。用 <code>parametrize</code> 一次列出來，每組會變成一個獨立的測試。</p>
+  <div class="code"><pre>@pytest.mark.parametrize(("text", "message"), [
+    ("午餐 一百", "金額請輸入數字"),
+    ("午餐 0", "金額要大於 0"),
+    ("午餐 -50", "金額要大於 0"),
+], ids=["國字金額", "零元", "負數"])
+def test_輸入錯誤要回覆原因(text, message):
+    with pytest.raises(ExpenseError) as exc:
+        parse_expense(text)
+    assert str(exc.value) == message</pre></div>
+
+  <h3>3. fixture：Given 的準備工作</h3>
+  <p>好幾個測試都需要同樣的前提時，把它寫成 fixture，測試函式的參數寫上同名就會自動拿到。</p>
+  <div class="code"><pre>@pytest.fixture
+def today():
+    return date(2026, 12, 4)                 <span class="cm"># Given 今天是 2026-12-04</span>
+
+
+def test_今天出生可以(today):
+    assert parse_birth("115/12/4", today) == today</pre></div>
+
+  <h2 id="mapping">情境怎麼對應到測試</h2>
+  <table>
+    <thead><tr><th>驗收條件</th><th>測試裡的位置</th></tr></thead>
+    <tbody>
+      <tr><td>情境名稱</td><td>測試函式名稱（pytest 可以用中文命名）</td></tr>
+      <tr><td>Given</td><td>fixture，或測試開頭的準備程式；純函式常常不需要</td></tr>
+      <tr><td>When</td><td>呼叫一次要測的函式</td></tr>
+      <tr><td>Then</td><td><code>assert</code> 或 <code>pytest.raises</code></td></tr>
+      <tr><td>同一規則的多組值</td><td><code>parametrize</code></td></tr>
+    </tbody>
+  </table>
+  <div class="note">
+    <p>記帳範例的「Given 使用者已登入」在 <code>parse_expense</code> 的測試裡用不到：解析文字的函式不需要知道有沒有登入。登入檢查放在第 3 階段的 <code>handle_message</code>。<strong>把邏輯拆成純函式，測試就會簡單很多。</strong></p>
+  </div>
+
+  <h2 id="walkthrough">一步一步走：紅 → 綠 → 重構</h2>
+  <p>按「下一步」看記帳範例怎麼從零長出來。每一步都很小，這就是重點。</p>
+  <div class="card stepper">
+    <div class="steps" role="group" aria-label="步驟"></div>
+    <p><span class="phase"></span> <strong class="s-title"></strong></p>
+    <p class="s-text"></p>
+    <div class="code"><span class="label s-file"></span><pre class="s-code"></pre></div>
+    <div class="code"><span class="label">執行結果</span><pre class="s-run"></pre></div>
+    <p class="s-why" style="color:var(--muted)"></p>
+    <div class="btn-row">
+      <button class="btn" type="button" data-act="prev">← 上一步</button>
+      <span class="s-count" style="align-self:center;color:var(--muted)"></span>
+      <button class="btn primary" type="button" data-act="next">下一步 →</button>
+    </div>
+  </div>
+  <p>完成版在 <code>practice/ledger/parser.py</code> 和 <code>practice/tests/test_parser.py</code>（另外處理了空值、小數、全形數字）。想自己走一次：把 <code>parse_expense</code> 改成 <code>raise NotImplementedError</code>，再讓測試一條一條變綠。</p>
+
+  <h2 id="rules">新手常犯的錯</h2>
+  <ul>
+    <li><strong>先寫實作再補測試</strong>：測試會不知不覺配合程式現在的行為，而不是你要的行為。</li>
+    <li><strong>沒看過紅燈</strong>：測試一寫就綠，可能是根本沒呼叫到要測的程式。</li>
+    <li><strong>一次跨太大步</strong>：一次寫 5 個測試再寫實作，壞掉時不知道是哪裡。</li>
+    <li><strong>重構時順便加功能</strong>：重構和加功能分開做，才知道是哪一步改壞的。</li>
+  </ul>
+
+  <h2 id="done">這一章的檢查清單</h2>
+  <ul class="checklist" data-key="stage2">
+    <li><label><input type="checkbox"><span>在 <code>practice/</code> 跑過 <code>uv run --group dev pytest</code>，看到全部通過</span></label></li>
+    <li><label><input type="checkbox"><span>會用 <code>assert</code>、<code>pytest.raises</code>、<code>parametrize</code>、fixture</span></label></li>
+    <li><label><input type="checkbox"><span>把第 1 階段自己寫的情境，每一個轉成一個測試函式</span></label></li>
+    <li><label><input type="checkbox"><span>每個測試都先看到紅燈，才寫實作</span></label></li>
+    <li><label><input type="checkbox"><span>至少完整走過 3 次「紅 → 綠 → 重構」</span></label></li>
+  </ul>
+
+  <nav class="pager">
+    <a href="stage1.html"><small>上一章</small>← 1. 寫驗收條件</a>
+    <a class="next" href="stage3.html"><small>下一章</small>3. 處理外部依賴 →</a>
+  </nav>
+</main>
+</div>
+</body>
+</html>

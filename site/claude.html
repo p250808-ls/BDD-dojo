@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>搭配 Claude Code 的練法｜BDD 道場</title>
+<link rel="stylesheet" href="assets/style.css">
+<script type="module" src="assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar"></aside>
+<main>
+  <p class="eyebrow">練習</p>
+  <h1>搭配 Claude Code 的練法</h1>
+  <p class="lead">你掌握規格，AI 負責實作，測試負責把關。這也是在實際練習 Spec-Driven Development。</p>
+
+  <div class="flow" aria-label="分工">
+    <span class="phase refactor">你：寫規格</span><span class="arrow">→</span>
+    <span class="phase refactor">AI：轉成測試，你檢查</span><span class="arrow">→</span>
+    <span class="phase red">紅</span><span class="arrow">→</span>
+    <span class="phase green">AI：實作到綠</span><span class="arrow">→</span>
+    <span class="phase refactor">AI：重構，仍要綠</span>
+  </div>
+
+  <h2 id="step1">1. 自己寫 Given / When / Then</h2>
+  <div class="warn"><p><strong>這一步不要交給 AI。</strong>它是在練你的需求思考：0 元算不算、上限多少、錯誤時回什麼話，這些只有你能決定。AI 幫你想，你就少練了最重要的部分。</p></div>
+  <p>寫完可以先貼到<a href="stage1.html#checker">檢查器</a>看格式和邊界值有沒有漏。</p>
+
+  <h2 id="step2">2. 請 Claude Code 把情境轉成 pytest 測試</h2>
+  <div class="code"><span class="label">給 Claude Code 的指令</span><pre>請把 exercises/roc_birth/規格.md 的每個情境轉成 pytest 測試，寫在
+exercises/roc_birth/test_roc_birth.py。
+
+規則：
+- 一個情境對應一個測試函式（同規則多組值可以用 parametrize），註解標情境編號
+- 測試名稱用中文，寫出情境
+- 只寫測試，不要寫實作，也不要改 roc_birth.py
+- 規格沒寫到的行為不要自己加；覺得規格有漏洞，列出來問我</pre></div>
+  <p>收到之後，<strong>逐條檢查測試寫的是不是你要的行為</strong>：</p>
+  <ul class="checklist">
+    <li><label><input type="checkbox"><span>每個情境都有對應的測試，沒有多也沒有少</span></label></li>
+    <li><label><input type="checkbox"><span>assert 檢查的值和規格的 Then 一字不差（錯誤訊息尤其要對）</span></label></li>
+    <li><label><input type="checkbox"><span>沒有偷偷加規格以外的假設</span></label></li>
+  </ul>
+
+  <h2 id="step3">3. 執行測試，確認全部失敗（紅）</h2>
+  <div class="code"><pre>uv run --group dev pytest exercises</pre></div>
+  <p>失敗的原因應該是 <code>NotImplementedError</code>，不是語法錯誤或 import 錯誤。看過紅燈，再請它寫實作：</p>
+  <div class="code"><span class="label">給 Claude Code 的指令</span><pre>測試已經確認全部失敗。請實作 exercises/roc_birth/roc_birth.py，讓
+uv run --group dev pytest exercises 全部通過。
+
+規則：
+- 不可以修改測試檔
+- 只寫讓測試通過需要的程式
+- 完成後貼出 pytest 的執行結果</pre></div>
+  <div class="tip"><p><strong>「不可以修改測試檔」很重要。</strong>測試是你的規格，AI 改測試讓它通過，等於改了需求。如果它說測試寫錯了，回到第 2 步由你決定。</p></div>
+
+  <h2 id="step4">4. 請它重構，並確認測試仍然全部通過</h2>
+  <div class="code"><span class="label">給 Claude Code 的指令</span><pre>測試全綠了。請重構 roc_birth.py，讓它更好讀（例如拆小函式、常數取名），
+行為完全不變、不可以改測試。每改一步跑一次測試，最後貼出結果，
+並說明你改了哪些地方、為什麼。</pre></div>
+
+  <h2 id="why">為什麼這樣分工</h2>
+  <table>
+    <thead><tr><th>誰</th><th>負責</th><th>因為</th></tr></thead>
+    <tbody>
+      <tr><td>你</td><td>規格、檢查測試</td><td>需求只有你知道；這也是你要練的能力</td></tr>
+      <tr><td>AI</td><td>寫測試程式、實作、重構</td><td>打字和語法交給它，速度快</td></tr>
+      <tr><td>測試</td><td>把關</td><td>AI 寫的程式你不必一行一行讀，測試通過就代表符合你寫的規格</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="done">這一章的檢查清單</h2>
+  <ul class="checklist" data-key="claude">
+    <li><label><input type="checkbox"><span>用這 4 步完成一次練習題</span></label></li>
+    <li><label><input type="checkbox"><span>抓到過一次 AI 寫的測試和你的規格不一樣</span></label></li>
+    <li><label><input type="checkbox"><span>拒絕過一次 AI 修改測試檔</span></label></li>
+    <li><label><input type="checkbox"><span>在自己的專案用同樣流程加一個小功能</span></label></li>
+  </ul>
+
+  <nav class="pager">
+    <a href="practice.html"><small>上一章</small>← 練習素材</a>
+    <a class="next" href="index.html"><small>回到</small>總覽 →</a>
+  </nav>
+</main>
+</div>
+</body>
+</html>

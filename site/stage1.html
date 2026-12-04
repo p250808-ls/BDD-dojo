@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 階段：寫驗收條件｜BDD 道場</title>
+<link rel="stylesheet" href="assets/style.css">
+<script type="module" src="assets/app.js"></script>
+<script type="module">
+  import { mount } from "./assets/checker.js";
+  mount(document.querySelector(".checker"));
+</script>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar"></aside>
+<main>
+  <p class="eyebrow">第 1 階段・1–2 天就會</p>
+  <h1>寫驗收條件：Given / When / Then</h1>
+  <p class="lead">挑一個你手上的功能，用純文字列出「在什麼狀況下、做了什麼、應該看到什麼」。不用裝任何工具。</p>
+
+  <h2 id="three">三個關鍵字</h2>
+  <table>
+    <thead><tr><th>關鍵字</th><th>意思</th><th>寫的時候問自己</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Given</strong>（前提）</td><td>開始之前，系統和使用者是什麼狀態</td><td>已登入嗎？資料庫裡已經有什麼？今天是幾號？</td></tr>
+      <tr><td><strong>When</strong>（動作）</td><td>使用者做了<strong>一件</strong>事</td><td>實際輸入的值是什麼？寫出來，不要寫「輸入金額」</td></tr>
+      <tr><td><strong>Then</strong>（結果）</td><td>看得到、可以檢查的結果</td><td>回覆哪一句話？存了哪一筆資料？不要寫「正常運作」</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="example">範例：新增一筆支出</h2>
+  <div class="code"><span class="label">practice/specs/01_新增一筆支出.md（節錄）</span><pre class="gwt">功能：新增一筆支出
+情境 1：正常輸入
+  <span class="kw">Given</span> 使用者已登入
+  <span class="kw">When</span>  輸入「午餐 120」
+  <span class="kw">Then</span>  記錄一筆餐飲支出 120 元
+
+情境 2：金額不是數字
+  <span class="kw">Given</span> 使用者已登入
+  <span class="kw">When</span>  輸入「午餐 一百」
+  <span class="kw">Then</span>  回覆「金額請輸入數字」</pre></div>
+
+  <h2 id="edges">重點：把例外也列出來</h2>
+  <p>只寫「正常輸入」誰都會。驗收條件真正的價值是逼你在寫程式<strong>之前</strong>想清楚這些：</p>
+  <table>
+    <thead><tr><th>類型</th><th>記帳的例子</th><th>你要決定</th></tr></thead>
+    <tbody>
+      <tr><td>空值</td><td>「」、只有空白、「午餐」（沒有金額）</td><td>回覆什麼提示？</td></tr>
+      <tr><td>格式錯誤</td><td>「午餐 一百」、「午餐 12元」、「午餐 120.5」</td><td>要不要幫忙轉換？還是請使用者重打？</td></tr>
+      <tr><td>邊界值：0</td><td>「午餐 0」</td><td>0 元算不算一筆？</td></tr>
+      <tr><td>邊界值：負數</td><td>「午餐 -50」</td><td>退款要不要支援？</td></tr>
+      <tr><td>邊界值：超大</td><td>「午餐 1000001」</td><td>上限多少？剛好等於上限可不可以？</td></tr>
+      <tr><td>前提不成立</td><td>還沒登入</td><td>要擋在哪一層？</td></tr>
+    </tbody>
+  </table>
+  <div class="tip">
+    <p><strong>邊界值要兩邊都寫。</strong>上限是 1,000,000，就寫「剛好 1,000,000 → 可以」和「1,000,001 → 不行」兩個情境。程式最常錯的地方就是 <code>&lt;</code> 和 <code>&lt;=</code>。</p>
+  </div>
+  <div class="note">
+    <p>完整的 13 個情境在 <code>practice/specs/01_新增一筆支出.md</code>，第 2 階段會把每一個轉成一個測試函式。</p>
+  </div>
+
+  <h2 id="checker">動手寫：驗收條件檢查器</h2>
+  <p>在下面寫你自己的功能（或先按「載入範例」看看）。檢查器會看每個情境是否有 When／Then、Then 夠不夠具體，以及常見的邊界有沒有想到。內容只存在你的瀏覽器裡。</p>
+  <div class="card checker">
+    <label for="gwt-input" class="summary">你的驗收條件</label>
+    <textarea id="gwt-input" spellcheck="false" placeholder="功能：……
+
+情境 1：……
+  Given ……
+  When  輸入「……」
+  Then  回覆「……」"></textarea>
+    <div class="btn-row">
+      <button class="btn primary" type="button" data-act="check">檢查</button>
+      <button class="btn" type="button" data-act="example">載入範例</button>
+      <button class="btn" type="button" data-act="clear">清空</button>
+    </div>
+    <div class="result" aria-live="polite"></div>
+  </div>
+
+  <h2 id="done">這一章的檢查清單</h2>
+  <ul class="checklist" data-key="stage1">
+    <li><label><input type="checkbox"><span>能說出 Given、When、Then 各自寫什麼</span></label></li>
+    <li><label><input type="checkbox"><span>挑了一個自己手上的功能，寫出至少 5 個情境（不靠 AI）</span></label></li>
+    <li><label><input type="checkbox"><span>情境裡有空值、格式錯誤、0、負數、超大值</span></label></li>
+    <li><label><input type="checkbox"><span>每個 Then 都寫成看得到的結果（實際的回覆文字或資料）</span></label></li>
+    <li><label><input type="checkbox"><span>邊界值兩邊都有寫（剛好可以／剛好不行）</span></label></li>
+  </ul>
+
+  <nav class="pager">
+    <a href="index.html"><small>上一章</small>← 總覽</a>
+    <a class="next" href="stage2.html"><small>下一章</small>2. pytest 練 TDD →</a>
+  </nav>
+</main>
+</div>
+</body>
+</html>
