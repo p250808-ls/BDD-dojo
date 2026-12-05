@@ -59,4 +59,15 @@ uv run --group e2e pytest e2e             # E2E：用瀏覽器測這個網站
 
 學習進度存在瀏覽器的 localStorage，不會上傳。
 
-建議在 GitHub 替 `main` 開啟分支保護，要求 `ci` 的檢查通過才能合併。
+### 替 `main` 開分支保護（只要做一次）
+
+repo 的 **Settings → Rules → Rulesets → New branch ruleset**：
+
+1. Enforcement status 選 **Active**；Target branches 選 **Include default branch**。
+2. 勾 **Restrict deletions**、**Block force pushes**。
+3. 勾 **Require a pull request before merging**，**Required approvals 設 0**（只有你一個人時，自己不能核准自己的 PR）。
+4. 勾 **Require status checks to pass**，按 **Add checks** 打字搜尋，加入 CI 的三個檢查：
+   「規格、靜態檢查、覆蓋率、變異測試」「E2E（用瀏覽器走一遍關鍵流程）」「起手包本身也要能跑」。
+5. 按 **Create**。之後檢查沒全綠，PR 的合併按鈕就按不下去。
+
+注意：**私人 repo 要 GitHub Pro 以上才能用**；免費帳號的私人 repo 沒有這道強制關卡，只能靠「一律開 PR、看報表再合併」。
