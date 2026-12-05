@@ -54,7 +54,8 @@ uv run --group e2e pytest e2e             # E2E：用瀏覽器測這個網站
 | `practice/solutions/` | 參考解答（做完再看） | — |
 | `practice/tools/report.py` | 中文報表 | 關卡 |
 | `.github/workflows/ci.yml` | 自動關卡、部署、上線後冒煙測試 | 改動要你同意 |
-| `.claude/` | Claude Code 守門員設定 | 改動要你同意 |
+| `.claude/` | Claude Code 守門員設定（權限 ask 規則＋Hook） | 改動要你同意 |
+| `starter/` | 新專案起手包：全域 CLAUDE.md、apply-gatekeeper 技能、專案範本 | 帶到你自己的專案 |
 
 學習進度存在瀏覽器的 localStorage，不會上傳。
 

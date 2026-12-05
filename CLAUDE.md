@@ -46,5 +46,6 @@ uv run --group dev pytest exercises                                 # 練習題�
 - `practice/ledger/`：記帳範例程式（你的）
 - `practice/tools/report.py`：中文報表（關卡的一部分）
 - `.github/workflows/ci.yml`：全部檢查通過、而且是 main，才部署；部署後冒煙測試
+- `starter/`：新專案起手包（`global/` 給使用者電腦、`project/` 給新專案）。改了守門員、報表或 CI 時，記得同步這裡的副本；CI 的 starter 工作會檢查它能跑。
 - `site/`：純靜態網站（HTML／CSS／原生 JS 模組），不引入外部 CDN 或套件。改了檢查器或步驟元件，要跑 E2E。
 - 使用者還沒做完練習前，不要主動引用 `practice/solutions/` 的內容。

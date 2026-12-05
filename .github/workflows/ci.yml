@@ -1,5 +1,5 @@
 # 防止「改 A 壞 B」的自動關卡。
-# 每次 push 或開 PR：跑全部規格（迴歸測試）＋靜態檢查＋覆蓋率＋變異測試＋E2E，產生中文報表。
+# 每次 push 或開 PR：跑全部規格（迴歸測試）＋靜態檢查＋覆蓋率＋變異測試＋E2E，產生中文報表；起手包也一起檢查。
 # 只有全部通過、而且是 main 分支，才會部署；部署後再自動打開網站檢查一次（冒煙測試）。
 name: ci
 on:
@@ -113,9 +113,28 @@ jobs:
       - name: E2E 規格
         run: uv run --group e2e pytest e2e
 
+  starter:
+    name: 起手包本身也要能跑
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: starter/project
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: 靜態檢查
+        run: uv run --group dev ruff check .
+      - name: 範例規格＋覆蓋率
+        run: uv run --group dev pytest --cov
+      - name: 變異測試
+        run: |
+          uv run --group dev --group mutation mutmut run
+          uv run --group mutation mutmut export-cicd-stats
+          python3 -c "import json,sys;d=json.load(open('mutants/mutmut-cicd-stats.json'));print(d);sys.exit(1 if d['survived'] or d['no_tests'] else 0)"
+
   deploy:
     name: 部署網站（只有全部通過才會跑）
-    needs: [check, e2e]
+    needs: [check, e2e, starter]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -144,7 +163,7 @@ jobs:
         env:
           URL: ${{ needs.deploy.outputs.url }}
         run: |
-          for page in index.html stage1.html stage2.html stage3.html stage4.html practice.html claude.html; do
+          for page in index.html stage1.html stage2.html stage3.html stage4.html rules.html practice.html claude.html; do
             ok=""
             for _ in 1 2 3 4 5 6; do
               if curl -fsS "${URL}${page}" | grep -q "AI 開發守門員"; then ok=1; break; fi
