@@ -1,11 +1,12 @@
 // 共用：側欄、複製按鈕、學習進度（存在瀏覽器的 localStorage，不會上傳）
 const PAGES = [
   { href: "index.html", step: "★", title: "總覽與測試方法地圖" },
-  { href: "stage1.html", step: "1", title: "寫規格", key: "stage1" },
-  { href: "stage2.html", step: "2", title: "讓規格自己檢查", key: "stage2" },
-  { href: "stage3.html", step: "3", title: "防止改 A 壞 B", key: "stage3" },
-  { href: "stage4.html", step: "4", title: "部署與上線後檢查", key: "stage4" },
-  { href: "rules.html", step: "5", title: "把規則交給 AI", key: "rules" },
+  { href: "ux.html", step: "1", title: "設計使用體驗", key: "ux" },
+  { href: "stage1.html", step: "2", title: "寫規格", key: "stage1" },
+  { href: "stage2.html", step: "3", title: "讓規格自己檢查", key: "stage2" },
+  { href: "stage3.html", step: "4", title: "防止改 A 壞 B", key: "stage3" },
+  { href: "stage4.html", step: "5", title: "部署與上線後檢查", key: "stage4" },
+  { href: "rules.html", step: "6", title: "把規則交給 AI", key: "rules" },
   { sep: "練習" },
   { href: "practice.html", step: "練", title: "練習素材：我的長照專案", key: "practice" },
   { href: "claude.html", step: "AI", title: "對 AI 說什麼", key: "claude" },
@@ -93,3 +94,12 @@ function setupCopy() {
 setupChecklists();
 renderSidebar();
 setupCopy();
+
+// 會出現捲軸的程式碼區塊，要能用鍵盤捲動（無障礙檢查會抓這一點）
+document.querySelectorAll("pre").forEach((pre) => {
+  if (pre.scrollWidth > pre.clientWidth || pre.scrollHeight > pre.clientHeight) {
+    pre.tabIndex = 0;
+    pre.setAttribute("role", "region");
+    pre.setAttribute("aria-label", pre.previousElementSibling?.textContent?.trim() || "程式碼");
+  }
+});

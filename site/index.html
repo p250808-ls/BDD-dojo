@@ -14,13 +14,13 @@
 <main>
   <p class="eyebrow">總覽</p>
   <h1>不會寫程式，也能讓 AI 開發不出錯</h1>
-  <p class="lead">這個網站寫給<strong>完全不會寫程式</strong>的開發者：程式的撰寫、測試、部署都交給 AI，你只做一件事——用中文寫清楚「什麼情況下，應該發生什麼事」。剩下的由自動檢查把關，確保 AI 改 A 的時候不會弄壞 B。</p>
+  <p class="lead">這個網站寫給<strong>完全不會寫程式</strong>的開發者：程式的撰寫、測試、部署都交給 AI，你只做兩件事：用拖拉的方式畫出「使用者怎麼用」，再用中文寫清楚「什麼情況下，應該發生什麼事」。剩下的由自動檢查把關，確保 AI 改 A 的時候不會弄壞 B。</p>
 
   <h2 id="split">分工：你寫規格，AI 寫程式，自動檢查把關</h2>
   <table>
     <thead><tr><th>誰</th><th>負責</th><th>為什麼</th></tr></thead>
     <tbody>
-      <tr><td><strong>你</strong></td><td>寫規格（中文的 假設／當／那麼）、看中文報表、決定能不能合併</td><td>需求只有你知道。這是唯一不能交給 AI 的部分</td></tr>
+      <tr><td><strong>你</strong></td><td>設計使用體驗（拖拉畫面與流程）、寫規格（中文的 假設／當／那麼）、看中文報表、決定能不能合併</td><td>需求只有你知道。這是唯一不能交給 AI 的部分</td></tr>
       <tr><td><strong>AI</strong>（Claude Code）</td><td>寫程式、接上規格的每一句、重構、部署</td><td>打字和語法交給它，速度快</td></tr>
       <tr><td><strong>自動檢查</strong>（GitHub Actions）</td><td>每次修改都重跑全部規格；任何一項沒過，就不准合併、不准上線</td><td>你不用讀程式碼，也知道 AI 有沒有做對、有沒有改壞別的地方</td></tr>
     </tbody>
@@ -29,11 +29,12 @@
 
   <h2 id="route">學習路線</h2>
   <div class="grid">
-    <a class="card stage-card" href="stage1.html"><span class="tag">最重要</span><h3>1. 寫規格</h3><p>用中文列出場景，把空值、錯誤、邊界值也想到；同一個規則用「例子」表格一次列多組。附線上檢查器。</p></a>
-    <a class="card stage-card" href="stage2.html"><span class="tag">看得懂報表</span><h3>2. 讓規格自己檢查</h3><p>紅 → 綠 → 重構，從你的角度走一遍：你對 AI 說什麼、報表會告訴你什麼。</p></a>
-    <a class="card stage-card" href="stage3.html"><span class="tag">安心的來源</span><h3>3. 防止改 A 壞 B</h3><p>迴歸測試、規格鎖、變異測試、覆蓋率、靜態檢查：五道自動關卡各擋什麼。</p></a>
-    <a class="card stage-card" href="stage4.html"><span class="tag">上線</span><h3>4. 部署與上線後檢查</h3><p>開分支、看 PR 報表、按合併；全綠才部署，上線後再自動檢查一次。</p></a>
-    <a class="card stage-card" href="rules.html"><span class="tag">帶著走</span><h3>5. 把規則交給 AI</h3><p>全域與專案 CLAUDE.md、強制的權限設定與守門員；用起手包一次套到新專案。</p></a>
+    <a class="card stage-card" href="ux.html"><span class="tag">先想使用者</span><h3>1. 設計使用體驗</h3><p>用拖拉的工作台畫出畫面、五種狀態和流程；自動產生文案表和中文畫面規格，避免之後大改。</p></a>
+    <a class="card stage-card" href="stage1.html"><span class="tag">最重要</span><h3>2. 寫規格</h3><p>用中文列出場景，把空值、錯誤、邊界值也想到；同一個規則用「例子」表格一次列多組。附線上檢查器。</p></a>
+    <a class="card stage-card" href="stage2.html"><span class="tag">看得懂報表</span><h3>3. 讓規格自己檢查</h3><p>紅 → 綠 → 重構，從你的角度走一遍：你對 AI 說什麼、報表會告訴你什麼。</p></a>
+    <a class="card stage-card" href="stage3.html"><span class="tag">安心的來源</span><h3>4. 防止改 A 壞 B</h3><p>迴歸測試、規格鎖、變異測試、覆蓋率、靜態檢查：五道自動關卡各擋什麼。</p></a>
+    <a class="card stage-card" href="stage4.html"><span class="tag">上線</span><h3>5. 部署與上線後檢查</h3><p>開分支、看 PR 報表、按合併；全綠才部署，上線後再自動檢查一次。</p></a>
+    <a class="card stage-card" href="rules.html"><span class="tag">帶著走</span><h3>6. 把規則交給 AI</h3><p>全域與專案 CLAUDE.md、強制的權限設定與守門員；用起手包一次套到新專案。</p></a>
   </div>
 
   <h2 id="methods">測試方法地圖</h2>
@@ -44,7 +45,9 @@
       <tr><td><strong>驗收測試</strong>（中文規格直接執行）</td><td>系統的行為符不符合你的需求</td><td>你</td><td>寫場景、決定預期結果</td></tr>
       <tr><td><strong>例子表格</strong>（場景大綱）</td><td>同一條規則的很多組輸入</td><td>你</td><td>在表格加一列就是一個新檢查</td></tr>
       <tr><td><strong>單元測試</strong></td><td>程式內部的小零件</td><td>AI</td><td>不用看</td></tr>
-      <tr><td><strong>E2E 測試</strong>（Playwright）</td><td>打開真的瀏覽器走一遍關鍵流程</td><td>你寫場景，AI 接程式</td><td>只挑 3–5 條最重要的流程</td></tr>
+      <tr><td><strong>可用性測試</strong>（找人試用）</td><td>真的使用者能不能順利完成任務、卡在哪裡</td><td>你</td><td>找 3～5 人照任務操作，你只看不教</td></tr>
+      <tr><td><strong>E2E 測試</strong>（Playwright）</td><td>打開真的瀏覽器走一遍關鍵流程</td><td>你寫場景（可由設計工作台產生），AI 接程式</td><td>只挑 3–5 條最重要的流程</td></tr>
+      <tr><td><strong>無障礙檢查</strong>（axe）</td><td>字的對比、按鈕和欄位有沒有名稱，讓長輩和用輔助工具的人也能用</td><td>自動</td><td>有問題時請 AI 修正</td></tr>
       <tr><td><strong>迴歸測試</strong></td><td>每次修改都重跑<em>全部</em>規格，舊功能有沒有被改壞</td><td>自動</td><td>看報表是不是全綠</td></tr>
       <tr><td><strong>變異測試</strong>（mutmut）</td><td>故意把程式改壞，測試抓不抓得到——檢查「測試本身有沒有用」</td><td>自動</td><td>沒抓到的地方，請 AI 建議補哪個場景</td></tr>
       <tr><td><strong>覆蓋率</strong></td><td>有多少程式碼被測試跑到；沒跑到的就沒人把關</td><td>自動</td><td>低於 100% 就不准合併</td></tr>
@@ -66,6 +69,7 @@
   <table>
     <thead><tr><th>路徑</th><th>內容</th><th>誰負責</th></tr></thead>
     <tbody>
+      <tr><td><code>site/ux.html</code></td><td>拖拉式設計工作台：畫面、狀態、流程 → 文案表與畫面規格</td><td>你</td></tr>
       <tr><td><code>practice/specs/*.feature</code></td><td>規格（範例：新增一筆支出）</td><td>你</td></tr>
       <tr><td><code>practice/exercises/*/規格.feature</code></td><td>練習題：民國生日解析</td><td>你</td></tr>
       <tr><td><code>practice/ledger/</code>、<code>practice/tests/</code></td><td>程式，以及把規格接到程式的步驟</td><td>AI</td></tr>
@@ -78,7 +82,7 @@
   </table>
 
   <nav class="pager">
-    <a class="next" href="stage1.html"><small>下一章</small>1. 寫規格 →</a>
+    <a class="next" href="ux.html"><small>下一章</small>1. 設計使用體驗 →</a>
   </nav>
 </main>
 </div>

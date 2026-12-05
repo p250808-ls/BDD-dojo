@@ -6,6 +6,7 @@ page 是 pytest-playwright 提供的瀏覽器分頁；site_url 在 conftest.py�
 import re
 
 import pytest
+from axe_playwright_python.sync_playwright import Axe
 from playwright.sync_api import Page, expect
 from pytest_bdd import given, parsers, scenarios, then, when
 
@@ -13,7 +14,8 @@ pytestmark = pytest.mark.e2e
 
 scenarios("網站.feature")
 
-CHAPTERS = {"總覽": "index.html", "寫規格": "stage1.html"}
+CHAPTERS = {"總覽": "index.html", "寫規格": "stage1.html", "設計使用體驗": "ux.html"}
+PAGES = ["index", "ux", "stage1", "stage2", "stage3", "stage4", "rules", "practice", "claude"]
 SPEC_BOX = "你的規格"
 
 
@@ -85,3 +87,69 @@ def _still_checked(page: Page):
 @then(parsers.re(r"側欄顯示「(?P<text>.+)」"))
 def _sidebar_show(page: Page, text):
     expect(page.get_by_test_id("total-progress")).to_contain_text(text)
+
+
+# ---------- 設計使用體驗工作台 ----------
+@given(parsers.re(r"把「(?P<part>.+)」拖到「(?P<screen>.+)」"))
+@when(parsers.re(r"把「(?P<part>.+)」拖到「(?P<screen>.+)」"))
+def _drag_part(page: Page, part, screen):
+    page.locator(".ux-palette-item", has_text=part).first.drag_to(page.get_by_test_id(f"drop-{screen}"))
+
+
+@when(parsers.re(r"把「(?P<src>.+)」的按鈕連結拖到「(?P<dst>.+)」"))
+def _drag_link(page: Page, src, dst):
+    page.get_by_test_id(f"drop-{src}").locator(".ux-link-handle").first.drag_to(page.get_by_test_id(f"drop-{dst}"))
+
+
+def _show(page: Page, tab):
+    page.locator(".ux-out-tab", has_text=tab).first.click()
+
+
+@then(parsers.re(r"UX 檢查顯示「(?P<text>.+)」"))
+def _check_shows(page: Page, text):
+    _show(page, "UX 檢查")
+    expect(page.get_by_test_id("ux-checks")).to_contain_text(text)
+
+
+@then(parsers.re(r"UX 檢查不再顯示「(?P<text>.+)」"))
+def _check_not(page: Page, text):
+    _show(page, "UX 檢查")
+    expect(page.get_by_test_id("ux-checks")).not_to_contain_text(text)
+
+
+@then(parsers.re(r"畫面規格包含「(?P<text>.+)」"))
+def _feature_has(page: Page, text):
+    page.get_by_role("button", name="畫面規格", exact=True).click()
+    expect(page.get_by_test_id("ux-feature")).to_contain_text(text)
+
+
+@then(parsers.re(r"文案表有「(?P<text>.+)」"))
+def _copy_has(page: Page, text):
+    page.get_by_role("button", name="文案表", exact=True).click()
+    expect(page.get_by_test_id("ux-copy")).to_contain_text(text)
+
+
+# ---------- 無障礙 ----------
+IMPACT = {"嚴重": "critical", "重大": "serious"}
+
+
+@pytest.fixture
+def axe_results():
+    return {}
+
+
+@when("用無障礙檢查打開每一頁")
+def _axe_all(page: Page, site_url, axe_results):
+    axe = Axe()
+    for name in PAGES:
+        page.goto(f"{site_url}/{name}.html")
+        page.wait_for_load_state("networkidle")
+        axe_results[name] = axe.run(page).response["violations"]
+
+
+@then(parsers.re(r"沒有「(?P<a>.+)」或「(?P<b>.+)」等級的問題"))
+def _axe_none(axe_results, a, b):
+    bad = {IMPACT[a], IMPACT[b]}
+    found = [f"{page}：{v['help']}（{len(v['nodes'])} 處）"
+             for page, vs in axe_results.items() for v in vs if v.get("impact") in bad]
+    assert not found, "無障礙問題：\n" + "\n".join(found)

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 章：設計使用體驗｜AI 開發守門員</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script type="module" src="assets/app.js"></script>
+<script type="module">
+  import { mount } from "./assets/ux-designer.js";
+  mount(document.querySelector(".ux-root"));
+</script>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar"></aside>
+<main class="wide">
+  <p class="eyebrow">第 1 章・寫規格之前</p>
+  <h1>設計使用體驗：先畫出使用者怎麼用</h1>
+  <p class="lead">規格管的是「規則對不對」；使用體驗（UX）管的是「使用者怎麼操作、看到什麼」。先把畫面和流程想好，AI 才不會一邊寫一邊猜畫面。等真的有人用了才發現流程不順，往往要大改程式；在這一步改，只是拖幾個方塊。</p>
+
+  <div class="warn"><p><strong>真實會發生的事：</strong>記帳原本設計成打一行「午餐 120」。試用後發現長輩不會這樣打，比較習慣先選「午餐」再輸入金額。如果一開始沒想清楚，規則和畫面又寫在一起，這個改動就得重寫一大半程式。</p></div>
+
+  <h2 id="steps">五個步驟</h2>
+  <ol>
+    <li><strong>寫一句「誰、要完成什麼」</strong>：例如「上班族在午餐後，用手機 10 秒內記一筆支出」。這句話決定畫面要多簡單。</li>
+    <li><strong>畫出畫面與流程</strong>：在下面的工作台把元件拖進畫面，再把按鈕拉到它通往的畫面。</li>
+    <li><strong>每個畫面想五種狀態</strong>：正常、空的、載入中、錯誤、成功。最常被漏掉、也最常造成大改的，就是「空的」和「錯誤」。</li>
+    <li><strong>找 3～5 個人試用</strong>：給他一個任務（「記一筆午餐 120」），你只看、不教，記下他卡住的地方，回來改設計。</li>
+    <li><strong>匯出交給 AI</strong>：下載「設計檔」和「畫面規格」，放進專案（見下方〈匯出之後〉）。</li>
+  </ol>
+
+  <h2 id="workbench">設計工作台</h2>
+  <p>從左邊把元件<strong>拖</strong>到手機畫面裡（也可以先點一下畫面裡的元件選取那個畫面，再按左邊的元件直接加入）。按鈕下方的「⇢ 拖去連結」可以拖到另一個畫面或某個狀態標籤上，設定按下去會到哪裡。內容只存在你的瀏覽器裡。</p>
+
+  <div class="ux-root">
+    <div class="ux-head">
+      <input class="ux-title" aria-label="功能名稱">
+      <button class="btn" type="button" data-act="example">載入記帳範例</button>
+      <button class="btn" type="button" data-act="import">匯入設計檔</button>
+      <button class="btn" type="button" data-act="download-json">下載設計檔</button>
+      <button class="btn" type="button" data-act="clear">清空</button>
+      <input type="file" accept=".json,application/json" hidden>
+    </div>
+    <p class="ux-status" role="status" aria-live="polite"></p>
+    <div class="ux">
+      <div class="ux-panel ux-palette">
+        <h3>元件</h3>
+        <div class="ux-palette-items"></div>
+      </div>
+      <div class="ux-board" aria-label="畫面與流程">
+        <svg class="ux-arrows" aria-hidden="true"><defs><marker id="ux-arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2f5d8a"></path></marker></defs></svg>
+        <div class="ux-board-inner"></div>
+      </div>
+      <div class="ux-panel ux-props">
+        <h3>選取的元件</h3>
+        <div class="ux-props-body"></div>
+      </div>
+    </div>
+    <div class="ux-panel ux-out">
+      <div class="btn-row">
+        <button class="btn ux-out-tab" type="button" data-tab="check">UX 檢查（<span class="ux-check-summary"></span>）</button>
+        <button class="btn ux-out-tab" type="button" data-tab="copy">文案表</button>
+        <button class="btn ux-out-tab" type="button" data-tab="feature">畫面規格</button>
+        <button class="btn" type="button" data-act="copy-feature">複製畫面規格</button>
+        <button class="btn primary" type="button" data-act="download-feature">下載畫面規格</button>
+      </div>
+      <div class="ux-out-body"></div>
+    </div>
+  </div>
+
+  <h2 id="states">五種狀態，各自要想什麼</h2>
+  <table>
+    <thead><tr><th>狀態</th><th>什麼時候</th><th>要決定</th></tr></thead>
+    <tbody>
+      <tr><td>正常</td><td>資料都在、一切順利</td><td>畫面上有什麼、按鈕通到哪裡</td></tr>
+      <tr><td>空的</td><td>第一次使用、還沒有資料</td><td>不要只留白：告訴使用者下一步該做什麼</td></tr>
+      <tr><td>載入中</td><td>等待資料或儲存</td><td>使用者知道系統有在動嗎？可以重按嗎？</td></tr>
+      <tr><td>錯誤</td><td>輸入錯了、網路斷了、資料讀不到</td><td>用使用者聽得懂的話說原因，以及怎麼辦</td></tr>
+      <tr><td>成功</td><td>動作完成</td><td>怎麼確認做好了、接下來可以做什麼</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="outputs">工作台會幫你產生什麼</h2>
+  <ul>
+    <li><strong>UX 檢查</strong>：例如「有輸入框，卻沒設計錯誤狀態」「有清單，卻沒設計空的狀態」「沒有任何按鈕通到這個畫面」。</li>
+    <li><strong>文案表</strong>：所有給使用者看的字集中成一張表。檢查口氣是否一致、有沒有錯字，比翻畫面快得多。</li>
+    <li><strong>畫面規格</strong>：把流程和狀態翻成中文的 假設／當／那麼。它是草稿，改成你要的說法再交給 AI；AI 會用 E2E 自動檢查每一句。</li>
+  </ul>
+
+  <h2 id="export">匯出之後：交給 AI</h2>
+  <ol>
+    <li>「下載設計檔」得到 <code>設計.json</code>，放到專案的 <code>ux/設計.json</code>。</li>
+    <li>「下載畫面規格」得到 <code>畫面.feature</code>，檢查、修改後放到 <code>specs/畫面.feature</code>。</li>
+    <li>對 AI 說：</li>
+  </ol>
+  <div class="code"><span class="label">給 Claude Code 的指令</span><pre>請照 ux/設計.json 做畫面，照 specs/畫面.feature 接上 E2E 檢查。
+規則：
+- 畫面程式和規則程式分開：規則（例如金額檢查）不准寫在畫面裡
+- 畫面上給使用者看的文字，集中放在一個文案檔
+- 不可以修改 .feature 檔和 ux/設計.json；覺得設計有問題，先跟我說
+完成後給我中文報表。</pre></div>
+
+  <h2 id="layers">為什麼這樣就不怕大改</h2>
+  <div class="code"><span class="label">兩層分開</span><pre>畫面層：照 ux/設計.json 做 ←─ 改版、換流程，只動這一層
+   │ 呼叫
+   ▼
+規則層：照 specs/*.feature 做 ←─ 規則測試保護；畫面改版時必須照樣全綠</pre></div>
+  <p>畫面怎麼改，規則都不動，所以規則測試在改版時會照樣全綠；如果不小心紅了，代表改畫面時動到了規則，馬上就知道。這就是「關注點分離」。</p>
+
+  <h2 id="further">要進一步設計：交給 Claude 白板或 Design</h2>
+  <p>工作台負責<strong>低保真</strong>：有哪些畫面、狀態、流程。要一起發想流程、細修版面和顏色，可以把設計檔交給其他工具：</p>
+  <div class="code"><span class="label">給 Claude 的指令（附上 設計.json）</span><pre>照這份 設計.json，把畫面和流程做成白板，讓我拖拉調整流程、加便條討論。
+
+照這份 設計.json，把每個畫面做成高保真的 Design 畫面，五種狀態都要畫出來。</pre></div>
+  <div class="tip"><p><strong>改完要回到工作台。</strong>白板和 Design 的改動不會自動變成規格。流程或狀態有變，回到這裡更新、重新下載畫面規格，自動檢查才會跟著新設計走。</p></div>
+
+  <h2 id="done">這一章的檢查清單</h2>
+  <ul class="checklist" data-key="ux">
+    <li><label><input type="checkbox"><span>寫出一句「誰、要完成什麼、在什麼情境」</span></label></li>
+    <li><label><input type="checkbox"><span>用工作台畫出所有畫面，按鈕都設定好去處</span></label></li>
+    <li><label><input type="checkbox"><span>每個畫面的「空的」和「錯誤」狀態都設計了，UX 檢查沒有 ✗</span></label></li>
+    <li><label><input type="checkbox"><span>找了至少 3 個人試用，並根據卡住的地方改過一次設計</span></label></li>
+    <li><label><input type="checkbox"><span>下載設計檔和畫面規格，放進專案交給 AI</span></label></li>
+  </ul>
+
+  <nav class="pager">
+    <a href="index.html"><small>上一章</small>← 總覽</a>
+    <a class="next" href="stage1.html"><small>下一章</small>2. 寫規格 →</a>
+  </nav>
+</main>
+</div>
+</body>
+</html>

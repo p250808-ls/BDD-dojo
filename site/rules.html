@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 5 章：把規則交給 AI｜AI 開發守門員</title>
+<title>第 6 章：把規則交給 AI｜AI 開發守門員</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 <script type="module" src="assets/app.js"></script>
@@ -12,7 +12,7 @@
 <div class="layout">
 <aside class="sidebar"></aside>
 <main>
-  <p class="eyebrow">第 5 章・帶到自己的專案</p>
+  <p class="eyebrow">第 6 章・帶到自己的專案</p>
   <h1>把規則交給 AI：CLAUDE.md 與設定</h1>
   <p class="lead">前四章的守門機制都放在這個 repo 裡。換到你自己的新專案，AI 不會自動知道這些規則——要把規則寫進它每次開工都會讀的地方。這一章講三個地方的差別，以及怎麼用起手包一次帶走。</p>
 
@@ -61,7 +61,8 @@
       "Edit(/.claude/**)",
       "Edit(pyproject.toml)",
       "Edit(/tools/report.py)",
-      "Edit(CLAUDE.md)"
+      "Edit(CLAUDE.md)",
+      "Edit(/ux/**)"
     ]
   }
 }</pre></div>
@@ -74,6 +75,7 @@
       <tr><td><code>Edit(pyproject.toml)</code></td><td>覆蓋率門檻等檢查設定</td></tr>
       <tr><td><code>Edit(/tools/report.py)</code></td><td>中文報表程式</td></tr>
       <tr><td><code>Edit(CLAUDE.md)</code></td><td>給 AI 的規則本身</td></tr>
+      <tr><td><code>Edit(/ux/**)</code></td><td>你用設計工作台做的畫面與流程設計</td></tr>
     </tbody>
   </table>
   <p><code>Edit</code> 規則同時涵蓋「修改」和「整個重寫」。依官方文件，「要先問」的規則一打開專案就生效，不用先按「信任這個資料夾」。</p>
@@ -107,7 +109,7 @@
 做完告訴我放在哪裡。</pre></div>
   <p><strong>之後每個新專案：</strong>在專案根目錄打開 Claude Code，說：</p>
   <div class="code"><span class="label">給 Claude Code 的指令</span><pre>幫這個專案套上守門員。</pre></div>
-  <p>它會先檢查會不會蓋到你原本的檔案、問你專案在做什麼，最後跑一次範例規格給你看中文報表。推上 GitHub 後，記得替 <code>main</code> 開分支保護（見<a href="stage3.html#flow">第 3 階段</a>）。</p>
+  <p>它會先檢查會不會蓋到你原本的檔案、問你專案在做什麼，最後跑一次範例規格給你看中文報表。推上 GitHub 後，記得替 <code>main</code> 開分支保護（見<a href="stage3.html#flow">第 4 章</a>）。</p>
 
   <h2 id="done">這一章的檢查清單</h2>
   <ul class="checklist" data-key="rules">
@@ -119,7 +121,7 @@
   </ul>
 
   <nav class="pager">
-    <a href="stage4.html"><small>上一章</small>← 4. 部署與上線後檢查</a>
+    <a href="stage4.html"><small>上一章</small>← 5. 部署與上線後檢查</a>
     <a class="next" href="practice.html"><small>下一章</small>練習素材 →</a>
   </nav>
 </main>

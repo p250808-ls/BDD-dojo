@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 4 階段：部署與上線後檢查｜AI 開發守門員</title>
+<title>第 5 章：部署與上線後檢查｜AI 開發守門員</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 <script type="module" src="assets/app.js"></script>
@@ -12,7 +12,7 @@
 <div class="layout">
 <aside class="sidebar"></aside>
 <main>
-  <p class="eyebrow">第 4 階段・上線</p>
+  <p class="eyebrow">第 5 章・上線</p>
   <h1>部署與上線後檢查</h1>
   <p class="lead">部署也交給 AI 和自動流程。你只需要知道三件事：什麼時候會上線、上線前檢查了什麼、上線後出事怎麼辦。</p>
 
@@ -44,12 +44,12 @@
   <div class="code"><span class="label">給 Claude Code 的指令</span><pre>線上版壞了：（貼上冒煙測試的結果或使用者回報的情況）
 請先開一個 PR，把 main 退回上一個正常的版本（git revert），讓網站恢復。
 恢復之後，再把這個問題寫成一個新場景給我看，我確認後再修。</pre></div>
-  <p>順序是<strong>先止血，再修</strong>：退回上一版一樣要走 PR 和關卡，綠了才部署。修正則照第 3 階段的「先寫場景，再修」。</p>
+  <p>順序是<strong>先止血，再修</strong>：退回上一版一樣要走 PR 和關卡，綠了才部署。修正則照第 4 章的「先寫場景，再修」。</p>
 
   <h2 id="secrets">AI 部署時的界線</h2>
   <ul>
     <li><strong>密碼、金鑰不寫進程式碼</strong>：放在 GitHub 的 Settings → Secrets，由自動流程讀取。AI 要你提供金鑰時，請它告訴你要放在哪裡，不要貼在對話裡。</li>
-    <li><strong>正式資料不拿來測試</strong>：測試一律用假的資料庫和假的 LINE（見<a href="stage2.html#external">第 2 階段</a>）。</li>
+    <li><strong>正式資料不拿來測試</strong>：測試一律用假的資料庫和假的 LINE（見<a href="stage2.html#external">第 3 章</a>）。</li>
     <li><strong>部署設定也在規格鎖裡</strong>：AI 想改 <code>ci.yml</code> 會先問你。</li>
   </ul>
 
@@ -62,8 +62,8 @@
   </ul>
 
   <nav class="pager">
-    <a href="stage3.html"><small>上一章</small>← 3. 防止改 A 壞 B</a>
-    <a class="next" href="rules.html"><small>下一章</small>5. 把規則交給 AI →</a>
+    <a href="stage3.html"><small>上一章</small>← 4. 防止改 A 壞 B</a>
+    <a class="next" href="rules.html"><small>下一章</small>6. 把規則交給 AI →</a>
   </nav>
 </main>
 </div>

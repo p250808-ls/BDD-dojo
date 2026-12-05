@@ -11,9 +11,11 @@ import json
 import re
 import sys
 
-SPEC = re.compile(r"\.feature$")
+SPEC = re.compile(r"(\.feature$|(^|/)ux/[^/]+\.json$)")
 GATES = re.compile(r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|CLAUDE\.md$)")
-BASH_TOUCH = re.compile(r"\.feature\b|\.github/workflows|\.claude/|pyproject\.toml|tools/report\.py|CLAUDE\.md")
+BASH_TOUCH = re.compile(
+    r"\.feature\b|ux/[^ ]*\.json|\.github/workflows|\.claude/|pyproject\.toml|tools/report\.py|CLAUDE\.md"
+)
 BASH_WRITE = re.compile(
     r"(\bsed\b.*-i|>|\btee\b|\brm\b|\bmv\b|\bcp\b|\bperl\b.*-i|git\s+(checkout|restore|rm|mv)|truncate)"
 )
@@ -21,7 +23,7 @@ BASH_WRITE = re.compile(
 
 def reason_for(path: str) -> str | None:
     if SPEC.search(path):
-        return (f"AI 想修改規格檔 {path}。規格只能由你決定：請先看 AI 說明要改什麼、為什麼。"
+        return (f"AI 想修改規格或設計檔 {path}。規格和設計只能由你決定：請先看 AI 說明要改什麼、為什麼。"
                 "如果只是為了讓測試通過而改規格，請拒絕。")
     if GATES.search(path):
         return (f"AI 想修改給 AI 的規則或自動檢查的設定 {path}（例如 CLAUDE.md、測試關卡、覆蓋率門檻）。"
