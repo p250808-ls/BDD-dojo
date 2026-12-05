@@ -1,13 +1,13 @@
 // 共用：側欄、複製按鈕、學習進度（存在瀏覽器的 localStorage，不會上傳）
 const PAGES = [
-  { href: "index.html", step: "★", title: "總覽與學習路線" },
-  { href: "stage1.html", step: "1", title: "寫驗收條件", key: "stage1" },
-  { href: "stage2.html", step: "2", title: "pytest 練 TDD", key: "stage2" },
-  { href: "stage3.html", step: "3", title: "處理外部依賴（mock）", key: "stage3" },
-  { href: "stage4.html", step: "4", title: "E2E 測試（Playwright）", key: "stage4" },
+  { href: "index.html", step: "★", title: "總覽與測試方法地圖" },
+  { href: "stage1.html", step: "1", title: "寫規格", key: "stage1" },
+  { href: "stage2.html", step: "2", title: "讓規格自己檢查", key: "stage2" },
+  { href: "stage3.html", step: "3", title: "防止改 A 壞 B", key: "stage3" },
+  { href: "stage4.html", step: "4", title: "部署與上線後檢查", key: "stage4" },
   { sep: "練習" },
   { href: "practice.html", step: "練", title: "練習素材：我的長照專案", key: "practice" },
-  { href: "claude.html", step: "AI", title: "搭配 Claude Code 的練法", key: "claude" },
+  { href: "claude.html", step: "AI", title: "對 AI 說什麼", key: "claude" },
 ];
 const STORE = "bdd-dojo:progress";
 
@@ -37,8 +37,8 @@ function renderSidebar() {
   const doneCount = keys.filter((k) => pageDone(p, k)).length;
   side.innerHTML = `
     <button class="menu-toggle" type="button" aria-expanded="false">目錄</button>
-    <a class="brand" href="index.html">BDD 道場</a>
-    <p class="brand-sub">一個人開發的測試學習路線</p>
+    <a class="brand" href="index.html">AI 開發守門員</a>
+    <p class="brand-sub">不會寫程式，也能讓 AI 開發不出錯</p>
     <nav aria-label="章節"><ul class="nav">${items}</ul></nav>
     <div class="progress-total" data-testid="total-progress">已完成 ${doneCount} / ${keys.length} 章
       <div class="bar"><span style="width:${(doneCount / keys.length) * 100}%"></span></div></div>`;

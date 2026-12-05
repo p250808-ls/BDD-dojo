@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>練習素材：我的長照專案｜BDD 道場</title>
+<title>練習素材：我的長照專案｜AI 開發守門員</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 <script type="module" src="assets/app.js"></script>
@@ -13,64 +13,70 @@
 <aside class="sidebar"></aside>
 <main>
   <p class="eyebrow">練習</p>
-  <h1>練習素材：用你寫過的程式</h1>
-  <p class="lead">最好的練習對象是你已經寫過的程式。你清楚它該做什麼，就可以專心學測試本身，不用同時想需求。</p>
+  <h1>練習素材：用你熟悉的功能</h1>
+  <p class="lead">最好的練習對象是你已經很熟的功能。你清楚它該做什麼，就可以專心練「把需求寫成規格」，不用同時想需求。</p>
 
   <h2 id="main">主練習：民國生日解析</h2>
-  <p>我的長照專案匯入個案名冊時，出生日期有各種寫法：<code>57/3/11</code>、<code>057/03/11</code>、<code>民國57年3月11日</code>、<code>0570311</code>、<code>1968/03/11</code>……要全部轉成同一個日期（原始程式是裡面的 <code>parse_birth</code>）。</p>
+  <p>我的長照專案匯入個案名冊時，出生日期有各種寫法：<code>57/3/11</code>、<code>057/03/11</code>、<code>民國57年3月11日</code>、<code>0570311</code>、<code>1968/03/11</code>……要全部轉成同一個日期。</p>
   <p>這是很好的練習題：</p>
   <ul>
-    <li><strong>純邏輯</strong>：文字進、日期出，不碰資料庫</li>
-    <li><strong>情境很多</strong>：各種寫法、空值、看不懂的、不存在的日期、未來的日期、閏年</li>
-    <li><strong>有一個時間依賴</strong>：「未來的日期」要和今天比，順便練第 3 階段的觀念</li>
+    <li><strong>規則清楚</strong>：文字進、日期出，不碰資料庫</li>
+    <li><strong>情況很多</strong>：各種寫法、空值、看不懂的、不存在的日期、未來的日期、閏年</li>
+    <li><strong>有「今天」這個變數</strong>：「未來的日期不合理」要和今天比，所以規格要先寫「假設 今天是 2026-12-04」</li>
   </ul>
-
-  <h3>題目</h3>
-  <div class="code"><span class="label">practice/exercises/roc_birth/roc_birth.py</span><pre>class BirthError(ValueError):
-    """str(錯誤) 就是給使用者看的原因。"""
-
-
-def parse_birth(text: str, today: date) -> date:
-    raise NotImplementedError("先寫測試，看它變紅，再來寫這裡")</pre></div>
   <p>錯誤訊息只用四種：<strong>沒有出生日期／出生日期看不懂／出生日期不存在／出生日期不合理</strong>。</p>
+
+  <h3>題目：第一個場景已經寫好</h3>
+  <div class="code"><span class="label">practice/exercises/roc_birth/規格.feature</span><pre class="gwt"># language: zh-TW
+功能: 解析個案的出生日期
+
+  背景:
+    <span class="kw">假設</span> 今天是 2026-12-04
+
+  場景: 民國年用斜線
+    <span class="kw">當</span> 輸入出生日期「57/3/11」
+    <span class="kw">那麼</span> 得到 1968-03-11</pre></div>
+  <p>可以用的句型（已經接好了，直接用）：</p>
+  <ul>
+    <li><code>當 輸入出生日期「……」</code></li>
+    <li><code>那麼 得到 西元年-月-日</code></li>
+    <li><code>那麼 回覆「沒有出生日期」</code>（或另外三種錯誤）</li>
+  </ul>
 
   <h3>步驟</h3>
   <ol>
-    <li><strong>自己寫</strong> <code>exercises/roc_birth/規格.md</code>（不要交給 AI）。寫完貼到<a href="stage1.html#checker">檢查器</a>看看漏了什麼。</li>
-    <li>請 Claude Code 把情境轉成 <code>exercises/roc_birth/test_roc_birth.py</code>，你逐條檢查。</li>
-    <li>執行，確認全部是紅的：</li>
+    <li><strong>自己往下寫場景</strong>（不要交給 AI）。同一條規則有很多寫法時，用場景大綱＋例子表格。寫完貼到<a href="stage1.html#checker">檢查器</a>看看漏了什麼。</li>
+    <li>請 AI 執行測試、給你中文報表。這時應該全部是紅的，原因是「功能還沒寫」。</li>
+    <li>請 AI 寫程式直到全綠，<strong>不可以改你的規格</strong>。</li>
+    <li>請 AI 重構，報表仍要全綠。</li>
+    <li>做完才打開 <code>solutions/roc_birth/規格.feature</code>，比較你和參考解答（參考解答有 4 個場景，展開例子後共 24 個檢查）。</li>
   </ol>
-  <div class="code"><pre>uv run --group dev pytest exercises</pre></div>
-  <ol start="4">
-    <li>請 Claude Code 寫實作直到全綠，再請它重構，測試仍要全綠。</li>
-    <li>做完才打開 <code>solutions/roc_birth/</code>，比較你和參考解答的情境（參考解答有 11 個情境、23 個測試）。</li>
-  </ol>
-  <div class="note"><p>想一想：為什麼 <code>today</code> 要當參數傳進來，而不是在函式裡呼叫 <code>date.today()</code>？答案在<a href="stage3.html#time">第 3 階段</a>。</p></div>
+  <p>每一步要對 AI 說什麼，<a href="claude.html">下一章</a>有可以直接複製的指令。</p>
 
   <h2 id="more">更多題目（都在我的長照專案裡）</h2>
   <table>
-    <thead><tr><th>函式</th><th>做什麼</th><th>難度</th><th>可以想的情境</th></tr></thead>
+    <thead><tr><th>功能</th><th>做什麼</th><th>難度</th><th>可以想的情況</th></tr></thead>
     <tbody>
-      <tr><td><code>roc(iso)</code></td><td>西元日期轉民國 <code>057/03/11</code></td><td>入門</td><td>空值、民國 100 年以後、1 月 1 日</td></tr>
-      <tr><td><code>clean_name(v)</code></td><td>姓名清理：「王 小 明」→「王小明」</td><td>入門</td><td>全形空白、英文名、看不見的字元、None</td></tr>
-      <tr><td><code>parse_birth(v, today)</code></td><td>本頁主練習</td><td>中等</td><td>見上面</td></tr>
-      <tr><td><code>parse_calc_summary(text)</code></td><td>解析 LINE 傳來的「長照試算結果」文字</td><td>進階</td><td>缺欄位、輔具租賃月數、多個服務項目</td></tr>
+      <tr><td>民國日期顯示</td><td>西元日期轉民國 <code>057/03/11</code></td><td>入門</td><td>空值、民國 100 年以後、1 月 1 日</td></tr>
+      <tr><td>姓名清理</td><td>「王 小 明」→「王小明」</td><td>入門</td><td>全形空白、英文名、看不見的字元、沒填</td></tr>
+      <tr><td>民國生日解析</td><td>本頁主練習</td><td>中等</td><td>見上面</td></tr>
+      <tr><td>長照試算結果解析</td><td>讀懂 LINE 傳來的「長照試算結果」文字</td><td>進階</td><td>缺欄位、輔具租賃月數、多個服務項目</td></tr>
     </tbody>
   </table>
-  <div class="warn"><p>練習時在這個 repo 裡重寫一份，<strong>不要直接改我的長照專案的程式</strong>。練熟了，再把好的測試帶回去。</p></div>
+  <div class="warn"><p>練習時在這個 repo 裡重做一份，<strong>不要直接改正在使用的系統</strong>。練熟了，再把好的規格帶回去。</p></div>
 
   <h2 id="done">這一章的檢查清單</h2>
   <ul class="checklist" data-key="practice">
-    <li><label><input type="checkbox"><span>自己寫完民國生日解析的規格（至少 8 個情境）</span></label></li>
-    <li><label><input type="checkbox"><span>測試寫好後先看到全部紅燈</span></label></li>
-    <li><label><input type="checkbox"><span>實作完成、全綠，並重構過一次</span></label></li>
-    <li><label><input type="checkbox"><span>和參考解答比較，記下自己漏掉的情境類型</span></label></li>
+    <li><label><input type="checkbox"><span>自己寫完民國生日解析的規格（至少 8 個場景或例子）</span></label></li>
+    <li><label><input type="checkbox"><span>請 AI 寫程式前，先看到全部紅燈</span></label></li>
+    <li><label><input type="checkbox"><span>AI 寫完、全綠，並重構過一次</span></label></li>
+    <li><label><input type="checkbox"><span>和參考解答比較，記下自己漏掉的情況類型</span></label></li>
     <li><label><input type="checkbox"><span>再挑一個「更多題目」做一次</span></label></li>
   </ul>
 
   <nav class="pager">
-    <a href="stage4.html"><small>上一章</small>← 4. E2E 測試</a>
-    <a class="next" href="claude.html"><small>下一章</small>搭配 Claude Code 的練法 →</a>
+    <a href="stage4.html"><small>上一章</small>← 4. 部署與上線後檢查</a>
+    <a class="next" href="claude.html"><small>下一章</small>對 AI 說什麼 →</a>
   </nav>
 </main>
 </div>

@@ -3,3 +3,10 @@ __pycache__/
 .venv/
 test-results/
 *.pyc
+mutants/
+.coverage
+report.json
+htmlcov/
+report.xml
+report.md
+coverage.json

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 2 階段：pytest 練 TDD｜BDD 道場</title>
+<title>第 2 階段：讓規格自己檢查｜AI 開發守門員</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 <script type="module" src="assets/app.js"></script>
@@ -16,84 +16,35 @@
 <div class="layout">
 <aside class="sidebar"></aside>
 <main>
-  <p class="eyebrow">第 2 階段・約 1–2 週</p>
-  <h1>用 pytest 練 TDD</h1>
-  <p class="lead">把第 1 階段的每個情境轉成一個測試函式，嚴格照「紅 → 綠 → 重構」走幾次，養成習慣。</p>
+  <p class="eyebrow">第 2 階段・看得懂報表就夠</p>
+  <h1>讓規格自己檢查：紅 → 綠 → 重構</h1>
+  <p class="lead">規格寫好之後，你不用讀程式碼。每次 AI 改完，你只看一份中文報表：哪些場景通過、哪些沒通過、卡在哪一句、為什麼。</p>
 
-  <div class="flow" aria-label="TDD 循環">
-    <span class="phase red">紅：寫一個會失敗的測試</span><span class="arrow">→</span>
-    <span class="phase green">綠：用最少的程式讓它通過</span><span class="arrow">→</span>
-    <span class="phase refactor">重構：整理程式，測試保持綠</span><span class="arrow">↺</span>
+  <div class="flow" aria-label="開發循環">
+    <span style="background:var(--red-soft);color:var(--red)">紅：先看到失敗</span><span class="arrow">→</span>
+    <span style="background:var(--green-soft);color:var(--green)">綠：AI 寫到全部通過</span><span class="arrow">→</span>
+    <span style="background:var(--accent-soft);color:var(--accent)">重構：AI 整理程式，仍要全綠</span>
   </div>
 
-  <div class="warn">
-    <p><strong>這個階段只測純邏輯函式</strong>：解析輸入、計算金額、分類判斷。輸入一樣、輸出就一樣，不碰資料庫、LINE API、檔案、現在時間。外部依賴留到第 3 階段。</p>
-  </div>
-
-  <h2 id="setup">準備</h2>
-  <p>需要 Python 3.12 以上和 <a href="https://docs.astral.sh/uv/">uv</a>。在 repo 的 <code>practice/</code> 資料夾：</p>
-  <div class="code"><span class="label">終端機</span><pre>cd practice
-uv run --group dev pytest            # 跑全部
-uv run --group dev pytest -k 邊界     # 只跑名稱有「邊界」的測試
-uv run --group dev pytest -x         # 遇到第一個失敗就停</pre></div>
-
-  <h2 id="basics">pytest 三個基本語法</h2>
-
-  <h3>1. assert：Then 就是斷言</h3>
-  <p>不用學一堆 <code>assertEqual</code>，直接用 Python 的 <code>assert</code>。失敗時 pytest 會把兩邊的值都印出來。</p>
-  <div class="code"><span class="label">tests/test_parser.py</span><pre>def test_正常輸入_記錄餐飲支出():                   <span class="cm"># 情境 1</span>
-    result = parse_expense("午餐 120")               <span class="cm"># When</span>
-    assert result == Expense("午餐", "餐飲", 120)    <span class="cm"># Then</span></pre></div>
-  <p>預期「會丟出錯誤」時用 <code>pytest.raises</code>：</p>
-  <div class="code"><pre>def test_金額不是數字():                             <span class="cm"># 情境 4</span>
-    with pytest.raises(ExpenseError, match="金額請輸入數字"):
-        parse_expense("午餐 一百")</pre></div>
-
-  <h3>2. parametrize：同一個規則、很多組例子</h3>
-  <p>邊界值、錯誤輸入通常是「同一個檢查，換不同的值」。用 <code>parametrize</code> 一次列出來，每組會變成一個獨立的測試。</p>
-  <div class="code"><pre>@pytest.mark.parametrize(("text", "message"), [
-    ("午餐 一百", "金額請輸入數字"),
-    ("午餐 0", "金額要大於 0"),
-    ("午餐 -50", "金額要大於 0"),
-], ids=["國字金額", "零元", "負數"])
-def test_輸入錯誤要回覆原因(text, message):
-    with pytest.raises(ExpenseError) as exc:
-        parse_expense(text)
-    assert str(exc.value) == message</pre></div>
-
-  <h3>3. fixture：Given 的準備工作</h3>
-  <p>好幾個測試都需要同樣的前提時，把它寫成 fixture，測試函式的參數寫上同名就會自動拿到。</p>
-  <div class="code"><pre>@pytest.fixture
-def today():
-    return date(2026, 12, 4)                 <span class="cm"># Given 今天是 2026-12-04</span>
-
-
-def test_今天出生可以(today):
-    assert parse_birth("115/12/4", today) == today</pre></div>
-
-  <h2 id="mapping">情境怎麼對應到測試</h2>
+  <h2 id="how">規格怎麼變成檢查</h2>
+  <p>你寫的每一句「假設／當／那麼」，AI 會接上一小段對應的程式（叫做<strong>步驟</strong>）。關鍵在於：<strong>預期結果留在你的規格裡</strong>，步驟只負責把引號裡的字拿去比對。</p>
   <table>
-    <thead><tr><th>驗收條件</th><th>測試裡的位置</th></tr></thead>
+    <thead><tr><th>你寫的規格</th><th>電腦實際做的事</th></tr></thead>
     <tbody>
-      <tr><td>情境名稱</td><td>測試函式名稱（pytest 可以用中文命名）</td></tr>
-      <tr><td>Given</td><td>fixture，或測試開頭的準備程式；純函式常常不需要</td></tr>
-      <tr><td>When</td><td>呼叫一次要測的函式</td></tr>
-      <tr><td>Then</td><td><code>assert</code> 或 <code>pytest.raises</code></td></tr>
-      <tr><td>同一規則的多組值</td><td><code>parametrize</code></td></tr>
+      <tr><td><code>假設 使用者已登入</code></td><td>準備一位已登入的使用者（用假的資料庫，不會動到真資料）</td></tr>
+      <tr><td><code>當 輸入「午餐 120」</code></td><td>把「午餐 120」這幾個字送進系統</td></tr>
+      <tr><td><code>那麼 回覆「已記錄：午餐 120 元（餐飲）」</code></td><td>比對系統回覆的文字，跟引號裡的<strong>一字不差</strong>才算通過</td></tr>
     </tbody>
   </table>
-  <div class="note">
-    <p>記帳範例的「Given 使用者已登入」在 <code>parse_expense</code> 的測試裡用不到：解析文字的函式不需要知道有沒有登入。登入檢查放在第 3 階段的 <code>handle_message</code>。<strong>把邏輯拆成純函式，測試就會簡單很多。</strong></p>
-  </div>
+  <div class="tip"><p><strong>所以 AI 沒辦法「改測試讓測試通過」。</strong>要讓報表變綠，只有兩條路：改程式去符合你的規格，或改你的規格。後者會跳出視窗問你（見<a href="stage3.html#lock">第 3 階段</a>）。</p></div>
 
-  <h2 id="walkthrough">一步一步走：紅 → 綠 → 重構</h2>
-  <p>按「下一步」看記帳範例怎麼從零長出來。每一步都很小，這就是重點。</p>
+  <h2 id="walkthrough">一步一步走：你會看到什麼</h2>
   <div class="card stepper">
     <div class="steps" role="group" aria-label="步驟"></div>
     <p><span class="phase"></span> <strong class="s-title"></strong></p>
     <p class="s-text"></p>
     <div class="code"><span class="label s-file"></span><pre class="s-code"></pre></div>
-    <div class="code"><span class="label">執行結果</span><pre class="s-run"></pre></div>
+    <div class="code"><span class="label">中文報表</span><pre class="s-run"></pre></div>
     <p class="s-why" style="color:var(--muted)"></p>
     <div class="btn-row">
       <button class="btn" type="button" data-act="prev">← 上一步</button>
@@ -101,28 +52,38 @@ def test_今天出生可以(today):
       <button class="btn primary" type="button" data-act="next">下一步 →</button>
     </div>
   </div>
-  <p>完成版在 <code>practice/ledger/parser.py</code> 和 <code>practice/tests/test_parser.py</code>（另外處理了空值、小數、全形數字）。想自己走一次：把 <code>parse_expense</code> 改成 <code>raise NotImplementedError</code>，再讓測試一條一條變綠。</p>
 
-  <h2 id="rules">新手常犯的錯</h2>
+  <h2 id="read">怎麼讀報表</h2>
+  <table>
+    <thead><tr><th>報表寫的原因</th><th>意思</th><th>你對 AI 說</th></tr></thead>
+    <tbody>
+      <tr><td>功能還沒寫</td><td>程式還沒做這件事</td><td>「寫程式讓它通過，不可以改規格」</td></tr>
+      <tr><td>這句規格還沒有對應的程式</td><td>你用了新句型，AI 還沒接上</td><td>「替這句規格補上步驟，不可以改規格」</td></tr>
+      <tr><td>結果和規格不一樣：應該……，實際……</td><td>程式的行為跟你要的不同</td><td>把整段報表貼給 AI：「請修到全綠」</td></tr>
+    </tbody>
+  </table>
+  <div class="warn"><p><strong>如果 AI 說「規格寫錯了」</strong>：先停下來想。也許它說得對（例如你寫了兩個互相矛盾的場景）；但決定權在你。不要讓它自己改規格。</p></div>
+
+  <h2 id="external">外部服務：測試時一律用假的</h2>
+  <p>LINE、資料庫、寄信這些外部服務，測試時如果真的連線，會發出真的訊息、寫進真的資料，也會因為網路不穩而時好時壞。所以要求 AI：</p>
   <ul>
-    <li><strong>先寫實作再補測試</strong>：測試會不知不覺配合程式現在的行為，而不是你要的行為。</li>
-    <li><strong>沒看過紅燈</strong>：測試一寫就綠，可能是根本沒呼叫到要測的程式。</li>
-    <li><strong>一次跨太大步</strong>：一次寫 5 個測試再寫實作，壞掉時不知道是哪裡。</li>
-    <li><strong>重構時順便加功能</strong>：重構和加功能分開做，才知道是哪一步改壞的。</li>
+    <li><strong>測試不連任何外部服務</strong>：資料庫用假的（記在記憶體裡），LINE 用假的（只記下「送了什麼」，不會真的送）。</li>
+    <li><strong>「現在時間」也是外部的</strong>：今天的日期每天都不一樣。規格裡寫「假設 今天是 2026-12-04」，測試永遠用這一天，明天才不會突然壞掉。</li>
+    <li><strong>故障也要能測</strong>：用假的資料庫就能模擬「連不上」，寫成場景確認系統不會假裝成功。範例裡的「資料庫壞掉時不假裝成功」就是這樣測的。</li>
   </ul>
 
   <h2 id="done">這一章的檢查清單</h2>
   <ul class="checklist" data-key="stage2">
-    <li><label><input type="checkbox"><span>在 <code>practice/</code> 跑過 <code>uv run --group dev pytest</code>，看到全部通過</span></label></li>
-    <li><label><input type="checkbox"><span>會用 <code>assert</code>、<code>pytest.raises</code>、<code>parametrize</code>、fixture</span></label></li>
-    <li><label><input type="checkbox"><span>把第 1 階段自己寫的情境，每一個轉成一個測試函式</span></label></li>
-    <li><label><input type="checkbox"><span>每個測試都先看到紅燈，才寫實作</span></label></li>
-    <li><label><input type="checkbox"><span>至少完整走過 3 次「紅 → 綠 → 重構」</span></label></li>
+    <li><label><input type="checkbox"><span>知道規格裡引號「」的字會被照字面比對</span></label></li>
+    <li><label><input type="checkbox"><span>能分辨報表上三種原因，並知道各自要對 AI 說什麼</span></label></li>
+    <li><label><input type="checkbox"><span>每次加新場景，都先確認它是紅的，再請 AI 寫程式</span></label></li>
+    <li><label><input type="checkbox"><span>知道重構後報表要和重構前一樣全綠</span></label></li>
+    <li><label><input type="checkbox"><span>會要求 AI 測試時不連真的外部服務，日期由規格決定</span></label></li>
   </ul>
 
   <nav class="pager">
-    <a href="stage1.html"><small>上一章</small>← 1. 寫驗收條件</a>
-    <a class="next" href="stage3.html"><small>下一章</small>3. 處理外部依賴 →</a>
+    <a href="stage1.html"><small>上一章</small>← 1. 寫規格</a>
+    <a class="next" href="stage3.html"><small>下一章</small>3. 防止改 A 壞 B →</a>
   </nav>
 </main>
 </div>

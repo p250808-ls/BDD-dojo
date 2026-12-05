@@ -1,0 +1,159 @@
+# 防止「改 A 壞 B」的自動關卡。
+# 每次 push 或開 PR：跑全部規格（迴歸測試）＋靜態檢查＋覆蓋率＋變異測試＋E2E，產生中文報表。
+# 只有全部通過、而且是 main 分支，才會部署；部署後再自動打開網站檢查一次（冒煙測試）。
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: 規格、靜態檢查、覆蓋率、變異測試
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write          # 把中文報表留言在 PR 上
+    defaults:
+      run:
+        working-directory: practice
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0            # 要比對這次改了哪些規格
+      - uses: astral-sh/setup-uv@v6
+
+      - name: 靜態檢查（ruff）
+        id: lint
+        continue-on-error: true
+        run: uv run --group dev ruff check .
+
+      - name: 全部規格＋覆蓋率（迴歸測試）
+        id: tests
+        continue-on-error: true
+        run: >
+          uv run --group dev pytest --cov --cov-report=term --cov-report=json:coverage.json
+          --cucumberjson=report.json --junitxml=report.xml
+
+      - name: 變異測試（故意改壞程式，看測試抓不抓得到）
+        id: mutation
+        continue-on-error: true
+        run: |
+          uv run --group dev --group mutation mutmut run
+          uv run --group mutation mutmut export-cicd-stats
+
+      - name: 找出這次改到的規格
+        id: specs
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          files=""
+          if [ -n "$BASE" ] && git cat-file -e "$BASE" 2>/dev/null; then
+            files=$(git -c core.quotepath=false diff --name-only "$BASE" HEAD -- '*.feature' | tr '\n' ' ')
+          fi
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+
+      - name: 中文報表
+        id: report
+        env:
+          CHANGED: ${{ steps.specs.outputs.files }}
+          LINT: ${{ steps.lint.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+        run: |
+          args=(report.json)
+          [ -f report.xml ] && args+=(--junit report.xml)
+          [ -f mutants/mutmut-cicd-stats.json ] && args+=(--mutation mutants/mutmut-cicd-stats.json)
+          if [ -f coverage.json ]; then
+            args+=(--coverage "$(python3 -c "import json;print(round(json.load(open('coverage.json'))['totals']['percent_covered'],1))")")
+          fi
+          if [ -n "$CHANGED" ]; then
+            read -ra changed <<< "$CHANGED"
+            args+=(--changed-specs "${changed[@]}")
+          fi
+          set +e
+          uv run --no-project python tools/report.py "${args[@]}" > report.md
+          code=$?
+          if [ "$LINT" != "success" ]; then
+            printf '\n### ❌ 靜態檢查沒通過\n程式碼有錯字或沒用到的東西。請 AI 執行 `uv run --group dev ruff check .` 並修正。\n' | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
+            code=1
+          fi
+          if [ "$TESTS" != "success" ] && [ "$code" = "0" ]; then
+            printf '\n### ❌ 測試程式本身出錯\n請 AI 查看這次執行的紀錄（Actions → 這次執行 → 全部規格）並修正。\n' | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
+            code=1
+          fi
+          exit $code
+
+      - name: 在 PR 留言中文報表
+        if: always() && github.event_name == 'pull_request' && hashFiles('practice/report.md') != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr comment "$PR" --body-file report.md --edit-last || gh pr comment "$PR" --body-file report.md
+
+  e2e:
+    name: E2E（用瀏覽器走一遍關鍵流程）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: practice
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: 安裝瀏覽器
+        run: uv run --group e2e playwright install --with-deps chromium
+      - name: E2E 規格
+        run: uv run --group e2e pytest e2e
+
+  deploy:
+    name: 部署網站（只有全部通過才會跑）
+    needs: [check, e2e]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  smoke:
+    name: 上線後冒煙測試
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: 每一頁都打得開
+        env:
+          URL: ${{ needs.deploy.outputs.url }}
+        run: |
+          for page in index.html stage1.html stage2.html stage3.html stage4.html practice.html claude.html; do
+            ok=""
+            for _ in 1 2 3 4 5 6; do
+              if curl -fsS "${URL}${page}" | grep -q "AI 開發守門員"; then ok=1; break; fi
+              sleep 10
+            done
+            if [ -z "$ok" ]; then
+              echo "### ❌ 上線後 ${page} 打不開" >> "$GITHUB_STEP_SUMMARY"
+              echo "請 AI 查看這次部署，必要時把 main 退回上一版。" >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+          done
+          echo "### ✅ 上線後檢查：每一頁都打得開" >> "$GITHUB_STEP_SUMMARY"
