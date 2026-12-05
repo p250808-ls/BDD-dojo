@@ -1,4 +1,4 @@
-"""練習：民國生日解析。先寫測試，再來寫這裡。"""
+"""練習：民國生日解析。程式由 AI 寫；先確認你的規格全部是紅的，再請 AI 寫這裡。"""
 from datetime import date
 
 
@@ -7,4 +7,4 @@ class BirthError(ValueError):
 
 
 def parse_birth(text: str, today: date) -> date:
-    raise NotImplementedError("先寫測試，看它變紅，再來寫這裡")
+    raise NotImplementedError("功能還沒寫")

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 4 階段：E2E 測試｜BDD 道場</title>
+<title>第 4 階段：部署與上線後檢查｜BDD 道場</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 <script type="module" src="assets/app.js"></script>
@@ -12,65 +12,57 @@
 <div class="layout">
 <aside class="sidebar"></aside>
 <main>
-  <p class="eyebrow">第 4 階段・需要時再學</p>
-  <h1>E2E 測試：用 Playwright 跑完整流程</h1>
-  <p class="lead">打開真的瀏覽器，照使用者的方式點、填、送出。只挑 3–5 條最重要的路徑，不要全部覆蓋。</p>
+  <p class="eyebrow">第 4 階段・上線</p>
+  <h1>部署與上線後檢查</h1>
+  <p class="lead">部署也交給 AI 和自動流程。你只需要知道三件事：什麼時候會上線、上線前檢查了什麼、上線後出事怎麼辦。</p>
 
-  <h2 id="when">什麼時候值得寫</h2>
-  <table>
-    <thead><tr><th></th><th>單元測試（第 2、3 階段）</th><th>E2E 測試</th></tr></thead>
-    <tbody>
-      <tr><td>速度</td><td>幾毫秒</td><td>幾秒</td></tr>
-      <tr><td>壞掉時</td><td>直接指出哪個函式</td><td>只知道「流程斷了」，要再找原因</td></tr>
-      <tr><td>適合</td><td>規則、計算、各種邊界值</td><td>畫面、前後端、設定有沒有接起來</td></tr>
-      <tr><td>數量</td><td>多</td><td><strong>少</strong>：3–5 條關鍵路徑</td></tr>
-    </tbody>
-  </table>
-  <p>邊界值（0 元、負數）應該在單元測試裡測完。E2E 只確認「打開 LIFF → 填表 → 送出」這條路是通的。</p>
+  <h2 id="when">什麼時候會上線</h2>
+  <p>只有一條路：<strong>合併到 main，而且所有關卡都通過</strong>。流程寫在 <code>.github/workflows/ci.yml</code>：</p>
+  <div class="flow" aria-label="部署流程">
+    <span style="background:var(--accent-soft);color:var(--accent)">合併到 main</span><span class="arrow">→</span>
+    <span style="background:var(--accent-soft);color:var(--accent)">全部規格＋五道關卡</span><span class="arrow">→</span>
+    <span style="background:var(--accent-soft);color:var(--accent)">E2E</span><span class="arrow">→</span>
+    <span style="background:var(--green-soft);color:var(--green)">部署</span><span class="arrow">→</span>
+    <span style="background:var(--green-soft);color:var(--green)">上線後冒煙測試</span>
+  </div>
+  <p>任何一步紅了，後面就不會跑。紅燈的版本不會出現在網站上。</p>
 
-  <h2 id="setup">準備</h2>
-  <div class="code"><span class="label">終端機（在 practice/）</span><pre>uv run --group e2e playwright install chromium   <span class="cm"># 第一次要下載瀏覽器</span>
-uv run --group e2e pytest e2e                     <span class="cm"># 跑 E2E</span>
-uv run --group e2e pytest e2e --headed            <span class="cm"># 開著視窗看它操作</span></pre></div>
+  <h2 id="e2e">E2E：用真的瀏覽器走一遍</h2>
+  <p>前面的規格檢查的是「規則」；E2E 檢查的是「使用者真的點得到、看得到」。它會打開真的瀏覽器（Playwright），照你寫的場景操作網頁。E2E 規格一樣用中文寫：</p>
+  <div class="code"><span class="label">practice/e2e/網站.feature（節錄）</span><pre class="gwt">  場景: 檢查器抓出模糊的結果
+    <span class="kw">假設</span> 打開「寫規格」這一章
+    <span class="kw">當</span> 在規格欄寫下一個「那麼 正常」的場景
+    <span class="kw">而且</span> 按「檢查」
+    <span class="kw">那麼</span> 格式檢查顯示「太模糊」</pre></div>
+  <div class="tip"><p><strong>只挑 3–5 條最重要的流程。</strong>E2E 慢，而且畫面一改就容易壞。規則的細節交給前面的規格，E2E 只保護「這條路斷了就完蛋」的流程，例如登入、送出表單、付款。</p></div>
 
-  <h2 id="example">範例：測這個網站本身</h2>
-  <p>這個網站的第 1 階段有一個表單（驗收條件檢查器），正好拿來練。路徑一樣先用 Given / When / Then 寫：</p>
-  <div class="code"><span class="label">practice/e2e/test_site.py（節錄）</span><pre class="gwt">情境 E2：檢查器抓出模糊的 Then
-  <span class="kw">Given</span> 打開第 1 階段
-  <span class="kw">When</span>  寫一個 Then 是「正常」的情境，按「檢查」
-  <span class="kw">Then</span>  顯示「太模糊」</pre></div>
-  <div class="code"><pre>def test_E2_檢查器抓出模糊的Then(page: Page, site_url):
-    page.goto(f"{site_url}/stage1.html")                               <span class="cm"># Given</span>
-    page.get_by_label("你的驗收條件").fill(
-        "情境 1：存檔\n  Given 已登入\n  When 輸入「午餐 120」\n  Then 正常")  <span class="cm"># When</span>
-    page.get_by_role("button", name="檢查").click()
-    expect(page.get_by_test_id("problems")).to_contain_text("太模糊")    <span class="cm"># Then</span></pre></div>
+  <h2 id="smoke">上線後冒煙測試</h2>
+  <p>部署完成後，自動流程會再打開正式網址，確認每一頁都打得開。上線環境和測試環境總有一點不同（網址、設定、快取），這一步抓的是「測試都過了，但上線後打不開」這種事。</p>
 
-  <h3>三個習慣</h3>
+  <h2 id="rollback">出事怎麼辦：退回上一版</h2>
+  <p>如果冒煙測試紅了，或使用者回報問題，對 AI 說：</p>
+  <div class="code"><span class="label">給 Claude Code 的指令</span><pre>線上版壞了：（貼上冒煙測試的結果或使用者回報的情況）
+請先開一個 PR，把 main 退回上一個正常的版本（git revert），讓網站恢復。
+恢復之後，再把這個問題寫成一個新場景給我看，我確認後再修。</pre></div>
+  <p>順序是<strong>先止血，再修</strong>：退回上一版一樣要走 PR 和關卡，綠了才部署。修正則照第 3 階段的「先寫場景，再修」。</p>
+
+  <h2 id="secrets">AI 部署時的界線</h2>
   <ul>
-    <li><strong>用使用者看得到的東西找元素</strong>：<code>get_by_role("button", name="檢查")</code>、<code>get_by_label(...)</code>。比 CSS class 穩定，改樣式不會壞。</li>
-    <li><strong>用 <code>expect</code>，不要 <code>sleep</code></strong>：<code>expect</code> 會自動等到條件成立（預設 5 秒），網路慢一點也不會亂失敗。</li>
-    <li><strong>每個測試自己準備資料</strong>：pytest-playwright 每個測試都是新的瀏覽器分頁，localStorage 是乾淨的，測試之間不會互相影響。</li>
+    <li><strong>密碼、金鑰不寫進程式碼</strong>：放在 GitHub 的 Settings → Secrets，由自動流程讀取。AI 要你提供金鑰時，請它告訴你要放在哪裡，不要貼在對話裡。</li>
+    <li><strong>正式資料不拿來測試</strong>：測試一律用假的資料庫和假的 LINE（見<a href="stage2.html#external">第 2 階段</a>）。</li>
+    <li><strong>部署設定也在規格鎖裡</strong>：AI 想改 <code>ci.yml</code> 會先問你。</li>
   </ul>
-
-  <h2 id="liff">換成你的 LINE LIFF</h2>
-  <p>LIFF 頁面在 LINE 外面打開時拿不到使用者資料。常見做法是在測試環境讓頁面讀一個假的使用者（例如網址參數或環境變數只在開發模式生效），而送出後的 API 用第 3 階段的方式換成假的。挑這幾條就夠了：</p>
-  <ol>
-    <li>打開表單 → 填正確資料 → 送出 → 看到成功訊息</li>
-    <li>填錯一個欄位 → 送出 → 看到錯誤提示，而且沒有送出</li>
-    <li>後端回錯誤 → 看到「請稍後再試」而不是白畫面</li>
-  </ol>
 
   <h2 id="done">這一章的檢查清單</h2>
   <ul class="checklist" data-key="stage4">
-    <li><label><input type="checkbox"><span>跑過 <code>uv run --group e2e pytest e2e</code>，4 條都通過</span></label></li>
-    <li><label><input type="checkbox"><span>用 <code>--headed</code> 看過瀏覽器自動操作</span></label></li>
-    <li><label><input type="checkbox"><span>為自己的專案挑出 3–5 條關鍵路徑，先寫成 Given / When / Then</span></label></li>
-    <li><label><input type="checkbox"><span>寫出第一條 E2E 測試</span></label></li>
+    <li><label><input type="checkbox"><span>能說出網站什麼時候會上線、什麼時候不會</span></label></li>
+    <li><label><input type="checkbox"><span>替自己的專案挑出 3–5 條最重要的流程，寫成 E2E 場景</span></label></li>
+    <li><label><input type="checkbox"><span>知道冒煙測試在檢查什麼</span></label></li>
+    <li><label><input type="checkbox"><span>知道出事時「先退回，再修」的順序</span></label></li>
   </ul>
 
   <nav class="pager">
-    <a href="stage3.html"><small>上一章</small>← 3. 處理外部依賴</a>
+    <a href="stage3.html"><small>上一章</small>← 3. 防止改 A 壞 B</a>
     <a class="next" href="practice.html"><small>下一章</small>練習素材 →</a>
   </nav>
 </main>

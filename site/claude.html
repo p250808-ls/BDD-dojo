@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>搭配 Claude Code 的練法｜BDD 道場</title>
+<title>對 AI 說什麼｜BDD 道場</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 <script type="module" src="assets/app.js"></script>
@@ -13,70 +13,78 @@
 <aside class="sidebar"></aside>
 <main>
   <p class="eyebrow">練習</p>
-  <h1>搭配 Claude Code 的練法</h1>
-  <p class="lead">你掌握規格，AI 負責實作，測試負責把關。這也是在實際練習 Spec-Driven Development。</p>
+  <h1>對 AI 說什麼：完整流程與指令</h1>
+  <p class="lead">你掌握規格，AI 負責程式、測試、部署，自動關卡負責把關。下面每一步都有可以直接複製給 Claude Code 的指令。</p>
 
   <div class="flow" aria-label="分工">
     <span class="phase refactor">你：寫規格</span><span class="arrow">→</span>
-    <span class="phase refactor">AI：轉成測試，你檢查</span><span class="arrow">→</span>
-    <span class="phase red">紅</span><span class="arrow">→</span>
-    <span class="phase green">AI：實作到綠</span><span class="arrow">→</span>
-    <span class="phase refactor">AI：重構，仍要綠</span>
+    <span class="phase red">紅：先執行</span><span class="arrow">→</span>
+    <span class="phase green">AI：寫程式到全綠</span><span class="arrow">→</span>
+    <span class="phase refactor">AI：重構，仍要全綠</span><span class="arrow">→</span>
+    <span class="phase refactor">PR → 你合併 → 自動上線</span>
   </div>
 
-  <h2 id="step1">1. 自己寫 Given / When / Then</h2>
-  <div class="warn"><p><strong>這一步不要交給 AI。</strong>它是在練你的需求思考：0 元算不算、上限多少、錯誤時回什麼話，這些只有你能決定。AI 幫你想，你就少練了最重要的部分。</p></div>
-  <p>寫完可以先貼到<a href="stage1.html#checker">檢查器</a>看格式和邊界值有沒有漏。</p>
+  <h2 id="step1">1. 自己寫規格</h2>
+  <div class="warn"><p><strong>這一步不要交給 AI。</strong>0 元算不算、上限多少、錯誤時回什麼話，這些只有你能決定。AI 幫你想，它就會用它的猜測取代你的需求。</p></div>
+  <p>可以請 AI <strong>幫你找漏洞</strong>，但不要請它替你寫：</p>
+  <div class="code"><span class="label">給 Claude Code 的指令</span><pre>請看 exercises/roc_birth/規格.feature，告訴我還漏了哪些「類型」的情況
+（例如空值、邊界值），只講類型，不要直接寫場景給我，也不要改這個檔案。</pre></div>
 
-  <h2 id="step2">2. 請 Claude Code 把情境轉成 pytest 測試</h2>
-  <div class="code"><span class="label">給 Claude Code 的指令</span><pre>請把 exercises/roc_birth/規格.md 的每個情境轉成 pytest 測試，寫在
-exercises/roc_birth/test_roc_birth.py。
+  <h2 id="step2">2. 先執行，確認是紅的</h2>
+  <div class="code"><span class="label">給 Claude Code 的指令</span><pre>請在新分支上工作。執行測試，用 tools/report.py 產生中文報表給我看。
+先不要寫任何程式。</pre></div>
+  <p>這時應該全部是紅的，原因是「功能還沒寫」或「這句規格還沒有對應的程式」。如果是後者，先請 AI 補上步驟：</p>
+  <div class="code"><span class="label">給 Claude Code 的指令</span><pre>報表說有幾句規格還沒有對應的程式。請補上步驟，讓它們可以被執行。
+不可以改 .feature 檔。補完再給我一次報表（這時應該變成「功能還沒寫」）。</pre></div>
 
-規則：
-- 一個情境對應一個測試函式（同規則多組值可以用 parametrize），註解標情境編號
-- 測試名稱用中文，寫出情境
-- 只寫測試，不要寫實作，也不要改 roc_birth.py
-- 規格沒寫到的行為不要自己加；覺得規格有漏洞，列出來問我</pre></div>
-  <p>收到之後，<strong>逐條檢查測試寫的是不是你要的行為</strong>：</p>
-  <ul class="checklist">
-    <li><label><input type="checkbox"><span>每個情境都有對應的測試，沒有多也沒有少</span></label></li>
-    <li><label><input type="checkbox"><span>assert 檢查的值和規格的 Then 一字不差（錯誤訊息尤其要對）</span></label></li>
-    <li><label><input type="checkbox"><span>沒有偷偷加規格以外的假設</span></label></li>
-  </ul>
-
-  <h2 id="step3">3. 執行測試，確認全部失敗（紅）</h2>
-  <div class="code"><pre>uv run --group dev pytest exercises</pre></div>
-  <p>失敗的原因應該是 <code>NotImplementedError</code>，不是語法錯誤或 import 錯誤。看過紅燈，再請它寫實作：</p>
-  <div class="code"><span class="label">給 Claude Code 的指令</span><pre>測試已經確認全部失敗。請實作 exercises/roc_birth/roc_birth.py，讓
-uv run --group dev pytest exercises 全部通過。
+  <h2 id="step3">3. 請 AI 寫程式到全綠</h2>
+  <div class="code"><span class="label">給 Claude Code 的指令</span><pre>請寫程式讓報表全綠。
 
 規則：
-- 不可以修改測試檔
-- 只寫讓測試通過需要的程式
-- 完成後貼出 pytest 的執行結果</pre></div>
-  <div class="tip"><p><strong>「不可以修改測試檔」很重要。</strong>測試是你的規格，AI 改測試讓它通過，等於改了需求。如果它說測試寫錯了，回到第 2 步由你決定。</p></div>
+- 不可以修改任何 .feature 檔
+- 測試不可以連真的外部服務（資料庫、LINE、網路）
+- 覆蓋率要 100%、變異測試要全部抓到
+- 完成後給我中文報表</pre></div>
+  <div class="tip"><p><strong>報表裡有「結果和規格不一樣」時</strong>，整段貼回給 AI：「這是報表，請修到全綠，不可以改規格。」你不需要理解錯在哪一行程式。</p></div>
 
-  <h2 id="step4">4. 請它重構，並確認測試仍然全部通過</h2>
-  <div class="code"><span class="label">給 Claude Code 的指令</span><pre>測試全綠了。請重構 roc_birth.py，讓它更好讀（例如拆小函式、常數取名），
-行為完全不變、不可以改測試。每改一步跑一次測試，最後貼出結果，
-並說明你改了哪些地方、為什麼。</pre></div>
+  <h2 id="step4">4. 請 AI 重構</h2>
+  <div class="code"><span class="label">給 Claude Code 的指令</span><pre>報表全綠了。請重構程式讓它更好讀、好改，行為完全不變、
+不可以改 .feature 檔。做完給我中文報表，並用白話說明你整理了什麼。</pre></div>
+
+  <h2 id="step5">5. 開 PR，你看報表再合併</h2>
+  <div class="code"><span class="label">給 Claude Code 的指令</span><pre>請 commit 並推上 GitHub，開一個 PR。PR 說明用白話寫：
+這次新增或改變了哪些行為、對應哪些場景。</pre></div>
+  <p>幾分鐘後 PR 上會出現自動留言的中文報表。全綠、而且「動到了規格」那一段（如果有）都是你同意的改動，才按 Merge。合併後會自動部署。</p>
+
+  <h2 id="guard">當視窗跳出來時</h2>
+  <p>AI 想修改規格或關卡設定時，Claude Code 會先停下來問你（守門員設定在 <code>.claude/</code>）。判斷方式：</p>
+  <table>
+    <thead><tr><th>情況</th><th>怎麼做</th></tr></thead>
+    <tbody>
+      <tr><td>你剛剛請它幫忙把你口述的場景寫進檔案</td><td>同意，然後打開檔案確認寫的是你說的</td></tr>
+      <tr><td>它想改預期結果，因為「測試過不了」</td><td><strong>拒絕</strong>，請它改程式</td></tr>
+      <tr><td>它想降低覆蓋率門檻、拿掉某個檢查</td><td><strong>拒絕</strong>，請它說明為什麼過不了</td></tr>
+      <tr><td>它說規格互相矛盾</td><td>先看它指出的兩個場景，由你決定留哪個</td></tr>
+    </tbody>
+  </table>
 
   <h2 id="why">為什麼這樣分工</h2>
   <table>
     <thead><tr><th>誰</th><th>負責</th><th>因為</th></tr></thead>
     <tbody>
-      <tr><td>你</td><td>規格、檢查測試</td><td>需求只有你知道；這也是你要練的能力</td></tr>
-      <tr><td>AI</td><td>寫測試程式、實作、重構</td><td>打字和語法交給它，速度快</td></tr>
-      <tr><td>測試</td><td>把關</td><td>AI 寫的程式你不必一行一行讀，測試通過就代表符合你寫的規格</td></tr>
+      <tr><td>你</td><td>規格、看報表、決定合併</td><td>需求只有你知道</td></tr>
+      <tr><td>AI</td><td>程式、步驟、重構、部署</td><td>打字和語法交給它，速度快</td></tr>
+      <tr><td>自動關卡</td><td>把關</td><td>你不用讀程式碼；全綠就代表符合你寫的每一句，而且沒有改壞舊的</td></tr>
     </tbody>
   </table>
+  <p>這些規則也寫在 repo 的 <code>CLAUDE.md</code>，Claude Code 每次開工都會讀到。</p>
 
   <h2 id="done">這一章的檢查清單</h2>
   <ul class="checklist" data-key="claude">
-    <li><label><input type="checkbox"><span>用這 4 步完成一次練習題</span></label></li>
-    <li><label><input type="checkbox"><span>抓到過一次 AI 寫的測試和你的規格不一樣</span></label></li>
-    <li><label><input type="checkbox"><span>拒絕過一次 AI 修改測試檔</span></label></li>
-    <li><label><input type="checkbox"><span>在自己的專案用同樣流程加一個小功能</span></label></li>
+    <li><label><input type="checkbox"><span>用這 5 步完成一次練習題</span></label></li>
+    <li><label><input type="checkbox"><span>看過一次「這句規格還沒有對應的程式」，並請 AI 補上</span></label></li>
+    <li><label><input type="checkbox"><span>遇過一次規格鎖的視窗，並做了判斷</span></label></li>
+    <li><label><input type="checkbox"><span>在 PR 上看中文報表後自己按了合併</span></label></li>
   </ul>
 
   <nav class="pager">

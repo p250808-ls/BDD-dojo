@@ -1,11 +1,23 @@
 # BDD 道場
 
-一個人開發的測試學習網站：從 **Given / When / Then 寫驗收條件**和 **pytest 做 TDD** 入手，
-再學 mock 處理外部依賴，需要時才學 Playwright E2E。不學整套 BDD／ATDD 框架。
+給**完全不會寫程式**的開發者的學習網站：程式的撰寫、測試、部署都交給 AI，
+你只用中文寫規格（假設／當／那麼），再由自動關卡確保 AI 改 A 的時候不會弄壞 B。
+
+## 核心做法
+
+| 誰 | 負責 |
+|---|---|
+| 你 | 寫中文規格（`.feature`）、看中文報表、決定能不能合併 |
+| AI（Claude Code） | 寫程式、把規格的每一句接上檢查、重構、部署 |
+| 自動關卡（GitHub Actions） | 每次修改重跑全部規格＋靜態檢查＋覆蓋率＋變異測試＋E2E；沒過就不准合併、不准部署 |
+
+- **規格直接執行**：用 [pytest-bdd](https://pytest-bdd.readthedocs.io/) 跑中文 Gherkin，引號「」裡的輸入和預期結果照字面比對，AI 改不到。
+- **規格鎖**：`.claude/hooks/guard.py` 讓 AI 修改規格或關卡設定前，一定先跳出確認視窗。
+- **中文報表**：`practice/tools/report.py` 把測試結果翻成白話，PR 上自動留言。
 
 ## 打開網站
 
-線上版：<https://p250808-ls.github.io/BDD-dojo/>（推到 main 時由 GitHub Actions 自動發佈）
+線上版：<https://p250808-ls.github.io/BDD-dojo/>（合併到 main、全部檢查通過後自動發佈）
 
 本機開（網站是純 HTML／CSS／JS，不用安裝套件）：
 
@@ -13,29 +25,37 @@
 python -m http.server 8000 -d site
 ```
 
-再開 <http://localhost:8000>。（直接雙擊 `site/index.html` 也看得到內容，但 JS 模組在 `file://` 下不會執行，檢查器和進度要用上面的方式。）
+再開 <http://localhost:8000>。
 
-## 跑練習程式
+## 跑檢查（通常由 AI 執行）
 
 需要 Python 3.12+ 與 [uv](https://docs.astral.sh/uv/)。
 
 ```bash
 cd practice
-uv run --group dev pytest                 # 記帳範例＋參考解答（應該全綠）
+uv run --group dev pytest                 # 全部規格＋參考解答（應該全綠）
 uv run --group dev pytest exercises       # 你的練習（一開始是紅的）
+uv run --group dev --group mutation mutmut run   # 變異測試
 uv run --group e2e playwright install chromium
-uv run --group e2e pytest e2e             # 第 4 階段：用 Playwright 測這個網站
+uv run --group e2e pytest e2e             # E2E：用瀏覽器測這個網站
 ```
+
+完整指令與中文報表的產生方式見 `CLAUDE.md`。
 
 ## 內容
 
-| 路徑 | 內容 |
-|---|---|
-| `site/` | 學習網站：總覽、4 個階段、練習素材、搭配 Claude Code 的練法；含驗收條件檢查器、紅綠重構步驟 |
-| `practice/specs/` | 第 1 階段：「新增一筆支出」的 13 個情境 |
-| `practice/ledger/`、`practice/tests/` | 第 2、3 階段：記帳範例的實作與測試（純函式＋fake／Mock） |
-| `practice/e2e/` | 第 4 階段：Playwright 測網站本身的 4 條關鍵路徑 |
-| `practice/exercises/` | 練習題：民國生日解析（取自我的長照專案 `parse_birth`） |
-| `practice/solutions/` | 參考解答（做完再看） |
+| 路徑 | 內容 | 誰負責 |
+|---|---|---|
+| `site/` | 學習網站：總覽與測試方法地圖、4 個階段、練習素材、對 AI 說什麼；含規格檢查器、紅綠重構步驟 | AI |
+| `practice/specs/` | 範例規格：「新增一筆支出」 | 你 |
+| `practice/ledger/`、`practice/tests/` | 記帳範例程式、步驟定義、單元測試 | AI |
+| `practice/e2e/` | E2E 規格與步驟：用 Playwright 測網站本身的 4 條關鍵路徑 | 你寫場景，AI 接程式 |
+| `practice/exercises/` | 練習題：民國生日解析（取自我的長照專案） | 你 |
+| `practice/solutions/` | 參考解答（做完再看） | — |
+| `practice/tools/report.py` | 中文報表 | 關卡 |
+| `.github/workflows/ci.yml` | 自動關卡、部署、上線後冒煙測試 | 改動要你同意 |
+| `.claude/` | Claude Code 守門員設定 | 改動要你同意 |
 
 學習進度存在瀏覽器的 localStorage，不會上傳。
+
+建議在 GitHub 替 `main` 開啟分支保護，要求 `ci` 的檢查通過才能合併。

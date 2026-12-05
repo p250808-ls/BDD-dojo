@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 1 階段：寫驗收條件｜BDD 道場</title>
+<title>第 1 階段：寫規格｜BDD 道場</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 <script type="module" src="assets/app.js"></script>
@@ -16,62 +16,88 @@
 <div class="layout">
 <aside class="sidebar"></aside>
 <main>
-  <p class="eyebrow">第 1 階段・1–2 天就會</p>
-  <h1>寫驗收條件：Given / When / Then</h1>
-  <p class="lead">挑一個你手上的功能，用純文字列出「在什麼狀況下、做了什麼、應該看到什麼」。不用裝任何工具。</p>
+  <p class="eyebrow">第 1 階段・最重要的一章</p>
+  <h1>寫規格：假設／當／那麼</h1>
+  <p class="lead">挑一個你想做的功能，用中文列出「在什麼狀況下、做了什麼、應該看到什麼」。這份規格就是你和 AI 之間的合約：AI 寫的程式要讓每一句都成立。</p>
 
   <h2 id="three">三個關鍵字</h2>
   <table>
     <thead><tr><th>關鍵字</th><th>意思</th><th>寫的時候問自己</th></tr></thead>
     <tbody>
-      <tr><td><strong>Given</strong>（前提）</td><td>開始之前，系統和使用者是什麼狀態</td><td>已登入嗎？資料庫裡已經有什麼？今天是幾號？</td></tr>
-      <tr><td><strong>When</strong>（動作）</td><td>使用者做了<strong>一件</strong>事</td><td>實際輸入的值是什麼？寫出來，不要寫「輸入金額」</td></tr>
-      <tr><td><strong>Then</strong>（結果）</td><td>看得到、可以檢查的結果</td><td>回覆哪一句話？存了哪一筆資料？不要寫「正常運作」</td></tr>
+      <tr><td><strong>假設</strong>（Given，前提）</td><td>開始之前，系統和使用者是什麼狀態</td><td>已登入嗎？資料庫裡已經有什麼？今天是幾號？</td></tr>
+      <tr><td><strong>當</strong>（When，動作）</td><td>使用者做了<strong>一件</strong>事</td><td>實際輸入的值是什麼？寫出來，不要寫「輸入金額」</td></tr>
+      <tr><td><strong>那麼</strong>（Then，結果）</td><td>看得到、可以檢查的結果</td><td>回覆哪一句話？存了哪一筆資料？不要寫「正常運作」</td></tr>
+    </tbody>
+  </table>
+  <p>要再補一個條件，用<strong>而且</strong>（And）接在後面。</p>
+
+  <h2 id="example">範例：新增一筆支出</h2>
+  <div class="code"><span class="label">practice/specs/新增一筆支出.feature（節錄）</span><pre class="gwt"># language: zh-TW
+功能: 新增一筆支出
+
+  背景:
+    <span class="kw">假設</span> 使用者已登入
+
+  場景: 正常輸入
+    <span class="kw">當</span> 輸入「午餐 120」
+    <span class="kw">那麼</span> 記錄一筆「餐飲」支出 120 元
+    <span class="kw">而且</span> 回覆「已記錄：午餐 120 元（餐飲）」</pre></div>
+  <table>
+    <thead><tr><th>這一行</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><code># language: zh-TW</code></td><td>第一行固定寫這句，電腦才看得懂中文關鍵字</td></tr>
+      <tr><td><code>功能:</code></td><td>這個檔案在講哪個功能。下面可以用幾行白話寫規則</td></tr>
+      <tr><td><code>背景:</code></td><td>每個場景都一樣的前提，寫一次就好</td></tr>
+      <tr><td><code>場景:</code></td><td>一個情況。名稱寫清楚，報表上就是這個名字</td></tr>
+      <tr><td>「」引號</td><td>引號裡的字會被電腦<strong>照字面</strong>拿去檢查，一個字都不能差</td></tr>
     </tbody>
   </table>
 
-  <h2 id="example">範例：新增一筆支出</h2>
-  <div class="code"><span class="label">practice/specs/01_新增一筆支出.md（節錄）</span><pre class="gwt">功能：新增一筆支出
-情境 1：正常輸入
-  <span class="kw">Given</span> 使用者已登入
-  <span class="kw">When</span>  輸入「午餐 120」
-  <span class="kw">Then</span>  記錄一筆餐飲支出 120 元
+  <h2 id="table">同一條規則、很多組輸入：用例子表格</h2>
+  <p>錯誤訊息有很多種時，不用一個一個寫場景。改用<strong>場景大綱</strong>，把會變的地方寫成 <code>&lt;欄位名&gt;</code>，下面的<strong>例子</strong>表格每一列就是一個檢查：</p>
+  <div class="code"><span class="label">practice/specs/新增一筆支出.feature（節錄）</span><pre class="gwt">  場景大綱: 輸入有問題時說明原因，而且不記錄
+    <span class="kw">當</span> 輸入「&lt;輸入&gt;」
+    <span class="kw">那麼</span> 回覆「&lt;回覆&gt;」
+    <span class="kw">而且</span> 不寫入資料庫
 
-情境 2：金額不是數字
-  <span class="kw">Given</span> 使用者已登入
-  <span class="kw">When</span>  輸入「午餐 一百」
-  <span class="kw">Then</span>  回覆「金額請輸入數字」</pre></div>
+    例子: 邊界值
+      | 輸入         | 回覆                                  |
+      | 午餐 0       | 金額要大於 0                          |
+      | 午餐 -50     | 金額要大於 0                          |
+      | 午餐 1000001 | 金額太大，請確認（上限 1,000,000 元） |</pre></div>
+  <div class="tip"><p><strong>想到新的情況？在表格加一列就好。</strong>這是你最常做的動作：不用懂程式，加一列就多一個自動檢查。</p></div>
 
   <h2 id="edges">重點：把例外也列出來</h2>
-  <p>只寫「正常輸入」誰都會。驗收條件真正的價值是逼你在寫程式<strong>之前</strong>想清楚這些：</p>
+  <p>只寫「正常輸入」誰都會。規格真正的價值，是逼你在 AI 寫程式<strong>之前</strong>想清楚這些——你沒寫的，AI 就會自己猜：</p>
   <table>
     <thead><tr><th>類型</th><th>記帳的例子</th><th>你要決定</th></tr></thead>
     <tbody>
-      <tr><td>空值</td><td>「」、只有空白、「午餐」（沒有金額）</td><td>回覆什麼提示？</td></tr>
+      <tr><td>空值</td><td>什麼都沒打、只有空白、「午餐」（沒有金額）</td><td>回覆什麼提示？</td></tr>
       <tr><td>格式錯誤</td><td>「午餐 一百」、「午餐 12元」、「午餐 120.5」</td><td>要不要幫忙轉換？還是請使用者重打？</td></tr>
       <tr><td>邊界值：0</td><td>「午餐 0」</td><td>0 元算不算一筆？</td></tr>
       <tr><td>邊界值：負數</td><td>「午餐 -50」</td><td>退款要不要支援？</td></tr>
       <tr><td>邊界值：超大</td><td>「午餐 1000001」</td><td>上限多少？剛好等於上限可不可以？</td></tr>
-      <tr><td>前提不成立</td><td>還沒登入</td><td>要擋在哪一層？</td></tr>
+      <tr><td>前提不成立</td><td>還沒登入、資料庫連不上</td><td>要回覆什麼？資料要不要存？</td></tr>
     </tbody>
   </table>
   <div class="tip">
-    <p><strong>邊界值要兩邊都寫。</strong>上限是 1,000,000，就寫「剛好 1,000,000 → 可以」和「1,000,001 → 不行」兩個情境。程式最常錯的地方就是 <code>&lt;</code> 和 <code>&lt;=</code>。</p>
+    <p><strong>邊界值要兩邊都寫。</strong>上限是 1,000,000，就寫「剛好 1,000,000 → 可以」和「1,000,001 → 不行」兩列。程式最常錯的地方，就是「剛好等於」那一格。</p>
   </div>
   <div class="note">
-    <p>完整的 13 個情境在 <code>practice/specs/01_新增一筆支出.md</code>，第 2 階段會把每一個轉成一個測試函式。</p>
+    <p>完整範例在 <code>practice/specs/新增一筆支出.feature</code>：7 個場景，展開例子表格後共 19 個自動檢查。</p>
   </div>
 
-  <h2 id="checker">動手寫：驗收條件檢查器</h2>
-  <p>在下面寫你自己的功能（或先按「載入範例」看看）。檢查器會看每個情境是否有 When／Then、Then 夠不夠具體，以及常見的邊界有沒有想到。內容只存在你的瀏覽器裡。</p>
+  <h2 id="checker">動手寫：規格檢查器</h2>
+  <p>在下面寫你自己的功能（或先按「載入範例」看看）。檢查器會看每個場景是否有「當」和「那麼」、結果夠不夠具體、場景大綱有沒有例子表格，以及常見的邊界有沒有想到。內容只存在你的瀏覽器裡。</p>
   <div class="card checker">
-    <label for="gwt-input" class="summary">你的驗收條件</label>
-    <textarea id="gwt-input" spellcheck="false" placeholder="功能：……
+    <label for="gwt-input" class="summary">你的規格</label>
+    <textarea id="gwt-input" spellcheck="false" placeholder="# language: zh-TW
+功能: ……
 
-情境 1：……
-  Given ……
-  When  輸入「……」
-  Then  回覆「……」"></textarea>
+  場景: ……
+    假設 ……
+    當 輸入「……」
+    那麼 回覆「……」"></textarea>
     <div class="btn-row">
       <button class="btn primary" type="button" data-act="check">檢查</button>
       <button class="btn" type="button" data-act="example">載入範例</button>
@@ -82,16 +108,16 @@
 
   <h2 id="done">這一章的檢查清單</h2>
   <ul class="checklist" data-key="stage1">
-    <li><label><input type="checkbox"><span>能說出 Given、When、Then 各自寫什麼</span></label></li>
-    <li><label><input type="checkbox"><span>挑了一個自己手上的功能，寫出至少 5 個情境（不靠 AI）</span></label></li>
-    <li><label><input type="checkbox"><span>情境裡有空值、格式錯誤、0、負數、超大值</span></label></li>
-    <li><label><input type="checkbox"><span>每個 Then 都寫成看得到的結果（實際的回覆文字或資料）</span></label></li>
-    <li><label><input type="checkbox"><span>邊界值兩邊都有寫（剛好可以／剛好不行）</span></label></li>
+    <li><label><input type="checkbox"><span>能說出 假設、當、那麼 各自寫什麼</span></label></li>
+    <li><label><input type="checkbox"><span>挑了一個自己想做的功能，寫出至少 5 個場景（不靠 AI）</span></label></li>
+    <li><label><input type="checkbox"><span>場景裡有空值、格式錯誤、0、負數、超大值</span></label></li>
+    <li><label><input type="checkbox"><span>每個「那麼」都寫成看得到的結果（實際的回覆文字或資料）</span></label></li>
+    <li><label><input type="checkbox"><span>至少用了一次場景大綱＋例子表格，邊界值兩邊都有寫</span></label></li>
   </ul>
 
   <nav class="pager">
     <a href="index.html"><small>上一章</small>← 總覽</a>
-    <a class="next" href="stage2.html"><small>下一章</small>2. pytest 練 TDD →</a>
+    <a class="next" href="stage2.html"><small>下一章</small>2. 讓規格自己檢查 →</a>
   </nav>
 </main>
 </div>

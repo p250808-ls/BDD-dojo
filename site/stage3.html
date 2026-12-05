@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 3 階段：處理外部依賴｜BDD 道場</title>
+<title>第 3 階段：防止改 A 壞 B｜BDD 道場</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 <script type="module" src="assets/app.js"></script>
@@ -12,126 +12,65 @@
 <div class="layout">
 <aside class="sidebar"></aside>
 <main>
-  <p class="eyebrow">第 3 階段・約 1 週</p>
-  <h1>處理外部依賴：假裝 LINE API 和資料庫</h1>
-  <p class="lead">這一步是新手最常卡住的地方，也是測試能不能真正用起來的關鍵。</p>
+  <p class="eyebrow">第 3 階段・安心的來源</p>
+  <h1>防止改 A 壞 B</h1>
+  <p class="lead">AI 改程式很快，但它不會記得上個月做過什麼。今天請它改「新增支出」，它可能順手動到「查詢支出」。不會寫程式的你看不出來——所以要靠自動關卡，每一次修改都全部檢查一遍。</p>
 
-  <h2 id="problem">問題在哪</h2>
-  <p>真正的功能不只是解析文字，還要「查有沒有登入 → 存進資料庫 → 用 LINE 回覆」。如果測試真的連資料庫、真的打 LINE API：</p>
-  <ul>
-    <li>慢，而且沒網路、資料庫沒開就跑不了</li>
-    <li>每跑一次就真的送出一則 LINE 訊息、多一筆資料</li>
-    <li>「資料庫斷線」這種錯誤情境幾乎沒辦法製造</li>
-  </ul>
-  <p>解法是：<strong>測試時把外部的東西換成假的</strong>。前提是程式要讓它「換得掉」。</p>
-
-  <h2 id="di">第一步：讓依賴可以從外面傳進來</h2>
-  <p>不要在函式裡自己建立資料庫連線或 LINE client，而是當成參數傳進來（這叫依賴注入）。正式環境傳真的，測試傳假的。</p>
-  <div class="code"><span class="label">practice/ledger/service.py</span><pre>def handle_message(user_id, reply_token, text, repo, line):
-    if not repo.is_member(user_id):
-        line.reply(reply_token, "請先登入")
-        return
-    try:
-        expense = parse_expense(text)          <span class="cm"># 第 2 階段的純函式</span>
-    except ExpenseError as e:
-        line.reply(reply_token, str(e))
-        return
-    repo.add(user_id, expense)
-    line.reply(reply_token, f"已記錄：{expense.item} {expense.amount:,} 元（{expense.category}）")</pre></div>
-  <div class="tip"><p>如果你發現某段程式很難測，通常不是測試的問題，而是程式把「邏輯」和「連線」綁在一起了。把它們拆開，就是第 3 階段最大的收穫。</p></div>
-
-  <h2 id="fake">做法 1：手寫假物件（fake）</h2>
-  <p>最好懂。適合資料庫這種「存進去、之後要查」的東西：用一個 list 假裝資料表，測試最後直接看 list 裡有什麼。</p>
-  <div class="code"><span class="label">practice/tests/test_service.py</span><pre>class FakeRepo:
-    def __init__(self, members=()):
-        self.members = set(members)
-        self.rows = []
-
-    def is_member(self, user_id):
-        return user_id in self.members
-
-    def add(self, user_id, expense):
-        self.rows.append((user_id, expense))
-
-
-@pytest.fixture
-def repo():
-    return FakeRepo(members={"U001"})          <span class="cm"># Given 使用者 U001 已登入</span></pre></div>
-
-  <h2 id="mock">做法 2：unittest.mock.Mock</h2>
-  <p>適合「我只想確認它<strong>有沒有被呼叫、參數對不對</strong>」，例如 LINE 回覆。<code>Mock()</code> 什麼方法都可以呼叫，而且會記下每一次呼叫。</p>
-  <div class="code"><pre>from unittest.mock import Mock
-
-
-@pytest.fixture
-def line():
-    return Mock()                               <span class="cm"># 假的 LINE：不會真的送出</span>
-
-
-def test_記錄成功_寫入資料庫並回覆(repo, line):     <span class="cm"># 情境 13</span>
-    handle_message("U001", "token-1", "午餐 120", repo, line)
-
-    assert repo.rows == [("U001", Expense("午餐", "餐飲", 120))]
-    line.reply.assert_called_once_with("token-1", "已記錄：午餐 120 元（餐飲）")
-
-
-def test_還沒登入_不寫入資料庫(repo, line):         <span class="cm"># 情境 12</span>
-    handle_message("U999", "token-1", "午餐 120", repo, line)
-
-    assert repo.rows == []
-    line.reply.assert_called_once_with("token-1", "請先登入")</pre></div>
-
-  <h3>製造「壞掉」的情況：side_effect</h3>
-  <p>真的資料庫很難故意弄壞，Mock 一行就可以：</p>
-  <div class="code"><pre>def test_資料庫壞掉時_不假裝成功(line):
-    broken = Mock()
-    broken.is_member.return_value = True                  <span class="cm"># 呼叫時回傳 True</span>
-    broken.add.side_effect = ConnectionError("db down")   <span class="cm"># 呼叫時丟出錯誤</span>
-
-    with pytest.raises(ConnectionError):
-        handle_message("U001", "token-1", "午餐 120", broken, line)
-    line.reply.assert_not_called()</pre></div>
-
-  <h2 id="choose">什麼時候用哪個</h2>
+  <h2 id="gates">五道自動關卡</h2>
   <table>
-    <thead><tr><th></th><th>手寫 fake</th><th>Mock</th></tr></thead>
+    <thead><tr><th>關卡</th><th>擋住什麼</th><th>沒過的時候</th></tr></thead>
     <tbody>
-      <tr><td>適合</td><td>資料庫、儲存空間：要看「最後存了什麼」</td><td>LINE、寄信、外部 API：要看「有沒有送、送了什麼」</td></tr>
-      <tr><td>優點</td><td>好讀；改程式內部寫法時不容易壞</td><td>寫得快；容易製造錯誤情況</td></tr>
-      <tr><td>小心</td><td>假的行為要和真的一致</td><td>檢查太細（呼叫幾次、順序）會讓重構很痛苦</td></tr>
+      <tr><td><strong>1. 迴歸測試</strong></td><td>改 B 時弄壞 A：每次修改都重跑<em>全部</em>規格，不是只跑新的</td><td>報表列出哪個舊場景壞了</td></tr>
+      <tr><td><strong>2. 規格鎖</strong></td><td>AI 為了讓測試通過，偷偷改你的規格或關卡設定</td><td>跳出視窗，由你決定同不同意</td></tr>
+      <tr><td><strong>3. 變異測試</strong></td><td>測試「看起來有」但其實抓不到錯</td><td>報表說「故意改壞 N 次，有 M 次沒抓到」</td></tr>
+      <tr><td><strong>4. 覆蓋率</strong></td><td>有程式碼完全沒被任何場景跑到，等於沒人把關</td><td>低於 100% 就不准合併</td></tr>
+      <tr><td><strong>5. 靜態檢查</strong></td><td>錯字、沒用到的變數、明顯的寫法錯誤</td><td>請 AI 修正</td></tr>
     </tbody>
   </table>
+  <p>五道都過，報表最上面才會出現「✅ 全部通過，可以合併、可以上線」。任何一道沒過，網站就不會部署。</p>
 
-  <h2 id="time">還有一種外部依賴：現在時間</h2>
-  <p>「今天」每天都不一樣，函式裡直接呼叫 <code>date.today()</code> 的話，測試明天可能就壞了。最簡單的做法和上面一樣：<strong>讓呼叫的人傳進來</strong>。</p>
-  <div class="code"><pre>def parse_birth(text, today):          <span class="cm"># 不在裡面呼叫 date.today()</span>
-    ...
+  <h2 id="regression">1. 迴歸測試：每次都全部重跑</h2>
+  <p>你累積的每一個場景，都是一條永久的保護。半年後你請 AI 加新功能，半年前寫的「0 元不能記錄」照樣每次都會被檢查。這就是為什麼場景越寫越多，你反而越來越放心。</p>
+  <div class="tip"><p><strong>修 bug 的固定做法：先寫場景，再修。</strong>發現一個錯誤，先把它寫成一個場景（這時應該是紅的），再請 AI 修到綠。這個 bug 以後就不可能悄悄回來。</p></div>
 
-TODAY = date(2026, 12, 4)              <span class="cm"># 測試永遠用同一天</span>
-assert parse_birth("115/12/5", TODAY)  <span class="cm"># 明天出生 → 不合理</span></pre></div>
-  <p>這就是<a href="practice.html">練習題</a>裡 <code>parse_birth(text, today)</code> 要多一個參數的原因。</p>
+  <h2 id="lock">2. 規格鎖：AI 改規格要經過你</h2>
+  <p>repo 裡的 <code>.claude/</code> 資料夾放了一個守門員。AI（Claude Code）只要想修改以下檔案，就會先停下來跳出確認視窗：</p>
+  <ul>
+    <li>規格檔：所有 <code>.feature</code></li>
+    <li>關卡設定：<code>.github/workflows/</code>、<code>pyproject.toml</code>（覆蓋率門檻在這裡）、報表程式、守門員自己</li>
+  </ul>
+  <div class="warn"><p><strong>看到視窗時問自己：這是我要的改變嗎？</strong>如果是你剛剛請它加的場景，同意。如果是它為了讓測試通過而改了預期結果，拒絕，請它改程式。</p></div>
+  <p>守門員只管 AI。另外，在 GitHub 上開 PR 時，報表會特別標出「⚠️ 這次修改動到了規格」，列出哪些檔案，讓你合併前再確認一次。</p>
 
-  <h2 id="monkeypatch">改不了程式結構時：monkeypatch</h2>
-  <p>舊程式沒辦法改成參數傳入時，可以用 pytest 的 <code>monkeypatch</code> 暫時換掉模組裡的東西（測試結束會自動還原）。</p>
-  <div class="code"><pre>def test_用假的LINE(monkeypatch):
-    sent = []
-    monkeypatch.setattr("app.bot.line_reply", lambda token, text: sent.append(text))
-    ...
-    assert sent == ["請先登入"]</pre></div>
-  <div class="warn"><p><strong>最常見的坑：</strong>要換「被使用的地方」，不是「定義的地方」。<code>app/bot.py</code> 寫了 <code>from app.line import line_reply</code>，就要換 <code>app.bot.line_reply</code>，換 <code>app.line.line_reply</code> 是沒用的。</p></div>
+  <h2 id="mutation">3. 變異測試：檢查測試本身有沒有用</h2>
+  <p>覆蓋率只能說「這行程式有被跑到」，不能說「這行程式錯了會被抓到」。變異測試的做法很直接：電腦把程式<strong>故意改壞</strong>（例如把 <code>&gt;</code> 改成 <code>&gt;=</code>、把使用者改成空的），每改一處就重跑全部規格。</p>
+  <ul>
+    <li>規格變紅了 → 抓到了，很好。</li>
+    <li>規格還是全綠 → <strong>沒抓到</strong>：這個地方壞了也沒人發現，代表規格有漏洞。</li>
+  </ul>
+  <div class="note"><p><strong>真實例子：</strong>這個 repo 第一次跑變異測試時，74 次改壞只抓到 73 次。漏掉的那一次是把「記錄在誰名下」改成空白——原本的規格只檢查「有記錄一筆 120 元」，沒檢查「記在誰的帳上」。於是規格補了一句「而且 這筆支出記在這位使用者名下」，之後 74 次全部抓到。<strong>變異測試找到的，是規格沒想到的地方。</strong></p></div>
+
+  <h2 id="flow">把關卡串起來：分支 → PR → 合併</h2>
+  <ol>
+    <li>請 AI 在<strong>新分支</strong>上工作，不直接改 main。</li>
+    <li>AI 推上 GitHub、開 PR。自動關卡開始跑，幾分鐘後在 PR 留言中文報表。</li>
+    <li>你看報表：全綠、規格的改動都是你同意的，才按「Merge」。</li>
+    <li>合併後再跑一次全部關卡，通過才部署（見<a href="stage4.html">第 4 階段</a>）。</li>
+  </ol>
+  <div class="tip"><p><strong>建議在 GitHub 打開分支保護：</strong>repo 的 Settings → Branches（或 Rules）→ 替 <code>main</code> 加規則，勾選「合併前必須通過檢查」並選 <code>ci</code> 的檢查項目。這樣就算按錯，紅燈的 PR 也合併不了。</p></div>
 
   <h2 id="done">這一章的檢查清單</h2>
   <ul class="checklist" data-key="stage3">
-    <li><label><input type="checkbox"><span>讀懂 <code>practice/tests/test_service.py</code> 的 4 個測試</span></label></li>
-    <li><label><input type="checkbox"><span>能說出 fake 和 Mock 各適合什麼情況</span></label></li>
-    <li><label><input type="checkbox"><span>用 <code>side_effect</code> 測過一次「外部服務壞掉」</span></label></li>
-    <li><label><input type="checkbox"><span>把自己程式裡一個「邏輯和連線綁在一起」的函式拆開</span></label></li>
-    <li><label><input type="checkbox"><span>知道 monkeypatch 要換「被使用的地方」</span></label></li>
+    <li><label><input type="checkbox"><span>知道為什麼每次都要重跑全部規格</span></label></li>
+    <li><label><input type="checkbox"><span>修 bug 時會先寫一個紅的場景，再請 AI 修</span></label></li>
+    <li><label><input type="checkbox"><span>遇到規格鎖的視窗，知道怎麼判斷要不要同意</span></label></li>
+    <li><label><input type="checkbox"><span>看得懂變異測試的結果，知道「沒抓到」代表規格有漏洞</span></label></li>
+    <li><label><input type="checkbox"><span>在 GitHub 替 main 打開了分支保護</span></label></li>
   </ul>
 
   <nav class="pager">
-    <a href="stage2.html"><small>上一章</small>← 2. pytest 練 TDD</a>
-    <a class="next" href="stage4.html"><small>下一章</small>4. E2E 測試 →</a>
+    <a href="stage2.html"><small>上一章</small>← 2. 讓規格自己檢查</a>
+    <a class="next" href="stage4.html"><small>下一章</small>4. 部署與上線後檢查 →</a>
   </nav>
 </main>
 </div>

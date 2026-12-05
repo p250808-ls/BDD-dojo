@@ -1,7 +1,6 @@
-"""第 2 階段：純邏輯函式。只處理「文字 → 支出」，不碰資料庫、不碰 LINE。
+"""記帳範例：純邏輯函式。只處理「文字 → 支出」，不碰資料庫、不碰 LINE。（由 AI 維護）
 
-規格見 specs/01_新增一筆支出.md。這個檔案是照「紅 → 綠 → 重構」寫完的結果；
-想自己練一次，可以把 parse_expense 的內容刪掉、改成 raise NotImplementedError，再讓測試一條一條變綠。
+規格見 specs/新增一筆支出.feature。這個檔案是照「紅 → 綠 → 重構」寫完的結果。
 """
 import re
 import unicodedata

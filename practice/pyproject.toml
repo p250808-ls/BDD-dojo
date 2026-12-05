@@ -1,18 +1,46 @@
 [project]
 name = "tdd-practice"
 version = "0.1.0"
-description = "Given/When/Then + pytest TDD 練習"
+description = "中文規格直接執行：不會寫程式也能用 AI 開發，而且改 A 不會壞 B"
 requires-python = ">=3.12"
 dependencies = []
 
 [dependency-groups]
-dev = ["pytest>=8"]
-e2e = ["pytest-playwright>=0.7"]
+dev = [
+    "pytest>=8",
+    "pytest-bdd>=8",        # 讓中文 .feature 規格直接變成測試
+    "pytest-cov>=6",        # 覆蓋率：有多少程式被測試跑到
+    "hypothesis>=6",        # 性質測試：自動產生大量輸入
+    "ruff>=0.8",            # 靜態檢查：不用執行就抓到錯字、沒用到的變數
+]
+mutation = ["mutmut>=3"]    # 變異測試：故意把程式改壞，看測試抓不抓得到
+e2e = ["pytest-bdd>=8", "pytest-playwright>=0.7"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "solutions"]
 addopts = "-q"
-markers = ["e2e: 要開瀏覽器的端對端測試（第 4 階段）"]
+markers = ["e2e: 要開瀏覽器的端對端測試"]
+disable_test_id_escaping_and_forfeit_all_rights_to_community_support = true
+
+[tool.coverage.run]
+source = ["ledger", "solutions"]
+omit = ["*/test_*.py"]
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.mutmut]
+source_paths = ["ledger/"]
+pytest_add_cli_args_test_selection = ["tests/"]
+also_copy = ["specs/"]
 
 [tool.uv]
 package = false

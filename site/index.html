@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BDD 道場｜一個人開發的測試學習路線</title>
+<title>BDD 道場｜不會寫程式，也能讓 AI 開發不出錯</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 <script type="module" src="assets/app.js"></script>
@@ -13,57 +13,71 @@
 <aside class="sidebar"></aside>
 <main>
   <p class="eyebrow">總覽</p>
-  <h1>從「Given / When / Then」和「pytest TDD」入手</h1>
-  <p class="lead">前者是 BDD 的寫法，後者是 TDD 的基本功。不要一開始就學整套 ATDD 或 BDD 框架。</p>
+  <h1>不會寫程式，也能讓 AI 開發不出錯</h1>
+  <p class="lead">這個網站寫給<strong>完全不會寫程式</strong>的開發者：程式的撰寫、測試、部署都交給 AI，你只做一件事——用中文寫清楚「什麼情況下，應該發生什麼事」。剩下的由自動檢查把關，確保 AI 改 A 的時候不會弄壞 B。</p>
 
-  <h2 id="why">為什麼這樣選</h2>
+  <h2 id="split">分工：你寫規格，AI 寫程式，自動檢查把關</h2>
   <table>
-    <thead><tr><th>方法</th><th>入門難度</th><th>一個人開發的效益</th><th>建議時機</th></tr></thead>
+    <thead><tr><th>誰</th><th>負責</th><th>為什麼</th></tr></thead>
     <tbody>
-      <tr class="pick"><td>Given / When / Then 寫法</td><td>很低，只要會寫中文</td><td>很高，馬上讓需求變清楚</td><td><strong>第一步</strong></td></tr>
-      <tr class="pick"><td>TDD（pytest）</td><td>中等</td><td>高，商業邏輯不怕改壞</td><td><strong>第二步</strong></td></tr>
-      <tr><td>E2E 測試（Playwright）</td><td>中等</td><td>中高，保護關鍵流程</td><td>第三步</td></tr>
-      <tr><td>BDD 框架（pytest-bdd、Cucumber）</td><td>偏高</td><td>偏低，主要價值在團隊溝通</td><td>有團隊再學</td></tr>
-      <tr><td>完整 ATDD 流程</td><td>高</td><td>低，需要多角色配合</td><td>先懂概念就好</td></tr>
+      <tr><td><strong>你</strong></td><td>寫規格（中文的 假設／當／那麼）、看中文報表、決定能不能合併</td><td>需求只有你知道。這是唯一不能交給 AI 的部分</td></tr>
+      <tr><td><strong>AI</strong>（Claude Code）</td><td>寫程式、接上規格的每一句、重構、部署</td><td>打字和語法交給它，速度快</td></tr>
+      <tr><td><strong>自動檢查</strong>（GitHub Actions）</td><td>每次修改都重跑全部規格；任何一項沒過，就不准合併、不准上線</td><td>你不用讀程式碼，也知道 AI 有沒有做對、有沒有改壞別的地方</td></tr>
     </tbody>
   </table>
-  <div class="note">
-    <p>BDD 和 ATDD 的價值有一大半在於「讓 PM、設計師、工程師講同一種語言」。一個人開發時這部分用不太到，所以<strong>學它的寫法，不必學它的工具</strong>。</p>
-  </div>
+  <div class="tip"><p><strong>關鍵是「規格直接執行」。</strong>你寫的中文規格檔（<code>.feature</code>）本身就是測試：引號「」裡的輸入和預期結果，電腦會照字面拿去檢查。AI 只能改程式去符合你的規格，不能反過來改規格去配合程式——想改規格時，系統會跳出視窗請你同意。</p></div>
 
   <h2 id="route">學習路線</h2>
   <div class="grid">
-    <a class="card stage-card" href="stage1.html"><span class="tag">1–2 天</span><h3>1. 寫驗收條件</h3><p>用純文字列出情境，練習把空值、錯誤、邊界值也想到。附線上檢查器。</p></a>
-    <a class="card stage-card" href="stage2.html"><span class="tag">約 1–2 週</span><h3>2. pytest 練 TDD</h3><p>assert、fixture、parametrize；照「紅 → 綠 → 重構」一步一步走。</p></a>
-    <a class="card stage-card" href="stage3.html"><span class="tag">約 1 週</span><h3>3. 處理外部依賴</h3><p>用假物件和 mock 代替 LINE API、資料庫，測試不必真的連線。</p></a>
-    <a class="card stage-card" href="stage4.html"><span class="tag later">需要時再學</span><h3>4. E2E 測試</h3><p>Playwright 跑完整流程，只挑 3–5 條最重要的路徑。</p></a>
+    <a class="card stage-card" href="stage1.html"><span class="tag">最重要</span><h3>1. 寫規格</h3><p>用中文列出場景，把空值、錯誤、邊界值也想到；同一個規則用「例子」表格一次列多組。附線上檢查器。</p></a>
+    <a class="card stage-card" href="stage2.html"><span class="tag">看得懂報表</span><h3>2. 讓規格自己檢查</h3><p>紅 → 綠 → 重構，從你的角度走一遍：你對 AI 說什麼、報表會告訴你什麼。</p></a>
+    <a class="card stage-card" href="stage3.html"><span class="tag">安心的來源</span><h3>3. 防止改 A 壞 B</h3><p>迴歸測試、規格鎖、變異測試、覆蓋率、靜態檢查：五道自動關卡各擋什麼。</p></a>
+    <a class="card stage-card" href="stage4.html"><span class="tag">上線</span><h3>4. 部署與上線後檢查</h3><p>開分支、看 PR 報表、按合併；全綠才部署，上線後再自動檢查一次。</p></a>
   </div>
+
+  <h2 id="methods">測試方法地圖</h2>
+  <p>測試有很多種，不用全部學。下表是這個 repo 實際用到的，以及你在每一種要做的事：</p>
+  <table>
+    <thead><tr><th>方法</th><th>它在檢查什麼</th><th>誰寫</th><th>你要做的</th></tr></thead>
+    <tbody>
+      <tr><td><strong>驗收測試</strong>（中文規格直接執行）</td><td>系統的行為符不符合你的需求</td><td>你</td><td>寫場景、決定預期結果</td></tr>
+      <tr><td><strong>例子表格</strong>（場景大綱）</td><td>同一條規則的很多組輸入</td><td>你</td><td>在表格加一列就是一個新檢查</td></tr>
+      <tr><td><strong>單元測試</strong></td><td>程式內部的小零件</td><td>AI</td><td>不用看</td></tr>
+      <tr><td><strong>E2E 測試</strong>（Playwright）</td><td>打開真的瀏覽器走一遍關鍵流程</td><td>你寫場景，AI 接程式</td><td>只挑 3–5 條最重要的流程</td></tr>
+      <tr><td><strong>迴歸測試</strong></td><td>每次修改都重跑<em>全部</em>規格，舊功能有沒有被改壞</td><td>自動</td><td>看報表是不是全綠</td></tr>
+      <tr><td><strong>變異測試</strong>（mutmut）</td><td>故意把程式改壞，測試抓不抓得到——檢查「測試本身有沒有用」</td><td>自動</td><td>沒抓到的地方，請 AI 建議補哪個場景</td></tr>
+      <tr><td><strong>覆蓋率</strong></td><td>有多少程式碼被測試跑到；沒跑到的就沒人把關</td><td>自動</td><td>低於 100% 就不准合併</td></tr>
+      <tr><td><strong>靜態檢查</strong>（ruff）</td><td>不用執行就能抓到的錯字、沒用到的東西</td><td>自動</td><td>不用看</td></tr>
+      <tr><td><strong>冒煙測試</strong></td><td>上線後自動打開網站，確認每一頁都打得開</td><td>自動</td><td>失敗時請 AI 退回上一版</td></tr>
+      <tr><td><strong>性質測試</strong>（Hypothesis）</td><td>電腦自動產生大量亂數輸入，找出沒人想到的例外</td><td>AI</td><td>不用看；它找到問題時會變成新的場景</td></tr>
+      <tr><td><strong>視覺快照測試</strong></td><td>畫面和上一版截圖比對，看哪裡變了</td><td>AI</td><td>進階：畫面很重要的專案再加</td></tr>
+    </tbody>
+  </table>
 
   <h2 id="how">怎麼用這個網站</h2>
   <ol>
     <li>每一章最後有<strong>檢查清單</strong>，打勾會記在這台電腦的瀏覽器裡（不會上傳），左邊會顯示完成進度。</li>
-    <li>網站裡的程式碼都在 repo 的 <code>practice/</code> 資料夾，可以直接執行：</li>
-  </ol>
-  <div class="code"><span class="label">PowerShell 或終端機</span><pre>cd practice
-uv run --group dev pytest</pre></div>
-  <ol start="3">
-    <li>練習的順序：先看記帳範例學方法，再拿<a href="practice.html">我的長照專案的真實函式</a>自己練一次。</li>
-    <li>和 AI 一起練的方式見<a href="claude.html">搭配 Claude Code 的練法</a>：<strong>規格你寫，實作 AI 寫，測試把關</strong>。</li>
+    <li>先看記帳範例學方法，再拿我長照專案裡的真實功能自己練一次（<a href="practice.html">練習素材</a>）。</li>
+    <li>和 AI 一起做的完整流程與可以直接複製的指令，見<a href="claude.html">對 AI 說什麼</a>。</li>
   </ol>
 
   <h2 id="map">repo 裡有什麼</h2>
   <table>
+    <thead><tr><th>路徑</th><th>內容</th><th>誰負責</th></tr></thead>
     <tbody>
-      <tr><td><code>site/</code></td><td>這個網站（純 HTML／CSS／JS，不用安裝任何東西）</td></tr>
-      <tr><td><code>practice/specs/</code></td><td>第 1 階段：Given / When / Then 範例</td></tr>
-      <tr><td><code>practice/ledger/</code>、<code>practice/tests/</code></td><td>第 2、3 階段：記帳範例的實作與測試</td></tr>
-      <tr><td><code>practice/e2e/</code></td><td>第 4 階段：用 Playwright 測這個網站本身</td></tr>
-      <tr><td><code>practice/exercises/</code></td><td>練習題：民國生日解析（取自我的長照專案）</td></tr>
-      <tr><td><code>practice/solutions/</code></td><td>練習題參考解答（做完再看）</td></tr>
+      <tr><td><code>practice/specs/*.feature</code></td><td>規格（範例：新增一筆支出）</td><td>你</td></tr>
+      <tr><td><code>practice/exercises/*/規格.feature</code></td><td>練習題：民國生日解析</td><td>你</td></tr>
+      <tr><td><code>practice/ledger/</code>、<code>practice/tests/</code></td><td>程式，以及把規格接到程式的步驟</td><td>AI</td></tr>
+      <tr><td><code>practice/e2e/</code></td><td>E2E 規格：用瀏覽器測這個網站本身</td><td>你寫場景，AI 接程式</td></tr>
+      <tr><td><code>.github/workflows/ci.yml</code></td><td>自動關卡：測試、報表、部署、上線後檢查</td><td>改動要你同意</td></tr>
+      <tr><td><code>.claude/</code></td><td>守門員：AI 想改規格或關卡時，先跳視窗問你</td><td>改動要你同意</td></tr>
+      <tr><td><code>site/</code></td><td>這個網站（純 HTML／CSS／JS）</td><td>AI</td></tr>
     </tbody>
   </table>
 
-  <nav class="pager"><a class="next" href="stage1.html"><small>下一章</small>1. 寫驗收條件 →</a></nav>
+  <nav class="pager">
+    <a class="next" href="stage1.html"><small>下一章</small>1. 寫規格 →</a>
+  </nav>
 </main>
 </div>
 </body>
