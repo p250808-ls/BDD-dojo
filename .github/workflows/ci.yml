@@ -57,7 +57,7 @@ jobs:
         run: |
           files=""
           if [ -n "$BASE" ] && git cat-file -e "$BASE" 2>/dev/null; then
-            files=$(git diff --name-only "$BASE" HEAD -- '*.feature' | tr '\n' ' ')
+            files=$(git -c core.quotepath=false diff --name-only "$BASE" HEAD -- '*.feature' | tr '\n' ' ')
           fi
           echo "files=$files" >> "$GITHUB_OUTPUT"
 
