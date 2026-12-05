@@ -1,6 +1,7 @@
 """Claude Code 的守門員：AI 要動「規格」或「關卡」時，一定先停下來問人。
 
-規格（*.feature）是人寫的合約；關卡（CI 設定、覆蓋率門檻、這個守門員本身）是防止改 A 壞 B 的機制。
+規格（*.feature）是人寫的合約；關卡（CI 設定、覆蓋率門檻、CLAUDE.md、這個守門員本身）是防止改 A 壞 B 的機制。
+.claude/settings.json 的 permissions.ask 也會對同樣的檔案跳視窗；這個守門員另外攔「用指令改檔案」的情況。
 AI 如果可以自己改這兩種檔案，就能「改測試讓測試通過」，所以這些修改一律跳出確認視窗，由人決定。
 其他檔案照常放行。
 
@@ -11,9 +12,11 @@ import re
 import sys
 
 SPEC = re.compile(r"\.feature$")
-GATES = re.compile(r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$)")
-BASH_TOUCH = re.compile(r"\.feature\b|\.github/workflows|\.claude/|pyproject\.toml|tools/report\.py")
-BASH_WRITE = re.compile(r"(\bsed\b.*-i|>|\btee\b|\brm\b|\bmv\b|\bcp\b|\bperl\b.*-i|git\s+(checkout|restore|rm|mv)|truncate)")
+GATES = re.compile(r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|CLAUDE\.md$)")
+BASH_TOUCH = re.compile(r"\.feature\b|\.github/workflows|\.claude/|pyproject\.toml|tools/report\.py|CLAUDE\.md")
+BASH_WRITE = re.compile(
+    r"(\bsed\b.*-i|>|\btee\b|\brm\b|\bmv\b|\bcp\b|\bperl\b.*-i|git\s+(checkout|restore|rm|mv)|truncate)"
+)
 
 
 def reason_for(path: str) -> str | None:
@@ -21,7 +24,7 @@ def reason_for(path: str) -> str | None:
         return (f"AI 想修改規格檔 {path}。規格只能由你決定：請先看 AI 說明要改什麼、為什麼。"
                 "如果只是為了讓測試通過而改規格，請拒絕。")
     if GATES.search(path):
-        return (f"AI 想修改自動檢查的設定 {path}（例如測試關卡、覆蓋率門檻）。"
+        return (f"AI 想修改給 AI 的規則或自動檢查的設定 {path}（例如 CLAUDE.md、測試關卡、覆蓋率門檻）。"
                 "這會影響「改 A 壞 B」的防線，請確認 AI 的理由再同意。")
     return None
 

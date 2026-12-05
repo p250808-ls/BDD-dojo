@@ -1,0 +1,98 @@
+# AI 開發守門員起手包：防止「改 A 壞 B」的自動關卡。
+# 每次 push 或開 PR：跑全部規格（迴歸測試）＋靜態檢查＋覆蓋率＋變異測試，產生中文報表並留言在 PR。
+# 要加部署：請 AI 新增一個 deploy 工作，用 needs: [check] 讓它只在全部通過、而且是 main 時才跑，
+# 部署後再加一個冒煙測試。改這個檔案時，守門員會先跳視窗問你。
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: 規格、靜態檢查、覆蓋率、變異測試
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write          # 把中文報表留言在 PR 上
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0            # 要比對這次改了哪些規格
+      - uses: astral-sh/setup-uv@v6
+
+      - name: 靜態檢查（ruff）
+        id: lint
+        continue-on-error: true
+        run: uv run --group dev ruff check .
+
+      - name: 全部規格＋覆蓋率（迴歸測試）
+        id: tests
+        continue-on-error: true
+        run: >
+          uv run --group dev pytest --cov --cov-report=term --cov-report=json:coverage.json
+          --cucumberjson=report.json --junitxml=report.xml
+
+      - name: 變異測試（故意改壞程式，看測試抓不抓得到）
+        id: mutation
+        continue-on-error: true
+        run: |
+          uv run --group dev --group mutation mutmut run
+          uv run --group mutation mutmut export-cicd-stats
+
+      - name: 找出這次改到的規格
+        id: specs
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          files=""
+          if [ -n "$BASE" ] && git cat-file -e "$BASE" 2>/dev/null; then
+            files=$(git -c core.quotepath=false diff --name-only "$BASE" HEAD -- '*.feature' | tr '\n' ' ')
+          fi
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+
+      - name: 中文報表
+        id: report
+        env:
+          CHANGED: ${{ steps.specs.outputs.files }}
+          LINT: ${{ steps.lint.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+        run: |
+          args=(report.json)
+          [ -f report.xml ] && args+=(--junit report.xml)
+          [ -f mutants/mutmut-cicd-stats.json ] && args+=(--mutation mutants/mutmut-cicd-stats.json)
+          if [ -f coverage.json ]; then
+            args+=(--coverage "$(python3 -c "import json;print(round(json.load(open('coverage.json'))['totals']['percent_covered'],1))")")
+          fi
+          if [ -n "$CHANGED" ]; then
+            read -ra changed <<< "$CHANGED"
+            args+=(--changed-specs "${changed[@]}")
+          fi
+          set +e
+          uv run --no-project python tools/report.py "${args[@]}" > report.md
+          code=$?
+          if [ "$LINT" != "success" ]; then
+            printf '\n### ❌ 靜態檢查沒通過\n程式碼有錯字或沒用到的東西。請 AI 執行 `uv run --group dev ruff check .` 並修正。\n' | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
+            code=1
+          fi
+          if [ "$TESTS" != "success" ] && [ "$code" = "0" ]; then
+            printf '\n### ❌ 測試程式本身出錯\n請 AI 查看這次執行的紀錄（Actions → 這次執行 → 全部規格）並修正。\n' | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
+            code=1
+          fi
+          exit $code
+
+      - name: 在 PR 留言中文報表
+        if: always() && github.event_name == 'pull_request' && hashFiles('report.md') != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr comment "$PR" --body-file report.md --edit-last || gh pr comment "$PR" --body-file report.md

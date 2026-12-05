@@ -1,0 +1,11 @@
+__pycache__/
+.pytest_cache/
+.venv/
+*.pyc
+mutants/
+.coverage
+coverage.json
+report.json
+report.xml
+report.md
+.claude/settings.local.json

@@ -33,6 +33,7 @@
     <a class="card stage-card" href="stage2.html"><span class="tag">看得懂報表</span><h3>2. 讓規格自己檢查</h3><p>紅 → 綠 → 重構，從你的角度走一遍：你對 AI 說什麼、報表會告訴你什麼。</p></a>
     <a class="card stage-card" href="stage3.html"><span class="tag">安心的來源</span><h3>3. 防止改 A 壞 B</h3><p>迴歸測試、規格鎖、變異測試、覆蓋率、靜態檢查：五道自動關卡各擋什麼。</p></a>
     <a class="card stage-card" href="stage4.html"><span class="tag">上線</span><h3>4. 部署與上線後檢查</h3><p>開分支、看 PR 報表、按合併；全綠才部署，上線後再自動檢查一次。</p></a>
+    <a class="card stage-card" href="rules.html"><span class="tag">帶著走</span><h3>5. 把規則交給 AI</h3><p>全域與專案 CLAUDE.md、強制的權限設定與守門員；用起手包一次套到新專案。</p></a>
   </div>
 
   <h2 id="methods">測試方法地圖</h2>
@@ -71,6 +72,7 @@
       <tr><td><code>practice/e2e/</code></td><td>E2E 規格：用瀏覽器測這個網站本身</td><td>你寫場景，AI 接程式</td></tr>
       <tr><td><code>.github/workflows/ci.yml</code></td><td>自動關卡：測試、報表、部署、上線後檢查</td><td>改動要你同意</td></tr>
       <tr><td><code>.claude/</code></td><td>守門員：AI 想改規格或關卡時，先跳視窗問你</td><td>改動要你同意</td></tr>
+      <tr><td><code>starter/</code></td><td>新專案起手包：全域 CLAUDE.md、套用守門員的技能、專案範本</td><td>帶到你自己的專案</td></tr>
       <tr><td><code>site/</code></td><td>這個網站（純 HTML／CSS／JS）</td><td>AI</td></tr>
     </tbody>
   </table>

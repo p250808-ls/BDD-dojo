@@ -5,6 +5,7 @@ const PAGES = [
   { href: "stage2.html", step: "2", title: "讓規格自己檢查", key: "stage2" },
   { href: "stage3.html", step: "3", title: "防止改 A 壞 B", key: "stage3" },
   { href: "stage4.html", step: "4", title: "部署與上線後檢查", key: "stage4" },
+  { href: "rules.html", step: "5", title: "把規則交給 AI", key: "rules" },
   { sep: "練習" },
   { href: "practice.html", step: "練", title: "練習素材：我的長照專案", key: "practice" },
   { href: "claude.html", step: "AI", title: "對 AI 說什麼", key: "claude" },

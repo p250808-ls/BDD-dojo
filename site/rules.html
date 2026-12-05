@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 5 章：把規則交給 AI｜AI 開發守門員</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script type="module" src="assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar"></aside>
+<main>
+  <p class="eyebrow">第 5 章・帶到自己的專案</p>
+  <h1>把規則交給 AI：CLAUDE.md 與設定</h1>
+  <p class="lead">前四章的守門機制都放在這個 repo 裡。換到你自己的新專案，AI 不會自動知道這些規則——要把規則寫進它每次開工都會讀的地方。這一章講三個地方的差別，以及怎麼用起手包一次帶走。</p>
+
+  <h2 id="layers">三個地方，兩種力道</h2>
+  <table>
+    <thead><tr><th>放在哪裡</th><th>誰讀得到</th><th>適合放什麼</th><th style="white-space:nowrap">力道</th></tr></thead>
+    <tbody>
+      <tr><td><strong>全域 CLAUDE.md</strong><br><code>~/.claude/CLAUDE.md</code></td><td>你這台電腦的每個專案</td><td>跟專案無關的個人原則：用中文白話、需求不清楚就問、不能改規格過測試</td><td style="white-space:nowrap">拜託</td></tr>
+      <tr><td><strong>專案 CLAUDE.md</strong><br>專案根目錄的 <code>CLAUDE.md</code></td><td>任何人打開這個專案（跟著 repo 走）</td><td>這個專案特有的：在做什麼、規格放哪、檢查指令</td><td style="white-space:nowrap">拜託</td></tr>
+      <tr><td><strong>專案設定</strong><br><code>.claude/settings.json</code></td><td>在這個專案根目錄開 Claude Code 時</td><td>絕對不能破的規則：改規格、改關卡、改 CLAUDE.md 前一定先問</td><td style="white-space:nowrap"><strong>強制</strong></td></tr>
+    </tbody>
+  </table>
+  <div class="warn"><p><strong>CLAUDE.md 是「拜託」，設定才是「強制」。</strong>CLAUDE.md 寫得再清楚，AI 在很長的工作裡還是可能忘記或判斷錯。所以真正不能破的規則，一定要放進設定；CLAUDE.md 負責解釋「為什麼」和「該怎麼做」。</p></div>
+  <p>Windows 上的 <code>~</code> 是你的使用者資料夾，也就是 <code>C:\Users\你的名字\.claude\CLAUDE.md</code>。</p>
+
+  <h2 id="global">全域 CLAUDE.md：只寫一次的合作原則</h2>
+  <p>寫「不管做哪個專案都一樣」的事。範本（完整版在起手包 <code>starter/global/CLAUDE.md</code>）：</p>
+  <div class="code"><span class="label">~/.claude/CLAUDE.md（節錄）</span><pre>## 關於我
+- 我不會寫程式。程式、測試、部署交給你；我負責說清楚需求、看結果、做決定。
+- 一律用繁體中文回答，用白話解釋。
+
+## 合作原則
+- 需求不清楚就問，不要自己猜。
+- 規格是合約。不可以為了讓測試通過而改規格；覺得規格有錯，停下來說明，由我決定。
+- 不可以削弱檢查。過不了就告訴我原因。
+- 證據優先。做完要給我看中文報表，不要只說「完成了」。</pre></div>
+  <div class="tip"><p><strong>保持簡短。</strong>全域規則每個專案都會讀，寫太長反而容易被忽略。專案特有的指令不要放這裡。</p></div>
+
+  <h2 id="project">專案 CLAUDE.md：這個專案的說明書</h2>
+  <p>寫「這個專案才有」的事，而且要跟著 repo 一起存進 GitHub，換電腦、換 AI 都讀得到：</p>
+  <ul>
+    <li><strong>這個專案在做什麼</strong>：一兩句白話，AI 才知道需求的背景</li>
+    <li><strong>規格、程式、測試各放哪</strong>：哪些是你的、哪些是 AI 的</li>
+    <li><strong>檢查指令</strong>：怎麼跑全部規格、怎麼產生中文報表</li>
+    <li><strong>每次修改的流程</strong>：新分支、先紅再綠、開 PR</li>
+  </ul>
+  <p>範本在起手包 <code>starter/project/CLAUDE.md</code>，只要把 <code>[專案名稱]</code> 和「這個專案在做什麼」換掉。</p>
+
+  <h2 id="ask">強制一：權限設定的「要先問」規則</h2>
+  <p>不用寫程式，在 <code>.claude/settings.json</code> 列出「改之前一定要問我」的檔案就好：</p>
+  <div class="code"><span class="label">.claude/settings.json（節錄）</span><pre>{
+  "permissions": {
+    "ask": [
+      "Edit(*.feature)",
+      "Edit(/.github/workflows/**)",
+      "Edit(/.claude/**)",
+      "Edit(pyproject.toml)",
+      "Edit(/tools/report.py)",
+      "Edit(CLAUDE.md)"
+    ]
+  }
+}</pre></div>
+  <table>
+    <thead><tr><th>這一行</th><th>保護什麼</th></tr></thead>
+    <tbody>
+      <tr><td><code>Edit(*.feature)</code></td><td>所有規格檔，不管放在哪一層資料夾</td></tr>
+      <tr><td><code>Edit(/.github/workflows/**)</code></td><td>自動關卡和部署設定（開頭的 <code>/</code> 代表從專案根目錄算）</td></tr>
+      <tr><td><code>Edit(/.claude/**)</code></td><td>這份設定和守門員自己</td></tr>
+      <tr><td><code>Edit(pyproject.toml)</code></td><td>覆蓋率門檻等檢查設定</td></tr>
+      <tr><td><code>Edit(/tools/report.py)</code></td><td>中文報表程式</td></tr>
+      <tr><td><code>Edit(CLAUDE.md)</code></td><td>給 AI 的規則本身</td></tr>
+    </tbody>
+  </table>
+  <p><code>Edit</code> 規則同時涵蓋「修改」和「整個重寫」。依官方文件，「要先問」的規則一打開專案就生效，不用先按「信任這個資料夾」。</p>
+
+  <h2 id="hook">強制二：守門員 Hook</h2>
+  <p>權限規則管的是 AI 用「編輯檔案」的方式改；如果 AI 改用指令（例如一行指令直接改掉檔案內容），就要靠 <strong>Hook</strong>：Claude Code 每次要做事之前，先執行一小段程式檢查，發現要動規格或關卡就跳視窗。</p>
+  <p>Hook 需要寫程式，<strong>你不用自己寫</strong>：起手包裡的 <code>.claude/hooks/guard.py</code> 已經寫好，<code>.claude/settings.json</code> 也已經設定好要執行它。你只要知道它在做什麼、看到視窗時怎麼判斷（見<a href="claude.html#guard">對 AI 說什麼</a>）。</p>
+
+  <h2 id="limits">擋不到的地方</h2>
+  <ul>
+    <li><strong>只在 Claude Code 從專案根目錄打開時生效。</strong>從別的資料夾開，就讀不到專案的設定。</li>
+    <li><strong>雲端版同時開多個 repo 時不讀專案設定。</strong>依官方文件，雲端工作階段只有開單一 repo 時，才會套用 repo 裡的 Hook 和權限規則。</li>
+    <li><strong>在 GitHub 網頁上直接改檔案，不會跳視窗。</strong></li>
+  </ul>
+  <div class="tip"><p>所以最後一道防線一定是 <strong>PR 上的中文報表＋分支保護</strong>：不管規格是誰、在哪裡改的，報表都會標出「這次動到了規格」，沒過就合併不了。</p></div>
+
+  <h2 id="starter">起手包：一次帶走全部</h2>
+  <p>repo 的 <code>starter/</code> 資料夾整理好了所有東西：</p>
+  <table>
+    <thead><tr><th>檔案</th><th>放到哪裡</th></tr></thead>
+    <tbody>
+      <tr><td><code>starter/global/CLAUDE.md</code></td><td>你電腦的 <code>~/.claude/CLAUDE.md</code>（只放一次）</td></tr>
+      <tr><td><code>starter/global/skills/apply-gatekeeper/</code></td><td>你電腦的 <code>~/.claude/skills/apply-gatekeeper/</code>（只放一次）</td></tr>
+      <tr><td><code>starter/project/</code> 裡的所有檔案</td><td>每個新專案的根目錄：專案 CLAUDE.md、設定、守門員、自動關卡、中文報表、範例規格</td></tr>
+    </tbody>
+  </table>
+  <p><strong>第一次：把全域的東西裝到你的電腦。</strong>在 Claude Code 說：</p>
+  <div class="code"><span class="label">給 Claude Code 的指令</span><pre>請從 https://github.com/p250808-ls/BDD-dojo 的 starter/global 安裝到我的電腦：
+- CLAUDE.md 放到 ~/.claude/CLAUDE.md。如果我已經有這個檔案，先給我看兩邊的差別，問我要怎麼合併，不要直接覆蓋。
+- skills/apply-gatekeeper 整個資料夾放到 ~/.claude/skills/apply-gatekeeper/。
+做完告訴我放在哪裡。</pre></div>
+  <p><strong>之後每個新專案：</strong>在專案根目錄打開 Claude Code，說：</p>
+  <div class="code"><span class="label">給 Claude Code 的指令</span><pre>幫這個專案套上守門員。</pre></div>
+  <p>它會先檢查會不會蓋到你原本的檔案、問你專案在做什麼，最後跑一次範例規格給你看中文報表。推上 GitHub 後，記得替 <code>main</code> 開分支保護（見<a href="stage3.html#flow">第 3 階段</a>）。</p>
+
+  <h2 id="done">這一章的檢查清單</h2>
+  <ul class="checklist" data-key="rules">
+    <li><label><input type="checkbox"><span>說得出全域 CLAUDE.md、專案 CLAUDE.md、設定各放什麼</span></label></li>
+    <li><label><input type="checkbox"><span>知道為什麼不能破的規則要放在設定，不能只寫在 CLAUDE.md</span></label></li>
+    <li><label><input type="checkbox"><span>把全域 CLAUDE.md 和 apply-gatekeeper 技能裝到自己的電腦</span></label></li>
+    <li><label><input type="checkbox"><span>在一個新專案說「幫這個專案套上守門員」，看到全綠的中文報表</span></label></li>
+    <li><label><input type="checkbox"><span>知道守門員擋不到哪些情況，以及由什麼補位</span></label></li>
+  </ul>
+
+  <nav class="pager">
+    <a href="stage4.html"><small>上一章</small>← 4. 部署與上線後檢查</a>
+    <a class="next" href="practice.html"><small>下一章</small>練習素材 →</a>
+  </nav>
+</main>
+</div>
+</body>
+</html>
