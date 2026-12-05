@@ -57,7 +57,7 @@
     <li>你看報表：全綠、規格的改動都是你同意的，才按「Merge」。</li>
     <li>合併後再跑一次全部關卡，通過才部署（見<a href="stage4.html">第 5 章</a>）。</li>
   </ol>
-  <div class="tip"><p><strong>建議在 GitHub 打開分支保護：</strong>repo 的 Settings → Branches（或 Rules）→ 替 <code>main</code> 加規則，勾選「合併前必須通過檢查」並選 <code>ci</code> 的檢查項目。這樣就算按錯，紅燈的 PR 也合併不了。</p></div>
+  <div class="tip"><p><strong>建議在 GitHub 打開分支保護：</strong>repo 的 Settings → Rules → Rulesets → New branch ruleset，選 Active、目標選 default branch，勾選「Require a pull request」（Required approvals 設 0，一個人才合併得了）和「Require status checks」，再用 Add checks 打字搜尋、加入 CI 的檢查名稱。這樣就算按錯，紅燈的 PR 也合併不了。注意：私人 repo 要 GitHub Pro 才能用。</p></div>
 
   <h2 id="done">這一章的檢查清單</h2>
   <ul class="checklist" data-key="stage3">
