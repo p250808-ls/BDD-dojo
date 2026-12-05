@@ -14,7 +14,7 @@ dev = [
     "ruff>=0.8",            # 靜態檢查：不用執行就抓到錯字、沒用到的變數
 ]
 mutation = ["mutmut>=3"]    # 變異測試：故意把程式改壞，看測試抓不抓得到
-e2e = ["pytest-bdd>=8", "pytest-playwright>=0.7"]
+e2e = ["pytest-bdd>=8", "pytest-playwright>=0.7", "axe-playwright-python>=0.1.10"]   # axe：無障礙檢查
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "solutions"]

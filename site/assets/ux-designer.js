@@ -1,0 +1,558 @@
+// 第 1 章：拖拉式「設計使用體驗」工作台。
+// 把元件拖進手機畫面、為每個畫面設計五種狀態、把按鈕拉到目的地串起流程；
+// 自動產生文案表、UX 檢查與中文畫面規格（Gherkin 草稿）。內容只存在這台電腦的瀏覽器裡。
+
+const STORE = "bdd-dojo:ux-design";
+export const STATES = ["正常", "空的", "載入中", "錯誤", "成功"];
+const STATE_HINT = {
+  正常: "資料都在、一切順利時",
+  空的: "還沒有任何資料時（例如第一次使用）",
+  載入中: "等待資料或儲存時",
+  錯誤: "輸入有誤、或系統出問題時",
+  成功: "動作完成之後",
+};
+const STATE_TITLE = { 空的: "還沒有資料時", 載入中: "載入中", 錯誤: "出錯時", 成功: "成功時" };
+const STATE_GIVEN = {
+  空的: "還沒有任何資料",
+  載入中: "資料還在載入",
+  錯誤: "發生錯誤",
+  成功: "動作已經完成",
+};
+
+export const PARTS = {
+  title: { label: "標題", text: "標題", noun: "標題" },
+  text: { label: "文字", text: "說明文字", noun: "文字" },
+  input: { label: "輸入框", text: "欄位名稱", noun: "輸入框" },
+  select: { label: "選單", text: "選項", noun: "選單" },
+  button: { label: "按鈕", text: "按鈕", noun: "按鈕" },
+  list: { label: "清單", text: "清單", noun: "清單" },
+  message: { label: "提示訊息", text: "提示訊息", noun: "提示" },
+  image: { label: "圖片", text: "圖片說明", noun: "圖片" },
+};
+const TONES = { info: "一般", success: "成功", error: "錯誤" };
+
+let seq = 0;
+const uid = (p) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
+
+function part(type, extra = {}) {
+  return { id: uid("c"), type, text: PARTS[type].text, ...extra };
+}
+function emptyStates() {
+  return Object.fromEntries(STATES.map((s) => [s, []]));
+}
+export function newScreen(name) {
+  return { id: uid("s"), name, states: emptyStates() };
+}
+export function blankDesign() {
+  const s = newScreen("第一個畫面");
+  return { v: 1, title: "我的功能", screens: [s] };
+}
+
+export function exampleDesign() {
+  const add = newScreen("新增支出");
+  const list = newScreen("本月支出");
+  const t = (text) => part("title", { text });
+  const msg = (text, tone) => part("message", { text, tone });
+  const btn = (text, screen, state = "正常") => part("button", { text, to: { screen: screen.id, state } });
+  const inp = (text, example) => part("input", { text, example });
+  add.states.正常 = [t("新增一筆支出"), inp("項目", "午餐"), inp("金額", "120"), btn("儲存", add, "成功"), btn("看本月支出", list)];
+  add.states.載入中 = [t("新增一筆支出"), msg("儲存中…", "info")];
+  add.states.錯誤 = [t("新增一筆支出"), inp("項目", "午餐"), inp("金額", "0"), msg("金額要大於 0", "error"), btn("儲存", add, "成功")];
+  add.states.成功 = [t("新增一筆支出"), msg("已記錄：午餐 120 元（餐飲）", "success"), btn("再記一筆", add)];
+  list.states.正常 = [t("本月支出"), part("list", { text: "支出清單" }), part("text", { text: "本月合計" }), btn("新增一筆", add)];
+  list.states.空的 = [t("本月支出"), part("text", { text: "這個月還沒有記錄，按下方按鈕新增第一筆" }), btn("新增一筆", add)];
+  list.states.載入中 = [t("本月支出"), msg("載入中…", "info")];
+  list.states.錯誤 = [t("本月支出"), msg("讀不到資料，請稍後再試", "error"), btn("重試", list)];
+  return { v: 1, title: "記帳：新增與查看支出", screens: [add, list] };
+}
+
+// ---------- 由設計產生的東西（純函式，方便測試） ----------
+
+function screenById(design, id) {
+  return design.screens.find((s) => s.id === id);
+}
+
+function seeLine(c) {
+  const text = (c.text || "").trim();
+  switch (c.type) {
+    case "title":
+    case "text":
+      return `看到「${text}」`;
+    case "message":
+      return `看到${c.tone === "error" ? "錯誤" : c.tone === "success" ? "成功" : ""}提示「${text}」`;
+    default:
+      return `看到${PARTS[c.type].noun}「${text}」`;
+  }
+}
+
+export function copyTable(design) {
+  const rows = [];
+  for (const s of design.screens) {
+    for (const st of STATES) {
+      for (const c of s.states[st]) {
+        rows.push({ screen: s.name, state: st, part: PARTS[c.type].label, text: c.text || "" });
+        if (c.type === "input" && c.example) rows.push({ screen: s.name, state: st, part: "輸入範例", text: c.example });
+      }
+    }
+  }
+  return rows;
+}
+
+export function triggersOf(design, screenId, state) {
+  const out = [];
+  for (const s of design.screens) {
+    for (const st of STATES) {
+      for (const c of s.states[st]) {
+        if (c.type === "button" && c.to && c.to.screen === screenId && c.to.state === state) out.push({ from: s, state: st, button: c });
+      }
+    }
+  }
+  return out;
+}
+
+export function checkDesign(design) {
+  const issues = [];
+  const first = design.screens[0];
+  for (const s of design.screens) {
+    const normal = s.states.正常;
+    if (!normal.length) issues.push({ level: "fail", msg: `「${s.name}」的「正常」狀態是空的，先放上這個畫面平常會看到的東西。` });
+    const hasInput = normal.some((c) => c.type === "input" || c.type === "select");
+    const hasList = normal.some((c) => c.type === "list");
+    if (hasInput && !s.states.錯誤.some((c) => c.type === "message"))
+      issues.push({ level: "fail", msg: `「${s.name}」有輸入框，但「錯誤」狀態沒有提示訊息：輸入錯了，使用者會看到什麼？` });
+    if (hasList && !s.states.空的.length)
+      issues.push({ level: "fail", msg: `「${s.name}」有清單，但沒有設計「空的」狀態：第一次使用、還沒有資料時，畫面長怎樣？` });
+    if (!s.states.錯誤.length && !hasInput)
+      issues.push({ level: "hint", msg: `「${s.name}」沒有設計「錯誤」狀態：網路斷線或讀不到資料時要顯示什麼？` });
+    for (const st of STATES) {
+      for (const c of s.states[st]) {
+        if (c.type === "button" && !c.to) issues.push({ level: "fail", msg: `「${s.name}」（${st}）的按鈕「${c.text}」還沒設定按下去會到哪裡。` });
+        if (c.type === "button" && c.to && !screenById(design, c.to.screen)) issues.push({ level: "fail", msg: `「${s.name}」的按鈕「${c.text}」指向一個已經刪掉的畫面。` });
+        if (c.type === "input" && !c.example && st === "正常") issues.push({ level: "hint", msg: `「${s.name}」的輸入框「${c.text}」沒有範例輸入；有範例，產生的規格才寫得出實際的值。` });
+        if ((c.text || "").trim() === PARTS[c.type].text) issues.push({ level: "hint", msg: `「${s.name}」（${st}）還有預設文字「${c.text}」，換成使用者真的會看到的字。` });
+      }
+    }
+    if (s !== first && !triggersOf(design, s.id, "正常").length && !STATES.some((st) => triggersOf(design, s.id, st).length))
+      issues.push({ level: "fail", msg: `沒有任何按鈕可以到「${s.name}」：使用者要怎麼進來？` });
+  }
+  return issues;
+}
+
+export function featureText(design) {
+  const L = [
+    "# language: zh-TW",
+    "# 由「設計使用體驗」工作台產生的畫面規格草稿。",
+    "# 請先檢查、改成你要的說法，再存成 specs/畫面.feature 交給 AI（AI 會替每一句接上 E2E 步驟）。",
+    "",
+    `功能: ${design.title || "畫面與流程"}`,
+    "",
+  ];
+  const sentence = (kw, text) => `    ${kw} ${text}`;
+  for (const s of design.screens) {
+    const normal = s.states.正常;
+    if (normal.length) {
+      L.push(`  場景: 打開「${s.name}」畫面`);
+      L.push(sentence("當", `打開「${s.name}」畫面`));
+      normal.forEach((c, i) => L.push(sentence(i === 0 ? "那麼" : "而且", seeLine(c))));
+      L.push("");
+    }
+    // 按鈕帶到別的畫面
+    for (const c of normal) {
+      if (c.type !== "button" || !c.to || c.to.screen === s.id) continue;
+      const target = screenById(design, c.to.screen);
+      if (!target) continue;
+      L.push(`  場景: 從「${s.name}」按「${c.text}」`);
+      L.push(sentence("假設", `在「${s.name}」畫面`));
+      L.push(sentence("當", `按「${c.text}」`));
+      L.push(sentence("那麼", `進到「${target.name}」畫面`));
+      if (c.to.state !== "正常") L.push(sentence("而且", `畫面是「${c.to.state}」狀態`));
+      L.push("");
+    }
+    // 其他狀態
+    for (const st of STATES.slice(1)) {
+      const parts = s.states[st];
+      if (!parts.length) continue;
+      const trigger = triggersOf(design, s.id, st).find((t) => t.from.id === s.id && t.state === "正常")
+        || (st === "錯誤" ? { button: s.states.正常.find((c) => c.type === "button" && c.to && c.to.screen === s.id && c.to.state === "成功") } : null);
+      const inputs = parts.filter((c) => c.type === "input" && c.example);
+      L.push(`  場景: 「${s.name}」${STATE_TITLE[st]}`);
+      L.push(sentence("假設", `在「${s.name}」畫面`));
+      if (trigger && trigger.button && (st === "成功" || st === "錯誤")) {
+        const fills = (inputs.length ? inputs : s.states.正常.filter((c) => c.type === "input" && c.example));
+        fills.forEach((c, i) => L.push(sentence(i === 0 ? "當" : "而且", `在「${c.text}」輸入「${c.example}」`)));
+        L.push(sentence(fills.length ? "而且" : "當", `按「${trigger.button.text}」`));
+      } else {
+        L.push(sentence("而且", STATE_GIVEN[st]));
+      }
+      parts.filter((c) => c.type !== "input").forEach((c, i) => L.push(sentence(i === 0 ? "那麼" : "而且", seeLine(c))));
+      L.push("");
+    }
+  }
+  return L.join("\n").trimEnd() + "\n";
+}
+
+// ---------- 畫面 ----------
+
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k === "text") el.textContent = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid);
+  return el;
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORE);
+    if (raw) return normalize(JSON.parse(raw));
+  } catch { /* 讀不到就用空白設計 */ }
+  return blankDesign();
+}
+
+export function normalize(d) {
+  if (!d || !Array.isArray(d.screens)) throw new Error("不是設計檔");
+  return {
+    v: 1,
+    title: String(d.title || "我的功能"),
+    screens: d.screens.map((s) => ({
+      id: String(s.id || uid("s")),
+      name: String(s.name || "未命名畫面"),
+      states: Object.fromEntries(STATES.map((st) => [st, ((s.states || {})[st] || [])
+        .filter((c) => c && PARTS[c.type])
+        .map((c) => ({ ...c, id: String(c.id || uid("c")), text: String(c.text ?? "") }))])),
+    })),
+  };
+}
+
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = h("a", { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function mount(root) {
+  let design = load();
+  const ui = { active: {}, selected: null, tab: "check" };
+  const $ = (sel) => root.querySelector(sel);
+  const status = $(".ux-status");
+
+  function save() {
+    try { localStorage.setItem(STORE, JSON.stringify(design)); } catch { /* 存不了也能繼續用 */ }
+  }
+  function say(text) { status.textContent = text; }
+  function activeOf(s) { return ui.active[s.id] || "正常"; }
+  function find(id) {
+    for (const s of design.screens) for (const st of STATES) {
+      const i = s.states[st].findIndex((c) => c.id === id);
+      if (i >= 0) return { screen: s, state: st, index: i, part: s.states[st][i] };
+    }
+    return null;
+  }
+  function targetScreen() {
+    const sel = ui.selected && find(ui.selected);
+    if (sel) return sel.screen;
+    return design.screens[design.screens.length - 1];
+  }
+  function commit(msg) {
+    save();
+    render();
+    if (msg) say(msg);
+  }
+
+  // ---- 拖放 ----
+  let drag = null;
+  function startDrag(e, payload) {
+    drag = payload;
+    e.dataTransfer.effectAllowed = payload.kind === "link" ? "link" : "move";
+    e.dataTransfer.setData("text/plain", payload.kind);
+  }
+  function dropIndex(list, y) {
+    const items = [...list.querySelectorAll(":scope > .ux-part")];
+    for (let i = 0; i < items.length; i++) {
+      const r = items[i].getBoundingClientRect();
+      if (y < r.top + r.height / 2) return i;
+    }
+    return items.length;
+  }
+  function clearMarks() {
+    root.querySelectorAll(".ux-drop-here, .ux-link-target").forEach((el) => el.classList.remove("ux-drop-here", "ux-link-target"));
+  }
+  function insertPart(screen, state, index, p) {
+    screen.states[state].splice(index, 0, p);
+    ui.selected = p.id;
+  }
+
+  function onListDrop(e, screen, state, list) {
+    e.preventDefault();
+    clearMarks();
+    if (!drag) return;
+    if (drag.kind === "link") return linkTo(screen, state);
+    const index = dropIndex(list, e.clientY);
+    if (drag.kind === "new") {
+      insertPart(screen, state, index, part(drag.type));
+      commit(`已加入「${PARTS[drag.type].label}」到「${screen.name}」（${state}）`);
+    } else if (drag.kind === "move") {
+      const src = find(drag.id);
+      if (!src) return;
+      src.screen.states[src.state].splice(src.index, 1);
+      const sameList = src.screen === screen && src.state === state;
+      insertPart(screen, state, sameList && src.index < index ? index - 1 : index, src.part);
+      commit(`已移動「${src.part.text}」`);
+    }
+    drag = null;
+  }
+  function linkTo(screen, state) {
+    const src = drag && find(drag.id);
+    drag = null;
+    clearMarks();
+    if (!src) return;
+    src.part.to = { screen: screen.id, state };
+    ui.selected = src.part.id;
+    commit(`按鈕「${src.part.text}」→「${screen.name}」（${state}）`);
+  }
+
+  // ---- 元件 ----
+  function partView(screen, state, c) {
+    const selected = ui.selected === c.id;
+    let body;
+    switch (c.type) {
+      case "title": body = h("div", { class: "ux-p-title", text: c.text }); break;
+      case "text": body = h("div", { class: "ux-p-text", text: c.text }); break;
+      case "input": body = h("div", { class: "ux-p-input" }, h("span", { text: c.text }), h("span", { class: "ux-p-field", text: c.example || " " })); break;
+      case "select": body = h("div", { class: "ux-p-input" }, h("span", { text: c.text }), h("span", { class: "ux-p-field", text: "▾" })); break;
+      case "button": body = h("div", { class: "ux-p-button", text: c.text }); break;
+      case "list": body = h("div", { class: "ux-p-list" }, h("span", { text: c.text }), h("span", { class: "ux-p-row" }), h("span", { class: "ux-p-row" })); break;
+      case "message": body = h("div", { class: `ux-p-msg ${c.tone || "info"}`, text: c.text }); break;
+      case "image": body = h("div", { class: "ux-p-image", text: `🖼 ${c.text}` }); break;
+    }
+    const el = h("div", {
+      class: `ux-part${selected ? " selected" : ""}`, draggable: "true", tabindex: "0", role: "button",
+      "aria-pressed": selected ? "true" : "false",
+      "aria-label": `${PARTS[c.type].label}：${c.text}`, "data-part": c.id,
+      ondragstart: (e) => { e.stopPropagation(); startDrag(e, { kind: "move", id: c.id }); },
+      onclick: () => { ui.selected = c.id; render(); },
+      onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ui.selected = c.id; render(); } },
+    }, body);
+    if (c.type === "button") {
+      const target = c.to && screenById(design, c.to.screen);
+      el.append(h("span", {
+        class: "ux-link-handle", draggable: "true", title: "拖到目的地畫面或狀態，設定按下去會到哪裡",
+        "aria-hidden": "true", text: target ? `→ ${target.name}${c.to.state === "正常" ? "" : `（${c.to.state}）`}` : "⇢ 拖去連結",
+        ondragstart: (e) => { e.stopPropagation(); startDrag(e, { kind: "link", id: c.id }); },
+      }));
+    }
+    return el;
+  }
+
+  function screenView(s) {
+    const state = activeOf(s);
+    const list = h("div", {
+      class: "ux-drop", "data-testid": `drop-${s.name}`, "aria-label": `${s.name}（${state}）的內容`,
+      ondragover: (e) => { e.preventDefault(); clearMarks(); list.classList.add(drag && drag.kind === "link" ? "ux-link-target" : "ux-drop-here"); },
+      ondragleave: () => list.classList.remove("ux-drop-here", "ux-link-target"),
+      ondrop: (e) => onListDrop(e, s, state, list),
+    }, s.states[state].map((c) => partView(s, state, c)));
+    if (!s.states[state].length) list.append(h("p", { class: "ux-empty", text: `把元件拖到這裡：${STATE_HINT[state]}` }));
+    const tabs = h("div", { class: "ux-tabs", role: "group", "aria-label": `${s.name} 的狀態` },
+      STATES.map((st) => h("button", {
+        type: "button", class: `ux-tab${st === state ? " on" : ""}`, "aria-pressed": st === state ? "true" : "false",
+        "data-screen": s.id, "data-state": st, title: STATE_HINT[st],
+        onclick: () => { ui.active[s.id] = st; render(); },
+        ondragover: (e) => { if (drag && drag.kind === "link") { e.preventDefault(); clearMarks(); e.currentTarget.classList.add("ux-link-target"); } },
+        ondrop: (e) => { e.preventDefault(); if (drag && drag.kind === "link") linkTo(s, st); },
+      }, st, s.states[st].length ? h("small", { text: String(s.states[st].length) }) : null)));
+    return h("section", { class: "ux-screen", "data-screen": s.id, "aria-label": `畫面：${s.name}` },
+      h("input", {
+        class: "ux-name", value: s.name, "aria-label": "畫面名稱",
+        onchange: (e) => { s.name = e.target.value.trim() || s.name; commit("已改名"); },
+      }),
+      tabs,
+      h("div", { class: "ux-phone" }, list),
+      h("div", { class: "ux-screen-foot" },
+        h("button", {
+          type: "button", class: "ux-mini", text: `複製「正常」到${state === "正常" ? "其他空的狀態" : "這個狀態"}`,
+          onclick: () => {
+            const copy = (st) => { s.states[st] = s.states.正常.map((c) => ({ ...c, id: uid("c") })); };
+            if (state === "正常") STATES.slice(1).filter((st) => !s.states[st].length).forEach(copy); else copy(state);
+            commit("已複製，再把不一樣的地方改掉");
+          },
+        }),
+        design.screens.length > 1 ? h("button", {
+          type: "button", class: "ux-mini danger", text: "刪除畫面",
+          onclick: () => {
+            if (!confirm(`刪除「${s.name}」？`)) return;
+            design.screens = design.screens.filter((x) => x !== s);
+            commit(`已刪除「${s.name}」`);
+          },
+        }) : null));
+  }
+
+  function propsView() {
+    const sel = ui.selected && find(ui.selected);
+    if (!sel) return h("p", { class: "ux-muted", text: "點一下畫面裡的元件，就能在這裡改文字、設定按鈕要去哪裡。" });
+    const c = sel.part;
+    const field = (label, input) => h("label", { class: "ux-field" }, h("span", { text: label }), input);
+    const textInput = (key, label) => field(label, h("input", {
+      value: c[key] || "", "aria-label": label,
+      oninput: (e) => { c[key] = e.target.value; save(); refreshOutputs(); const v = root.querySelector(`[data-part="${c.id}"]`); if (v) v.setAttribute("aria-label", `${PARTS[c.type].label}：${c.text}`); },
+      onchange: () => render(),
+    }));
+    const box = [h("p", { class: "ux-muted", text: `${PARTS[c.type].label}・在「${sel.screen.name}」的「${sel.state}」狀態` })];
+    box.push(textInput("text", c.type === "input" || c.type === "select" ? "欄位名稱" : c.type === "image" ? "圖片說明" : "文字"));
+    if (c.type === "input") box.push(textInput("example", "範例輸入（產生規格時用）"));
+    if (c.type === "message") {
+      box.push(field("類型", h("select", { "aria-label": "提示類型", onchange: (e) => { c.tone = e.target.value; commit(); } },
+        Object.entries(TONES).map(([v, t]) => h("option", { value: v, selected: (c.tone || "info") === v }, t)))));
+    }
+    if (c.type === "button") {
+      const value = c.to ? `${c.to.screen}|${c.to.state}` : "";
+      const opts = [h("option", { value: "", text: "（還沒設定）" })];
+      for (const s of design.screens) for (const st of STATES) opts.push(h("option", { value: `${s.id}|${st}`, selected: value === `${s.id}|${st}`, text: `${s.name}（${st}）` }));
+      box.push(field("按下去會到", h("select", {
+        "aria-label": "按下去會到",
+        onchange: (e) => { const [screen, state] = e.target.value.split("|"); c.to = screen ? { screen, state } : undefined; commit("已設定按鈕目的地"); },
+      }, opts)));
+    }
+    const list = sel.screen.states[sel.state];
+    const move = (d) => { const j = sel.index + d; if (j < 0 || j >= list.length) return; list.splice(sel.index, 1); list.splice(j, 0, c); commit(); };
+    box.push(h("div", { class: "btn-row" },
+      h("button", { type: "button", class: "btn", text: "↑ 上移", onclick: () => move(-1) }),
+      h("button", { type: "button", class: "btn", text: "↓ 下移", onclick: () => move(1) }),
+      h("button", { type: "button", class: "btn", text: "刪除", onclick: () => { list.splice(sel.index, 1); ui.selected = null; commit("已刪除元件"); } })));
+    return h("div", {}, box);
+  }
+
+  function arrows() {
+    const board = $(".ux-board");
+    const svg = $(".ux-arrows");
+    if (!board || !svg) return;
+    svg.setAttribute("width", board.scrollWidth);
+    svg.setAttribute("height", board.scrollHeight);
+    svg.querySelectorAll("path").forEach((p) => p.remove());
+    const base = board.getBoundingClientRect();
+    const pos = (r) => ({ x: r.left - base.left + board.scrollLeft, y: r.top - base.top + board.scrollTop, w: r.width, h: r.height });
+    let lane = 0;
+    for (const s of design.screens) {
+      const frame = root.querySelector(`.ux-screen[data-screen="${s.id}"] .ux-phone`);
+      for (const c of s.states[activeOf(s)]) {
+        if (c.type !== "button" || !c.to) continue;
+        const from = root.querySelector(`[data-part="${c.id}"]`);
+        const to = root.querySelector(`.ux-tab[data-screen="${c.to.screen}"][data-state="${c.to.state}"]`);
+        if (!from || !to || !frame) continue;
+        // 走直角線：從按鈕右邊出去，沿著畫面右側往上，在畫面上方的「走道」橫過去，再往下接到目的地的狀態標籤
+        const a = pos(from.getBoundingClientRect());
+        const f = pos(frame.getBoundingClientRect());
+        const b = pos(to.getBoundingClientRect());
+        const y1 = a.y + a.h / 2;
+        const gutter = f.x + f.w + 12 + (lane % 4) * 6;
+        const laneY = 10 + (lane % 5) * 8;
+        const x2 = b.x + b.w / 2;
+        lane += 1;
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", `M ${a.x + a.w} ${y1} H ${gutter} V ${laneY} H ${x2} V ${b.y - 3}`);
+        path.setAttribute("marker-end", "url(#ux-arrowhead)");
+        svg.append(path);
+      }
+    }
+  }
+
+  function refreshOutputs() {
+    const issues = checkDesign(design);
+    const fails = issues.filter((i) => i.level === "fail").length;
+    $(".ux-check-summary").textContent = issues.length
+      ? `${fails} 個要處理、${issues.length - fails} 個建議`
+      : "沒有發現問題";
+    const out = $(".ux-out-body");
+    out.innerHTML = "";
+    if (ui.tab === "check") {
+      out.append(h("ul", { "data-testid": "ux-checks" }, issues.length
+        ? issues.map((i) => h("li", { class: i.level, text: `${i.level === "fail" ? "✗" : "△"} ${i.msg}` }))
+        : h("li", { class: "pass", text: "✓ 每個畫面的狀態、按鈕的去處都想到了。接著找 3～5 個人試用看看。" })));
+    } else if (ui.tab === "copy") {
+      const rows = copyTable(design);
+      out.append(h("table", { "data-testid": "ux-copy" },
+        h("thead", {}, h("tr", {}, ["畫面", "狀態", "元件", "文字"].map((t) => h("th", { text: t })))),
+        h("tbody", {}, rows.map((r) => h("tr", {}, [r.screen, r.state, r.part, r.text].map((t) => h("td", { text: t })))))));
+    } else {
+      out.append(h("pre", { class: "ux-feature", "data-testid": "ux-feature", tabindex: "0", role: "region", "aria-label": "畫面規格", text: featureText(design) }));
+    }
+    root.querySelectorAll(".ux-out-tab").forEach((b) => b.setAttribute("aria-pressed", b.dataset.tab === ui.tab ? "true" : "false"));
+  }
+
+  function render() {
+    $(".ux-title").value = design.title;
+    const board = $(".ux-board-inner");
+    board.innerHTML = "";
+    design.screens.forEach((s) => board.append(screenView(s)));
+    board.append(h("button", {
+      type: "button", class: "ux-add-screen", text: "＋ 新增畫面",
+      onclick: () => { design.screens.push(newScreen(`畫面 ${design.screens.length + 1}`)); commit("已新增畫面"); },
+    }));
+    const props = $(".ux-props-body");
+    props.innerHTML = "";
+    props.append(propsView());
+    refreshOutputs();
+    requestAnimationFrame(arrows);
+  }
+
+  // ---- 元件盒 ----
+  const palette = $(".ux-palette-items");
+  Object.entries(PARTS).forEach(([type, p]) => palette.append(h("button", {
+    type: "button", class: "ux-palette-item", draggable: "true", "data-type": type,
+    title: "拖到畫面裡；或按一下，加到目前選取的畫面",
+    ondragstart: (e) => startDrag(e, { kind: "new", type }),
+    onclick: () => {
+      const s = targetScreen();
+      const st = activeOf(s);
+      insertPart(s, st, s.states[st].length, part(type));
+      commit(`已加入「${p.label}」到「${s.name}」（${st}）`);
+    },
+  }, p.label)));
+
+  root.addEventListener("dragend", () => { drag = null; clearMarks(); });
+  $(".ux-board").addEventListener("scroll", () => requestAnimationFrame(arrows));
+  window.addEventListener("resize", () => requestAnimationFrame(arrows));
+
+  $(".ux-title").addEventListener("change", (e) => { design.title = e.target.value.trim() || design.title; commit(); });
+  root.querySelectorAll(".ux-out-tab").forEach((b) => b.addEventListener("click", () => { ui.tab = b.dataset.tab; refreshOutputs(); }));
+
+  const act = (name, fn) => root.querySelector(`[data-act=${name}]`).addEventListener("click", fn);
+  act("example", () => {
+    if (design.screens.some((s) => STATES.some((st) => s.states[st].length)) && !confirm("要用記帳範例蓋掉目前的設計嗎？")) return;
+    design = exampleDesign(); ui.active = {}; ui.selected = null; commit("已載入記帳範例");
+  });
+  act("clear", () => {
+    if (!confirm("確定要清空整份設計嗎？")) return;
+    design = blankDesign(); ui.active = {}; ui.selected = null; commit("已清空");
+  });
+  act("copy-feature", async () => {
+    try { await navigator.clipboard.writeText(featureText(design)); say("已複製畫面規格"); }
+    catch { say("這個瀏覽器不讓網頁寫入剪貼簿，請改用「下載畫面規格」"); }
+  });
+  act("download-feature", () => download("畫面.feature", featureText(design), "text/plain;charset=utf-8"));
+  act("download-json", () => download("設計.json", JSON.stringify(design, null, 2), "application/json"));
+  const file = root.querySelector("input[type=file]");
+  act("import", () => file.click());
+  file.addEventListener("change", async () => {
+    const f = file.files[0];
+    if (!f) return;
+    try {
+      design = normalize(JSON.parse(await f.text()));
+      ui.active = {}; ui.selected = null;
+      commit(`已匯入「${design.title}」`);
+    } catch {
+      say("這個檔案看不懂：請選從這裡下載的「設計.json」");
+    }
+    file.value = "";
+  });
+
+  render();
+}
