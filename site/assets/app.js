@@ -92,8 +92,14 @@ function setupCopy() {
   });
 }
 
+function renderCredit() {
+  const main = document.querySelector("main");
+  if (main) main.insertAdjacentHTML("beforeend", '<footer class="site-credit">AI程式設計者 張司憲</footer>');
+}
+
 setupChecklists();
 renderSidebar();
+renderCredit();
 setupCopy();
 
 // 會出現捲軸的程式碼區塊，要能用鍵盤捲動（無障礙檢查會抓這一點）
