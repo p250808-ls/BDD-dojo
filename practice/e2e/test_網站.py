@@ -14,7 +14,7 @@ pytestmark = pytest.mark.e2e
 
 scenarios("網站.feature")
 
-CHAPTERS = {"總覽": "index.html", "寫規格": "stage1.html", "設計使用體驗": "ux.html"}
+CHAPTERS = {"作品簡介": "intro.html", "總覽": "index.html", "寫規格": "stage1.html", "設計使用體驗": "ux.html"}
 PAGES = ["intro", "deck/index", "index", "ux", "stage1", "stage2", "stage3", "stage4", "rules", "practice", "claude"]
 SPEC_BOX = "你的規格"
 
@@ -26,6 +26,11 @@ def _open(page: Page, site_url, chapter):
 
 @when(parsers.re(r"點學習路線的「(?P<name>.+)」"))
 def _click_route(page: Page, name):
+    page.get_by_role("link", name=re.compile(re.escape(name))).first.click()
+
+
+@when(parsers.re(r"點連結「(?P<name>.+)」"))
+def _click_link(page: Page, name):
     page.get_by_role("link", name=re.compile(re.escape(name))).first.click()
 
 
