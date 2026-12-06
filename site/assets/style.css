@@ -38,7 +38,8 @@ a:hover { text-decoration-thickness: 2px; }
   border-right: 1px solid var(--line); padding: 28px 18px; background: #f6f4ef;
 }
 .brand { display: block; font-weight: 700; font-size: 18px; color: var(--ink); text-decoration: none; margin-bottom: 4px; }
-.brand-sub { color: var(--muted); font-size: 13px; margin: 0 0 24px; line-height: 1.5; }
+.brand-sub { color: var(--muted); font-size: 13px; margin: 0 0 8px; line-height: 1.5; }
+.brand-author { color: var(--accent); font-size: 16px; font-weight: 700; margin: 0 0 24px; }
 .nav { list-style: none; padding: 0; margin: 0; }
 .nav a {
   display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px;
@@ -65,7 +66,8 @@ main { padding: 48px clamp(20px, 5vw, 64px) 96px; max-width: 920px; }
   .sidebar { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 14px 18px; }
   .sidebar nav, .progress-total { display: none; }
   .sidebar.open nav, .sidebar.open .progress-total { display: block; }
-  .brand-sub { margin-bottom: 0; }
+  .brand-sub { margin-bottom: 4px; }
+  .brand-author { margin-bottom: 0; }
   .menu-toggle {
     display: inline-block; float: right; margin-top: 2px; font: inherit; font-size: 14px;
     border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 4px 12px;
@@ -193,7 +195,6 @@ pre.gwt .kw { color: var(--accent); }
 .flow .arrow { padding: 0; color: var(--muted); font-weight: 400; }
 
 footer { margin-top: 48px; color: var(--muted); font-size: 13px; }
-.site-credit { border-top: 1px solid var(--line); padding-top: 16px; }
 
 /* ---------- 第 1 章：設計使用體驗工作台 ---------- */
 main.wide { max-width: 1440px; }
