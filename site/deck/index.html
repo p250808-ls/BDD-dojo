@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>作品簡介簡報｜AI 開發守門員</title>
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<style>
+/* 簡報本身的樣式（從 Claude 簡報匯出，只改了字型：不連外部字型 CDN） */
+section{padding:128px;box-sizing:border-box;display:flex;flex-direction:column;font-family:'Noto Sans TC',"PingFang TC","Microsoft JhengHei",Arial,sans-serif;color:#1B2430;background:#F6F4EE}
+section.dark{background:#1B2430;color:#F6F4EE}
+.eyebrow{font-family:ui-monospace,"Cascadia Mono",Menlo,Consolas,'Courier New',monospace;font-size:24px;font-weight:600;letter-spacing:2px;color:#23704B;margin:0 0 24px}
+.dark .eyebrow{color:#7FD8A8}
+.title{font-size:120px;font-weight:700;line-height:1.1;margin:0 0 40px}
+.head{font-size:64px;font-weight:700;line-height:1.25;margin:0 0 56px}
+.lead{font-size:32px;line-height:1.6;color:#4A5568;margin:0}
+.dark .lead{color:#C9D3DD}
+.note{font-size:24px;line-height:1.6;color:#4A5568;margin:40px 0 0}
+.dark .note{color:#C9D3DD}
+.meta{position:absolute;left:128px;bottom:96px;width:1664px;font-family:ui-monospace,"Cascadia Mono",Menlo,Consolas,'Courier New',monospace;font-size:24px;color:#C9D3DD;margin:0}
+.row{display:flex;gap:40px}
+.col{flex:1;display:flex;flex-direction:column}
+.cards{display:flex;gap:32px}
+.card{flex:1;background:#FFFDF8;border:2px solid #E2DED3;border-radius:16px;padding:40px;display:flex;flex-direction:column}
+.dark .card{background:#243142;border-color:#36475C}
+.card .k{font-family:ui-monospace,"Cascadia Mono",Menlo,Consolas,'Courier New',monospace;font-size:24px;font-weight:600;color:#23704B;margin:0 0 16px}
+.dark .card .k{color:#7FD8A8}
+.card h3{font-size:32px;font-weight:700;line-height:1.4;margin:0 0 16px}
+.card .txt{font-size:24px;line-height:1.6;color:#4A5568;margin:0}
+.dark .card .txt{color:#C9D3DD}
+.stats{display:flex;gap:32px}
+.stat{flex:1;border-top:6px solid #23704B;padding-top:32px}
+.stat .num{font-family:ui-monospace,"Cascadia Mono",Menlo,Consolas,'Courier New',monospace;font-size:120px;font-weight:600;line-height:1;color:#23704B;margin:0}
+.stat .label{font-size:32px;font-weight:700;margin:24px 0 8px}
+.stat .sub{font-size:24px;line-height:1.5;color:#4A5568;margin:0}
+.code{font-family:ui-monospace,"Cascadia Mono",Menlo,Consolas,'Courier New',monospace;font-size:24px;line-height:1.6;background:#1B2430;color:#E6EDF3;border-radius:16px;padding:40px;margin:0}
+.dark .code{background:#0F1720}
+.code .c{color:#8FA3B8}
+.code .g{color:#7FD8A8}
+.code .s{color:#F2C46D}
+.tbl{width:100%;border-collapse:collapse;font-size:24px;line-height:1.5}
+.tbl th{text-align:left;font-weight:700;color:#1B2430;border-bottom:3px solid #1B2430;padding:16px 20px}
+.tbl td{color:#36414F;border-bottom:1px solid #D9D4C7;padding:16px 20px}
+.tbl .hl td{background:#E4F1E8;color:#1B2430;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:16px}
+.chip{font-family:ui-monospace,"Cascadia Mono",Menlo,Consolas,'Courier New',monospace;font-size:24px;background:#FFFDF8;border:2px solid #E2DED3;border-radius:999px;padding:8px 24px;margin:0}
+.steps{display:flex;gap:24px;align-items:stretch}
+.step{flex:1;background:#FFFDF8;border:2px solid #E2DED3;border-radius:16px;padding:40px 32px;display:flex;flex-direction:column}
+.step .n{font-family:ui-monospace,"Cascadia Mono",Menlo,Consolas,'Courier New',monospace;font-size:72px;font-weight:600;line-height:1;color:#23704B;margin:0 0 24px}
+.step h3{font-size:32px;font-weight:700;line-height:1.4;margin:0 0 8px}
+.step .time{font-size:24px;font-weight:700;color:#C2412D;margin:0 0 16px}
+.step .txt{font-size:24px;line-height:1.6;color:#4A5568;margin:0}
+.arrow{width:40px;height:24px;align-self:center;flex:none}
+.list{display:flex;flex-direction:column;gap:0}
+.item{display:flex;gap:32px;align-items:baseline;border-bottom:2px solid #D9D4C7;padding:28px 0}
+.item .id{font-family:ui-monospace,"Cascadia Mono",Menlo,Consolas,'Courier New',monospace;font-size:32px;font-weight:600;color:#23704B;width:96px;flex:none;margin:0}
+.item .what{font-size:32px;font-weight:700;margin:0;flex:1}
+.item .why{font-size:24px;color:#4A5568;margin:0;width:620px;flex:none;line-height:1.5}
+.rgr{display:flex;gap:16px;margin-top:40px;align-items:center}
+.pill{font-size:24px;font-weight:700;border-radius:999px;padding:8px 28px;margin:0}
+.pill.red{background:#F6DAD4;color:#8E2A1A}
+.pill.green{background:#D4EDDD;color:#1A5A3B}
+.pill.blue{background:#DCE6F2;color:#1F3F66}
+.fade-up{animation:up .6s ease-out both}
+.d1{animation-delay:.15s}.d2{animation-delay:.3s}.d3{animation-delay:.45s}.d4{animation-delay:.6s}
+@keyframes up{from{opacity:0;transform:translateY(24px)}}
+.gate{display:flex;gap:32px;align-items:baseline;border-bottom:2px solid #D9D4C7;padding:22px 0}
+.gate .no{font-family:ui-monospace,"Cascadia Mono",Menlo,Consolas,'Courier New',monospace;font-size:32px;font-weight:600;color:#23704B;width:56px;flex:none;margin:0}
+.gate .what{font-size:32px;font-weight:700;margin:0;width:360px;flex:none}
+.gate .why{font-size:24px;line-height:1.5;color:#4A5568;margin:0;flex:1}
+.report{font-family:ui-monospace,"Cascadia Mono",Menlo,Consolas,'Noto Sans TC',monospace;font-size:24px;line-height:1.7;background:#0F1720;color:#E6EDF3;border-radius:16px;padding:40px;margin:0}
+.report .ok{color:#7FD8A8}
+.report .ng{color:#FF9B8A}
+.report .dim{color:#8FA3B8}
+.big{font-family:ui-monospace,"Cascadia Mono",Menlo,Consolas,'Courier New',monospace;font-size:160px;font-weight:600;line-height:1;color:#23704B;margin:0}
+.flowrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.node{font-size:28px;font-weight:700;background:#FFFDF8;border:2px solid #E2DED3;border-radius:12px;padding:20px 18px;margin:0}
+.node.go{background:#D4EDDD;border-color:#9FD1B3;color:#1A5A3B}
+.node.stop{background:#F6DAD4;border-color:#E9B1A5;color:#8E2A1A}
+
+/* 播放器 */
+html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
+.viewer{position:fixed;inset:0 0 56px 0;display:grid;place-items:center}
+.canvas{position:relative;overflow:hidden;background:#F6F4EE}
+.canvas>section{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;display:none}
+.canvas>section.on{display:flex}
+.bar{position:fixed;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;justify-content:center;gap:12px;color:#E6EDF3;font:15px/1 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+.bar button{min-width:44px;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid #4A5A6E;background:#1B2430;color:#F6F4EE;font:inherit;cursor:pointer}
+.bar button:disabled{opacity:.4;cursor:default}
+.bar button:focus-visible{outline:3px solid #7FD8A8;outline-offset:2px}
+@media (max-width:520px){.bar .lbl{display:none}.bar{gap:8px}}
+.count{min-width:5.5em;text-align:center;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){.fade-up{animation:none}}
+</style>
+</head>
+<body>
+<main class="viewer" aria-label="AI 開發守門員：作品介紹">
+<div class="canvas" id="canvas">
+<section aria-roledescription="投影片" aria-label="第 1 頁，共 18 頁" id="cover" class="dark" style="justify-content:center">
+<p class="eyebrow">作品介紹 · SIDE PROJECT</p>
+<h1 class="title">AI 開發守門員</h1>
+<p class="lead" style="width:1400px">讓完全不會寫程式的人也能用 AI 開發：人只寫中文規格，AI 寫程式，自動關卡確保改 A 不會壞 B。</p>
+<p class="meta">Jacky ｜ p250808-ls.github.io/BDD-dojo ｜ 2026.12</p>
+
+</section>
+<section aria-roledescription="投影片" aria-label="第 2 頁，共 18 頁" id="why">
+<p class="eyebrow">01 · 動機</p>
+<h2 class="head">AI 交出來的程式，你怎麼知道它沒寫錯？</h2>
+<table class="tbl">
+<tr><th>風險</th><th>對策</th></tr>
+<tr><td>AI 自己猜需求</td><td><b>中文規格先行</b>：人用 假設／當／那麼 寫清楚，AI 照做</td></tr>
+<tr><td>AI 改測試讓測試通過</td><td><b>規格直接執行＋規格鎖</b>：預期結果寫在規格裡；AI 要改規格先跳視窗</td></tr>
+<tr><td>改 A 的時候弄壞 B</td><td><b>迴歸測試</b>：每次修改都重跑全部規格</td></tr>
+<tr><td>測試看起來有，其實抓不到錯</td><td><b>變異測試</b>：故意改壞程式，看測試抓不抓得到</td></tr>
+<tr><td>測試過了，上線卻壞了</td><td><b>全綠才部署＋上線後冒煙測試</b></td></tr>
+</table>
+<p class="note">人不讀程式碼，只看一份中文報表：全綠就代表符合每一句規格，而且沒有改壞舊的。</p>
+
+</section>
+<section aria-roledescription="投影片" aria-label="第 3 頁，共 18 頁" id="overview">
+<p class="eyebrow">02 · 成果</p>
+<h2 class="head">一個學習網站，加上一套真的在 CI 上跑的關卡</h2>
+<div class="stats">
+<div class="stat fade-up"><p class="num">43</p><p class="label">個中文規格檢查</p><p class="sub">範例規格與參考解答，展開例子表格後的數量</p></div>
+<div class="stat fade-up d1"><p class="num">5</p><p class="label">道自動關卡</p><p class="sub">迴歸、規格鎖、變異測試、覆蓋率、靜態檢查</p></div>
+<div class="stat fade-up d2"><p class="num">74/74</p><p class="label">變異全部抓到</p><p class="sub">故意改壞範例程式 74 次，測試全部抓到</p></div>
+<div class="stat fade-up d3"><p class="num">100%</p><p class="label">覆蓋率</p><p class="sub">低於 100% 就不准合併</p></div>
+</div>
+<p class="note" style="margin-top:64px">E2E 也用中文規格寫，用 Playwright 測網站本身的 11 個關鍵場景（含無障礙與手機檢查）；全部通過、而且在 main，才部署到 GitHub Pages。</p>
+
+</section>
+<section aria-roledescription="投影片" aria-label="第 4 頁，共 18 頁" id="route">
+<p class="eyebrow">03 · 學習路線</p>
+<h2 class="head">網站六章：人只需要學會畫流程、寫規格、看報表</h2>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:24px">
+<div class="step fade-up" style="padding:28px 32px"><p class="n" style="font-size:56px;margin-bottom:12px">1</p><h3>設計使用體驗</h3><p class="txt">拖拉畫面、五種狀態、流程</p></div>
+<div class="step fade-up d1" style="padding:28px 32px"><p class="n" style="font-size:56px;margin-bottom:12px">2</p><h3>寫規格</h3><p class="txt">中文場景，空值、錯誤、邊界值都想到</p></div>
+<div class="step fade-up d2" style="padding:28px 32px"><p class="n" style="font-size:56px;margin-bottom:12px">3</p><h3>讓規格自己檢查</h3><p class="txt">紅 → 綠 → 重構；看懂中文報表</p></div>
+<div class="step fade-up d3" style="padding:28px 32px"><p class="n" style="font-size:56px;margin-bottom:12px">4</p><h3>防止改 A 壞 B</h3><p class="txt">五道自動關卡各擋什麼</p></div>
+<div class="step fade-up d4" style="padding:28px 32px"><p class="n" style="font-size:56px;margin-bottom:12px">5</p><h3>部署與上線</h3><p class="txt">全綠才部署；出事先退回再修</p></div>
+<div class="step fade-up d4" style="padding:28px 32px"><p class="n" style="font-size:56px;margin-bottom:12px">6</p><h3>把規則交給 AI</h3><p class="txt">CLAUDE.md 與設定；起手包帶到新專案</p></div>
+</div>
+<p class="note" style="margin-top:40px">總覽附「測試方法地圖」：13 種測試方法各檢查什麼、誰寫、人要做什麼。</p>
+
+</section>
+<section aria-roledescription="投影片" aria-label="第 5 頁，共 18 頁" id="uxslide">
+<p class="eyebrow">第 1 章 · 設計使用體驗</p>
+<h2 class="head">先拖拉畫出使用者怎麼用，再寫規格</h2>
+<div class="row">
+<div class="col" style="gap:24px">
+<div class="card"><p class="k">拖拉式設計工作台</p><p class="txt">元件拖進手機畫面；每個畫面五種狀態：正常、空的、載入中、錯誤、成功；按鈕拖去連結就串起流程。</p></div>
+<div class="card"><p class="k">自動產生</p><p class="txt">UX 檢查（例如「有輸入框卻沒設計錯誤狀態」）、文案表、中文畫面規格，接上 E2E 與無障礙檢查。</p></div>
+<div class="card"><p class="k">為什麼不怕大改</p><p class="txt">規則程式和畫面程式分開：改版只動畫面，規則規格照樣全綠。</p></div>
+</div>
+<div class="col">
+<p class="code"><span class="c"># 工作台產生的畫面規格</span><br>場景: 「新增支出」出錯時<br>&nbsp;&nbsp;<span class="g">假設</span> 在<span class="s">「新增支出」</span>畫面<br>&nbsp;&nbsp;<span class="g">當</span>&nbsp;&nbsp;在<span class="s">「金額」</span>輸入<span class="s">「0」</span><br>&nbsp;&nbsp;<span class="g">而且</span> 按<span class="s">「儲存」</span><br>&nbsp;&nbsp;<span class="g">那麼</span> 看到錯誤提示<span class="s">「金額要大於 0」</span></p>
+</div>
+</div>
+
+</section>
+<section aria-roledescription="投影片" aria-label="第 6 頁，共 18 頁" id="stage1">
+<p class="eyebrow">第 2 章 · 寫規格</p>
+<h2 class="head">人只寫中文規格，例子表格加一列就是一個檢查</h2>
+<div class="row">
+<div class="col" style="flex:1.25">
+<p class="code"><span class="c"># language: zh-TW</span><br>場景大綱: 輸入有問題時說明原因<br>&nbsp;&nbsp;<span class="g">當</span>&nbsp;&nbsp;輸入<span class="s">「&lt;輸入&gt;」</span><br>&nbsp;&nbsp;<span class="g">那麼</span> 回覆<span class="s">「&lt;回覆&gt;」</span><br>&nbsp;&nbsp;<span class="g">而且</span> 不寫入資料庫<br><br>&nbsp;&nbsp;例子: 邊界值<br>&nbsp;&nbsp;&nbsp;&nbsp;| 輸入&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 回覆&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|<br>&nbsp;&nbsp;&nbsp;&nbsp;| 午餐 0&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <span class="s">金額要大於 0</span>&nbsp;|<br>&nbsp;&nbsp;&nbsp;&nbsp;| 午餐 -50&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <span class="s">金額要大於 0</span>&nbsp;|<br>&nbsp;&nbsp;&nbsp;&nbsp;| 午餐 1000001 | <span class="s">金額太大…</span>&nbsp;&nbsp;&nbsp;|</p>
+</div>
+<div class="col">
+<div class="card">
+<p class="k">規格檢查器（原生 JS）</p>
+<h3>寫完馬上知道漏了什麼</h3>
+<ul class="txt" style="padding-left:32px;margin:0">
+<li>每個場景都要有「當」和「那麼」</li>
+<li>抓出模糊的結果，例如只寫「正常」</li>
+<li>場景大綱一定要有例子表格</li>
+<li>檢查 6 種情況有沒有想到：正常、空值、格式錯誤、0、負數、上限</li>
+</ul>
+</div>
+</div>
+</div>
+
+</section>
+<section aria-roledescription="投影片" aria-label="第 7 頁，共 18 頁" id="stage2">
+<p class="eyebrow">第 3 章 · 規格直接執行</p>
+<h2 class="head">預期結果留在規格裡，AI 只能改程式去符合它</h2>
+<div class="row">
+<div class="col">
+<p class="code"><span class="c"># 人寫的規格</span><br><span class="g">那麼</span> 回覆<span class="s">「金額要大於 0」</span><br><br><span class="c"># AI 寫的步驟：只把引號裡的字拿去比對</span><br>@then(parsers.re(r"回覆「(?P&lt;message&gt;.*)」"))<br>def _replied(world, message):<br>&nbsp;&nbsp;&nbsp;&nbsp;assert 實際回覆 == message</p>
+</div>
+<div class="col">
+<p class="report"><span class="ng">❌ 有問題，不能合併，也不會上線。</span><br><br>沒通過：輸入有問題時說明原因（午餐 0）<br><span class="dim">卡在：</span>那麼 回覆「金額要大於 0」<br><span class="dim">原因：</span>結果和規格不一樣：<br>應該回覆「金額要大於 0」，<br>實際回覆「已記錄：午餐 0 元」</p>
+</div>
+</div>
+<div class="rgr">
+<p class="pill red">紅：先確認失敗</p>
+<x-icon name="ArrowRight" style="width:32px;height:32px;color:#8A8270"></x-icon>
+<p class="pill green">綠：AI 寫到全部通過</p>
+<x-icon name="ArrowRight" style="width:32px;height:32px;color:#8A8270"></x-icon>
+<p class="pill blue">重構：仍要全綠</p>
+</div>
+
+</section>
+<section aria-roledescription="投影片" aria-label="第 8 頁，共 18 頁" id="stage3">
+<p class="eyebrow">第 4 章 · 防止改 A 壞 B</p>
+<h2 class="head">五道自動關卡，任何一道沒過就不准合併</h2>
+<div class="list">
+<div class="gate"><p class="no">1</p><p class="what">迴歸測試</p><p class="why">每次修改都重跑全部規格，不是只跑新的</p></div>
+<div class="gate"><p class="no">2</p><p class="what">規格鎖</p><p class="why">AI 改規格、CI、覆蓋率門檻前，Claude Code 先跳視窗問人</p></div>
+<div class="gate"><p class="no">3</p><p class="what">變異測試</p><p class="why">故意把程式改壞，檢查測試本身有沒有用</p></div>
+<div class="gate"><p class="no">4</p><p class="what">覆蓋率 100%</p><p class="why">沒被任何場景跑到的程式，等於沒人把關</p></div>
+<div class="gate"><p class="no">5</p><p class="what">靜態檢查</p><p class="why">ruff 抓錯字、沒用到的變數、明顯寫錯</p></div>
+</div>
+<p class="note">PR 上自動留言中文報表；這次修改動到規格時，會特別列出哪些檔案，讓人合併前再確認。</p>
+
+</section>
+<section aria-roledescription="投影片" aria-label="第 9 頁，共 18 頁" id="mutation" class="dark">
+<p class="eyebrow">變異測試找到的真實漏洞</p>
+<h2 class="head">74 次故意改壞，第一次只抓到 73 次</h2>
+<div class="row" style="align-items:stretch">
+<div class="col">
+<p class="code"><span class="c"># 沒被抓到的那一次</span><br>- repo.add(user_id, expense)<br>+ repo.add(<span class="s">None</span>, expense)</p>
+<p class="lead" style="margin-top:32px">支出記到「沒有人」名下，規格卻還是全綠：原本只檢查「有記一筆 120 元」，沒檢查「記在誰的帳上」。</p>
+</div>
+<div class="col">
+<div class="card"><p class="k">補一句規格</p><p class="txt" style="font-size:28px">而且 這筆支出記在這位使用者名下</p></div>
+<div class="card" style="margin-top:24px"><p class="k">結果</p><h3 style="font-size:44px;margin:0">74 / 74 全部抓到</h3></div>
+</div>
+</div>
+
+</section>
+<section aria-roledescription="投影片" aria-label="第 10 頁，共 18 頁" id="stage4">
+<p class="eyebrow">第 5 章 · 部署與上線後檢查</p>
+<h2 class="head">只有一條路會上線：合併到 main，而且全部通過</h2>
+<div class="flowrow">
+<p class="node">AI 開分支、開 PR</p><x-icon name="ArrowRight" style="width:32px;height:32px;color:#8A8270"></x-icon>
+<p class="node">五道關卡＋E2E</p><x-icon name="ArrowRight" style="width:32px;height:32px;color:#8A8270"></x-icon>
+<p class="node">人看中文報表、合併</p><x-icon name="ArrowRight" style="width:32px;height:32px;color:#8A8270"></x-icon>
+<p class="node go">再跑一次，全綠才部署</p><x-icon name="ArrowRight" style="width:32px;height:32px;color:#8A8270"></x-icon>
+<p class="node go">上線後冒煙測試</p>
+</div>
+<div class="cards" style="margin-top:56px">
+<div class="card"><p class="k">E2E 也用中文寫</p><p class="txt">Playwright 打開真的瀏覽器，照中文場景操作網站；只挑 11 個最重要的場景。</p></div>
+<div class="card"><p class="k">出事：先止血，再修</p><p class="txt">AI 開 PR 退回上一版，一樣要過關卡；再把問題寫成新場景，確認後才修。</p></div>
+<div class="card"><p class="k">原本的缺口</p><p class="txt">舊版推到 main 就部署，不等測試結果；新版部署必須等全部關卡通過。</p></div>
+</div>
+
+</section>
+<section aria-roledescription="投影片" aria-label="第 11 頁，共 18 頁" id="ai" class="dark">
+<p class="eyebrow">與 AI 協作</p>
+<h2 class="head">規格人寫，程式 AI 寫，關卡把關</h2>
+<div class="cards">
+<div class="card fade-up"><p class="k">人</p><h3>寫規格、看報表、決定合併</h3><p class="txt">需求只有人知道；不需要讀程式碼。</p></div>
+<div class="card fade-up d1"><p class="k">AI（Claude Code）</p><h3>程式、步驟、重構、部署</h3><p class="txt">打字和語法交給它，速度快。</p></div>
+<div class="card fade-up d2"><p class="k">自動關卡</p><h3>每次修改都全部檢查</h3><p class="txt">全綠就代表符合每一句規格，而且沒改壞舊的。</p></div>
+</div>
+<p class="lead" style="margin-top:64px">不只寫在 CLAUDE.md 裡，還用機制強制：</p>
+<ul class="lead" style="margin:16px 0 0;padding-left:40px">
+<li>Claude Code hook：AI 修改規格或關卡設定前，一定跳視窗請人確認</li>
+<li>步驟的預期值一律從規格傳入，不寫死在程式裡</li>
+<li>變異測試沒抓到時，AI 要先用白話說明漏洞，由人決定補哪句規格</li>
+</ul>
+
+</section>
+<section aria-roledescription="投影片" aria-label="第 12 頁，共 18 頁" id="starter">
+<p class="eyebrow">第 6 章 · 把規則交給 AI</p>
+<h2 class="head">守門機制要能帶到下一個專案</h2>
+<table class="tbl" style="font-size:26px">
+<tr><th style="width:30%">放在哪裡</th><th>放什麼</th><th style="width:12%">力道</th></tr>
+<tr><td><b>全域 CLAUDE.md</b></td><td>每個專案都一樣的合作原則：中文白話、需求不清楚就問、不能改規格過測試</td><td>拜託</td></tr>
+<tr><td><b>專案 CLAUDE.md</b></td><td>這個專案在做什麼、規格放哪、檢查指令</td><td>拜託</td></tr>
+<tr class="hl"><td><b>.claude/settings.json</b></td><td>權限 ask 規則＋守門員 Hook：改規格、關卡、CLAUDE.md 前一定跳視窗</td><td>強制</td></tr>
+</table>
+<div class="cards" style="margin-top:48px">
+<div class="card"><p class="k">新專案起手包</p><p class="txt">專案範本、全域 CLAUDE.md、自動關卡、中文報表一起打包；CI 也檢查起手包本身能跑。</p></div>
+<div class="card"><p class="k">一句話套用</p><p class="txt">裝好 apply-gatekeeper 技能後，在新專案說「幫這個專案套上守門員」即可。</p></div>
+</div>
+
+</section>
+<section aria-roledescription="投影片" aria-label="第 13 頁，共 18 頁" id="real">
+<p class="eyebrow">取材自實際工作</p>
+<h2 class="head">練習題來自我的長照專案：民國生日解析</h2>
+<div class="row">
+<div class="col">
+<p class="lead">匯入個案名冊時，出生日期有各種寫法，都要轉成標準日期。練習者只寫規格，程式交給 AI。</p>
+<div class="chips" style="margin-top:32px">
+<p class="chip">57/3/11</p><p class="chip">057/03/11</p><p class="chip">57.03.11</p><p class="chip">民國57年3月11日</p><p class="chip">0570311</p><p class="chip">1968/03/11</p><p class="chip">５７/３/１１</p>
+</div>
+<p class="lead" style="margin-top:32px">全部 → <b>1968-03-11</b></p>
+</div>
+<div class="col">
+<table class="tbl">
+<tr><th>容易漏掉的情況</th><th>預期結果</th></tr>
+<tr><td>57/2/30</td><td>出生日期不存在</td></tr>
+<tr><td>113/2/29（2024 閏年）</td><td>2024-02-29</td></tr>
+<tr><td>112/2/29（2023 平年）</td><td>出生日期不存在</td></tr>
+<tr><td>今天出生／明天出生</td><td>可以／不合理</td></tr>
+<tr><td>1899/12/31</td><td>出生日期不合理</td></tr>
+</table>
+</div>
+</div>
+
+</section>
+<section aria-roledescription="投影片" aria-label="第 14 頁，共 18 頁" id="pii">
+<p class="eyebrow">實戰案例 · 用同一套方法做真的東西</p>
+<h2 class="head">PII Guard：送給 AI 之前，先把個資遮掉</h2>
+<div class="row">
+<div class="col">
+<p class="code"><span class="c"># 機構程式送出的內容</span><br>個案陳美玉 A123456789 今天請假<br><br><span class="c"># PII Guard 轉給 Claude／OpenAI</span><br>個案<span class="s">&lt;人名_1&gt;</span> <span class="s">&lt;身分證_1&gt;</span> 今天請假<br><br><span class="c"># AI 回覆，換回原文再交給程式</span><br>已記錄 <span class="g">A123456789</span> 的請假</p>
+<p class="lead" style="margin-top:32px">漏抓一次就是個資外洩，所以原則是<b>寧可擋下，也不放行</b>：偵測出錯、圖片、工具呼叫，一律不送出。</p>
+</div>
+<div class="col">
+<table class="tbl">
+<tr><th>階段</th><th>內容與結果</th></tr>
+<tr><td><b>1 固定格式</b></td><td>身分證、居留證（含檢查碼）、手機、Email；生日改成年齡層</td></tr>
+<tr><td><b>2 姓名地址</b></td><td>姓氏表＋身分稱謂＋地址格式；測試集 57 筆，漏抓率 0%（門檻 5%）</td></tr>
+<tr><td><b>3 代理</b></td><td>Claude／OpenAI 格式、串流回覆；代號被切成兩半也能換回</td></tr>
+</table>
+<p class="lead" style="margin-top:32px">50 個場景全綠 · 變異測試 467 / 467 · 覆蓋率 100%</p>
+</div>
+</div>
+
+</section>
+<section aria-roledescription="投影片" aria-label="第 15 頁，共 18 頁" id="piilessons" class="dark">
+<p class="eyebrow">PII Guard · 過程中真的發生的事</p>
+<h2 class="head">AI 想走捷徑時，規則把它擋了下來</h2>
+<table class="tbl" style="font-size:26px">
+<tr><th style="width:42%;color:#F6F4EE;border-bottom-color:#F6F4EE">發生的事</th><th style="color:#F6F4EE;border-bottom-color:#F6F4EE">怎麼處理</th></tr>
+<tr><td style="color:#C9D3DD;border-bottom-color:#36475C">AI 想直接改規格，讓變異測試過關</td><td style="color:#C9D3DD;border-bottom-color:#36475C">被擋下。改成用白話列出 5 個「改壞了沒人發現」的行為，我核准後才補進規格</td></tr>
+<tr><td style="color:#C9D3DD;border-bottom-color:#36475C">AI 想加註解，叫變異測試略過某一行</td><td style="color:#C9D3DD;border-bottom-color:#36475C">被擋下。關卡不能削弱，只能把程式改寫成行為相同、更簡潔的寫法</td></tr>
+<tr><td style="color:#C9D3DD;border-bottom-color:#36475C">兩個名字部分重疊（王小明、小明華）沒有規格</td><td style="color:#C9D3DD;border-bottom-color:#36475C">由我決定「整段一起遮」：寧可多遮，不可漏遮</td></tr>
+<tr><td style="color:#C9D3DD;border-bottom-color:#36475C">姓名地址的測試集是 AI 出的題</td><td style="color:#C9D3DD;border-bottom-color:#36475C">寫進規格檔受保護，AI 不能改題目；並誠實說明「出題者就是考生」，要再補機構真實寫法</td></tr>
+</table>
+
+</section>
+<section aria-roledescription="投影片" aria-label="第 16 頁，共 18 頁" id="eng">
+<p class="eyebrow">工程實務</p>
+<h2 class="head">用到的工具，每一個都有明確的角色</h2>
+<div class="cards">
+<div class="card"><p class="k">pytest-bdd</p><h3>中文 Gherkin 直接執行</h3><p class="txt">場景大綱＋例子表格；缺步驟時測試直接失敗，AI 跳不過任何一句。</p></div>
+<div class="card"><p class="k">GitHub Actions</p><h3>單一 workflow</h3><p class="txt">關卡、E2E、部署、冒煙測試串在一起；PR 自動留言中文報表。</p></div>
+</div>
+<div class="cards" style="margin-top:32px">
+<div class="card"><p class="k">mutmut ＋ pytest-cov ＋ ruff</p><h3>檢查「測試本身」</h3><p class="txt">變異測試、覆蓋率、靜態檢查；結果統一翻成中文報表。</p></div>
+<div class="card"><p class="k">Claude Code hook ＋ uv</p><h3>守門員與可重現環境</h3><p class="txt">Windows 也能跑的規格鎖；uv.lock 鎖定版本，三台電腦結果一致。</p></div>
+</div>
+
+</section>
+<section aria-roledescription="投影片" aria-label="第 17 頁，共 18 頁" id="tradeoffs">
+<p class="eyebrow">設計取捨</p>
+<h2 class="head">推翻自己原本的結論，以及其他取捨</h2>
+<table class="tbl" style="font-size:26px">
+<tr><th style="width:38%">決定</th><th>原因</th></tr>
+<tr><td><b>改用 BDD 框架（pytest-bdd）</b></td><td>原本認為一個人開發用不到；但「不會寫程式的人＋AI」正好是兩個角色，需要一份兩邊都讀得懂、而且能執行的規格</td></tr>
+<tr><td><b>覆蓋率門檻定在 100%</b></td><td>範例程式小，做得到；沒被跑到的程式碼，不會寫程式的人無從察覺</td></tr>
+<tr><td><b>變異測試只跑核心程式</b></td><td>它很慢；只對商業邏輯跑，換取每次 PR 都能完成</td></tr>
+<tr><td><b>E2E 只挑 11 個場景</b></td><td>慢又容易因畫面調整而壞；細節交給規格</td></tr>
+<tr><td><b>守門員只管 Claude Code</b></td><td>網頁上直接改的情況攔不到，由 PR 報表的「動到規格」提醒補位</td></tr>
+</table>
+
+</section>
+<section aria-roledescription="投影片" aria-label="第 18 頁，共 18 頁" id="closing" class="dark" style="justify-content:center">
+<p class="eyebrow">現場示範</p>
+<h1 class="title">謝謝，歡迎提問</h1>
+<div class="row" style="align-items:flex-start">
+<div class="col">
+<p class="lead">線上網站</p>
+<p class="lead" style="font-family:'JetBrains Mono','Courier New',monospace;color:#7FD8A8">p250808-ls.github.io/BDD-dojo</p>
+</div>
+<div class="col">
+<p class="report"><span class="ok">✅ 全部通過，可以合併、可以上線。</span><br>你寫的場景：43 個通過、0 個沒通過。<br><br><span class="ok">✅</span> 變異測試：改壞 74 次，抓到 74 次<br><span class="ok">✅</span> 覆蓋率：100%</p>
+</div>
+</div>
+
+</section>
+</div>
+</main>
+<nav class="bar" aria-label="簡報翻頁">
+<button type="button" id="prev" aria-label="上一頁">‹<span class="lbl"> 上一頁</span></button>
+<span class="count" id="count" data-testid="slide-count" aria-live="polite">1 / 18</span>
+<button type="button" id="next" aria-label="下一頁"><span class="lbl">下一頁 </span>›</button>
+<button type="button" id="full">全螢幕</button>
+</nav>
+<script>
+{
+const slides=[...document.querySelectorAll('#canvas>section')];
+const canvas=document.getElementById('canvas');
+const count=document.getElementById('count');
+const prev=document.getElementById('prev'),next=document.getElementById('next');
+let i=Math.min(Math.max(parseInt(location.hash.slice(1),10)-1||0,0),slides.length-1);
+function fit(){
+  const box=document.querySelector('.viewer').getBoundingClientRect();
+  const s=Math.min(box.width/1920,box.height/1080);
+  canvas.style.width=1920*s+'px';canvas.style.height=1080*s+'px';
+  slides.forEach(el=>el.style.transform=`scale(${s})`);
+}
+function show(n){
+  i=Math.min(Math.max(n,0),slides.length-1);
+  slides.forEach((el,k)=>{el.classList.toggle('on',k===i);el.setAttribute('aria-hidden',String(k!==i))});
+  count.textContent=`${i+1} / ${slides.length}`;
+  prev.disabled=i===0;next.disabled=i===slides.length-1;
+  history.replaceState(null,'','#'+(i+1));
+}
+prev.addEventListener('click',()=>show(i-1));
+next.addEventListener('click',()=>show(i+1));
+document.getElementById('full').addEventListener('click',()=>{
+  const el=document.documentElement;
+  if(document.fullscreenElement)document.exitFullscreen?.();else el.requestFullscreen?.().catch(()=>{});
+});
+addEventListener('keydown',e=>{
+  if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();show(i+1)}
+  if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();show(i-1)}
+  if(e.key==='Home')show(0);if(e.key==='End')show(slides.length-1);
+});
+let x0=null;
+addEventListener('touchstart',e=>{x0=e.touches[0].clientX},{passive:true});
+addEventListener('touchend',e=>{if(x0===null)return;const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>40)show(i+(dx<0?1:-1));x0=null});
+addEventListener('hashchange',()=>{const n=parseInt(location.hash.slice(1),10);if(n&&n-1!==i)show(n-1)});
+new ResizeObserver(fit).observe(document.querySelector('.viewer'));
+fit();show(i);
+}
+</script>
+</body>
+</html>
