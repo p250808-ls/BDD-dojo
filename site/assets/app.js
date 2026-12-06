@@ -40,7 +40,7 @@ function renderSidebar() {
   side.innerHTML = `
     <button class="menu-toggle" type="button" aria-expanded="false">目錄</button>
     <a class="brand" href="index.html">AI 開發守門員</a>
-    <p class="brand-sub">不會寫程式，也能讓 AI 開發不出錯</p>
+    <p class="brand-sub">不寫程式，也能讓 AI 開發不出錯</p>
     <nav aria-label="章節"><ul class="nav">${items}</ul></nav>
     <div class="progress-total" data-testid="total-progress">已完成 ${doneCount} / ${keys.length} 章
       <div class="bar"><span style="width:${(doneCount / keys.length) * 100}%"></span></div></div>`;
