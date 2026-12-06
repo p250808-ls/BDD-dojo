@@ -153,3 +153,42 @@ def _axe_none(axe_results, a, b):
     found = [f"{page}：{v['help']}（{len(v['nodes'])} 處）"
              for page, vs in axe_results.items() for v in vs if v.get("impact") in bad]
     assert not found, "無障礙問題：\n" + "\n".join(found)
+
+
+# ---------- 手機 ----------
+PHONE = {"width": 390, "height": 844}
+
+
+@pytest.fixture
+def overflow():
+    return {}
+
+
+@when(parsers.re(r"用手機尺寸（寬 (?P<width>\d+)）打開每一頁"))
+def _phone_all(page: Page, site_url, overflow, width):
+    page.set_viewport_size({"width": int(width), "height": PHONE["height"]})
+    for name in PAGES:
+        page.goto(f"{site_url}/{name}.html")
+        overflow[name] = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+
+
+@then("每一頁的內容都沒有超出螢幕")
+def _no_overflow(overflow):
+    wide = {name: px for name, px in overflow.items() if px > 0}
+    assert not wide, f"這些頁面比手機螢幕寬（多出的 px）：{wide}"
+
+
+@given(parsers.re(r"用手機尺寸打開「(?P<chapter>.+)」這一章"))
+def _open_phone(page: Page, site_url, chapter):
+    page.set_viewport_size(PHONE)
+    page.goto(f"{site_url}/{CHAPTERS[chapter]}")
+
+
+@when(parsers.re(r"點一下元件盒的「(?P<name>.+)」"))
+def _tap_part(page: Page, name):
+    page.locator(".ux-palette-items").get_by_role("button", name=name).click()
+
+
+@then(parsers.re(r"看到提示「(?P<text>.+)」"))
+def _see_hint(page: Page, text):
+    expect(page.get_by_text(text)).to_be_visible()
