@@ -216,3 +216,22 @@ def _tap_part(page: Page, name):
 @then(parsers.re(r"看到提示「(?P<text>.+)」"))
 def _see_hint(page: Page, text):
     expect(page.get_by_text(text)).to_be_visible()
+
+
+# ---------- 作者 ----------
+@pytest.fixture
+def page_texts():
+    return {}
+
+
+@when("打開每一頁")
+def _open_all(page: Page, site_url, page_texts):
+    for name in PAGES:
+        page.goto(f"{site_url}/{name}.html")
+        page_texts[name] = page.locator("body").inner_text()
+
+
+@then(parsers.re(r"每一頁都看得到「(?P<text>.+)」"))
+def _every_page_shows(page_texts, text):
+    missing = [name for name, body in page_texts.items() if text not in body]
+    assert not missing, f"這些頁面看不到「{text}」：{missing}"

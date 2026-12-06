@@ -193,6 +193,7 @@ pre.gwt .kw { color: var(--accent); }
 .flow .arrow { padding: 0; color: var(--muted); font-weight: 400; }
 
 footer { margin-top: 48px; color: var(--muted); font-size: 13px; }
+.site-credit { border-top: 1px solid var(--line); padding-top: 16px; }
 
 /* ---------- 第 1 章：設計使用體驗工作台 ---------- */
 main.wide { max-width: 1440px; }
