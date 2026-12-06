@@ -1,5 +1,6 @@
 // 共用：側欄、複製按鈕、學習進度（存在瀏覽器的 localStorage，不會上傳）
 const PAGES = [
+  { href: "intro.html", step: "▶", title: "作品簡介（簡報）" },
   { href: "index.html", step: "★", title: "總覽與測試方法地圖" },
   { href: "ux.html", step: "1", title: "設計使用體驗", key: "ux" },
   { href: "stage1.html", step: "2", title: "寫規格", key: "stage1" },

@@ -15,7 +15,7 @@ pytestmark = pytest.mark.e2e
 scenarios("網站.feature")
 
 CHAPTERS = {"總覽": "index.html", "寫規格": "stage1.html", "設計使用體驗": "ux.html"}
-PAGES = ["index", "ux", "stage1", "stage2", "stage3", "stage4", "rules", "practice", "claude"]
+PAGES = ["intro", "deck/index", "index", "ux", "stage1", "stage2", "stage3", "stage4", "rules", "practice", "claude"]
 SPEC_BOX = "你的規格"
 
 
@@ -27,6 +27,25 @@ def _open(page: Page, site_url, chapter):
 @when(parsers.re(r"點學習路線的「(?P<name>.+)」"))
 def _click_route(page: Page, name):
     page.get_by_role("link", name=re.compile(re.escape(name))).first.click()
+
+
+@when(parsers.re(r"點側欄的「(?P<name>.+)」"))
+def _click_sidebar(page: Page, name):
+    page.get_by_role("navigation", name="章節").get_by_role("link", name=name).click()
+
+
+def _deck(page: Page):
+    return page.frame_locator("iframe[title*='簡報']")
+
+
+@then(parsers.re(r"簡報顯示「(?P<text>.+)」"))
+def _deck_count(page: Page, text):
+    expect(_deck(page).get_by_test_id("slide-count")).to_have_text(text)
+
+
+@when(parsers.re(r"按簡報的「(?P<button>.+)」"))
+def _deck_press(page: Page, button):
+    _deck(page).get_by_role("button", name=button).click()
 
 
 @then(parsers.re(r"看到標題「(?P<title>.+)」"))
