@@ -138,6 +138,7 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
+      contents: read     # repo 改成私人後，下載程式碼需要這個權限
       pages: write
       id-token: write
     environment:
