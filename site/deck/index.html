@@ -86,6 +86,10 @@ html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
 .canvas>section.on{display:flex}
 .bar{position:fixed;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;justify-content:center;gap:12px;color:#E6EDF3;font:15px/1 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
 .bar button{min-width:44px;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid #4A5A6E;background:#1B2430;color:#F6F4EE;font:inherit;cursor:pointer}
+.home{position:absolute;left:16px;color:#7FD8A8;text-decoration:none;font-weight:700;padding:10px 8px}
+.home:hover{text-decoration:underline}
+.home:focus-visible{outline:3px solid #7FD8A8;outline-offset:2px;border-radius:6px}
+@media (max-width:520px){.home{position:static}}
 .bar button:disabled{opacity:.4;cursor:default}
 .bar button:focus-visible{outline:3px solid #7FD8A8;outline-offset:2px}
 @media (max-width:520px){.bar .lbl{display:none}.bar{gap:8px}}
@@ -375,6 +379,7 @@ html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
 </div>
 </main>
 <nav class="bar" aria-label="簡報翻頁">
+<a class="home" id="home" href="../index.html" hidden>← 回到網站</a>
 <button type="button" id="prev" aria-label="上一頁">‹<span class="lbl"> 上一頁</span></button>
 <span class="count" id="count" data-testid="slide-count" aria-live="polite">1 / 18</span>
 <button type="button" id="next" aria-label="下一頁"><span class="lbl">下一頁 </span>›</button>
@@ -382,6 +387,7 @@ html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
 </nav>
 <script>
 {
+if(window.top===window.self)document.getElementById('home').hidden=false;
 const slides=[...document.querySelectorAll('#canvas>section')];
 const canvas=document.getElementById('canvas');
 const count=document.getElementById('count');
