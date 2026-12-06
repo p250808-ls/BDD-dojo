@@ -42,6 +42,7 @@ function renderSidebar() {
     <button class="menu-toggle" type="button" aria-expanded="false">目錄</button>
     <a class="brand" href="index.html">AI 開發守門員</a>
     <p class="brand-sub">不寫程式，也能讓 AI 開發不出錯</p>
+    <p class="brand-author">AI程式設計者 張司憲</p>
     <nav aria-label="章節"><ul class="nav">${items}</ul></nav>
     <div class="progress-total" data-testid="total-progress">已完成 ${doneCount} / ${keys.length} 章
       <div class="bar"><span style="width:${(doneCount / keys.length) * 100}%"></span></div></div>`;
@@ -92,14 +93,8 @@ function setupCopy() {
   });
 }
 
-function renderCredit() {
-  const main = document.querySelector("main");
-  if (main) main.insertAdjacentHTML("beforeend", '<footer class="site-credit">AI程式設計者 張司憲</footer>');
-}
-
 setupChecklists();
 renderSidebar();
-renderCredit();
 setupCopy();
 
 // 會出現捲軸的程式碼區塊，要能用鍵盤捲動（無障礙檢查會抓這一點）
