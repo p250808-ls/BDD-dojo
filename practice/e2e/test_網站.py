@@ -238,3 +238,29 @@ def _open_all(page: Page, site_url, page_texts):
 def _every_page_shows(page_texts, text):
     missing = [name for name, body in page_texts.items() if text not in body]
     assert not missing, f"這些頁面看不到「{text}」：{missing}"
+
+
+# ---------- 即時規格 ----------
+@when(parsers.re(r"點一下畫面裡的「(?P<text>.+)」"))
+def _select_part(page: Page, text):
+    page.locator(".ux-board [data-part]", has_text=text).first.click()
+
+
+@when(parsers.re(r"把文字改成「(?P<text>.+)」"))
+def _change_text(page: Page, text):
+    page.locator(".ux-props").get_by_label("文字").fill(text)
+
+
+@then(parsers.re(r"即時規格包含「(?P<text>.+)」"))
+def _live_contains(page: Page, text):
+    expect(page.get_by_test_id("ux-live")).to_contain_text(text)
+
+
+@then(parsers.re(r"即時規格把「(?P<text>.+)」標成剛改的"))
+def _live_marks(page: Page, text):
+    expect(page.locator("[data-testid=ux-live] .added", has_text=text).first).to_be_visible()
+
+
+@then(parsers.re(r"即時規格顯示「(?P<text>.+)」"))
+def _live_summary(page: Page, text):
+    expect(page.locator(".ux-live-diff")).to_contain_text(text)
