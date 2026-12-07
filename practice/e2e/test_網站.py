@@ -15,7 +15,10 @@ pytestmark = pytest.mark.e2e
 scenarios("網站.feature")
 
 CHAPTERS = {"作品簡介": "intro.html", "總覽": "index.html", "寫規格": "stage1.html", "設計使用體驗": "ux.html"}
-PAGES = ["intro", "deck/index", "index", "ux", "stage1", "stage2", "stage3", "stage4", "rules", "practice", "claude"]
+PAGES = [
+    "intro", "deck/index", "index", "ux", "stage1", "stage2", "stage3", "stage4",
+    "rules", "review", "practice", "claude",
+]
 SPEC_BOX = "你的規格"
 
 

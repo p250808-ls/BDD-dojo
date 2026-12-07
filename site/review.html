@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 7 章：讓 AI 審核 AI｜AI 開發守門員</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script type="module" src="assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar"></aside>
+<main>
+  <p class="eyebrow">第 7 章・第二雙眼睛</p>
+  <h1>讓 AI 審核 AI：寫的與審的分開</h1>
+  <p class="lead">自動關卡檢查的是「規格有沒有過」，但規格沒寫到的地方，例如寫死的密碼、改到任務以外的檔案，它不會發現。這一章教你請另一個 AI 當審核員：怎麼呼叫它、怎麼寫它的工作說明書，以及怎麼讓它在你下班後自己跑。</p>
+
+  <h2 id="why">為什麼不能讓寫程式的 AI 自己審</h2>
+  <p>就像寫公文：承辦人自己校稿，總是看不出自己的錯。寫程式的 AI 也一樣，它記得自己「本來想怎麼寫」，很容易把錯的地方看成對的。所以審核員要符合三個條件：</p>
+  <ul>
+    <li><strong>全新的脈絡</strong>：不沿用寫程式那段對話，只看證據。</li>
+    <li><strong>只能讀、不能改</strong>：它只負責標出問題，修正交回給寫程式的 AI。</li>
+    <li><strong>只看三樣東西</strong>：規格（<code>.feature</code>）、這次的改動（diff）、測試結果。</li>
+  </ul>
+  <table>
+    <thead><tr><th>誰</th><th>檢查什麼</th><th>性質</th></tr></thead>
+    <tbody>
+      <tr><td><strong>自動關卡</strong>（第 4 章）</td><td>規格有沒有全過、覆蓋率、變異測試</td><td>客觀，先跑</td></tr>
+      <tr><td><strong>AI 審核員</strong>（這一章）</td><td>規格沒寫到的：密碼個資、改到範圍外、測試被放寬</td><td>主觀，測試過了才審</td></tr>
+      <tr><td><strong>你</strong></td><td>看報表和審核結果，決定要不要合併</td><td>最後一道門</td></tr>
+    </tbody>
+  </table>
+  <div class="tip"><p><strong>先跑測試，再讓 AI 審。</strong>測試是客觀的，沒過就直接退回，不用浪費一次審核。</p></div>
+
+  <h2 id="flow">整個流程</h2>
+  <div class="flow" aria-label="審核流程">
+    <span class="phase refactor">AI 寫完程式</span><span class="arrow">→</span>
+    <span class="phase green">自動關卡全綠</span><span class="arrow">→</span>
+    <span class="phase refactor">審核員審 diff</span><span class="arrow">→</span>
+    <span class="phase red">有紅燈：寫程式的 AI 修正，再審</span><span class="arrow">→</span>
+    <span class="phase green">沒紅燈：開 PR，你決定合併</span>
+  </div>
+  <p>同一個觀念有三種做法，差別只在「誰去叫審核員、誰把結果帶回來」：</p>
+  <table>
+    <thead><tr><th>做法</th><th>誰去叫審核員</th><th>結果怎麼回來</th><th>學到的觀念</th></tr></thead>
+    <tbody>
+      <tr><td><strong>一、手動交接</strong></td><td>你</td><td>你複製貼上</td><td>審核要開新對話，而且要給 diff 和規格</td></tr>
+      <tr><td><strong>二、子代理</strong>（subagent）</td><td>寫程式的 AI 照規則呼叫</td><td>AI 自己讀報告</td><td>用權限限制審核員，不能只靠拜託</td></tr>
+      <tr><td><strong>三、PR 自動審核</strong></td><td>開 PR 時 GitHub 自動觸發</td><td>寫在 PR 留言</td><td>審核結果留下紀錄，最後由人合併</td></tr>
+    </tbody>
+  </table>
+  <p>建議照順序練：先手動做一次，你會知道審核員需要哪些資料；後面兩種只是把「傳話」交給機器。</p>
+  <div class="code"><span class="label">做法一：手動交接，在另一個新對話說</span><pre>請審核這次的改動。先執行 git diff main...HEAD 看改了什麼，
+規格在 practice/specs/ 底下的 .feature 檔。
+只能指出問題，不要改程式。
+請分「必須修正」和「建議修正」兩類，每一項都附上檔名和行號。</pre></div>
+
+  <h2 id="call">怎麼呼叫審核員</h2>
+  <p>做法二要先在專案裡放一份審核員的設定檔（寫法見下一節），之後有三種呼叫方式：</p>
+  <table>
+    <thead><tr><th>方式</th><th>誰決定要不要審</th><th>怎麼做</th><th>可靠度</th></tr></thead>
+    <tbody>
+      <tr><td><strong>你點名</strong></td><td>你</td><td>對 Claude Code 說「請用 code-reviewer 子代理審核這次的改動」</td><td>高，學習時用</td></tr>
+      <tr><td><strong>自動交辦</strong></td><td>AI 自己判斷</td><td>AI 讀審核員設定檔的 <code>description</code>，覺得該審就交給它</td><td>中，有時會忘記</td></tr>
+      <tr><td><strong>規則強制</strong></td><td>規則</td><td>寫進專案 CLAUDE.md（第 6 章）</td><td>最可靠</td></tr>
+    </tbody>
+  </table>
+  <div class="code"><span class="label">專案 CLAUDE.md 加上這一段</span><pre>## 審核規則
+- 完成任何功能、全部檢查通過後，必須呼叫 code-reviewer 子代理審核
+- 報告裡所有「🔴 必須修正」都處理完，才能 commit
+- 同一個問題來回超過 3 輪，停下來問我</pre></div>
+
+  <h2 id="write">怎麼寫審核員的工作說明書</h2>
+  <p>審核員是一個 Markdown 檔，放在專案的 <code>.claude/agents/code-reviewer.md</code>。分成上下兩半：<strong>上半部是識別證和門禁卡</strong>（它是誰、能進哪些房間），<strong>下半部是工作手冊</strong>（進去後做什麼、怎麼回報）。</p>
+  <table>
+    <thead><tr><th>上半部欄位</th><th>作用</th><th>寫法重點</th></tr></thead>
+    <tbody>
+      <tr><td><code>name</code></td><td>名字，點名時用</td><td>英文小寫加連字號</td></tr>
+      <tr><td><code>description</code></td><td>決定什麼時候被叫</td><td>寫清楚「什麼情況」一定要用</td></tr>
+      <tr><td><code>tools</code></td><td>決定它能做什麼，也就是權限</td><td>不給 <code>Edit</code>、<code>Write</code>，它就改不了程式</td></tr>
+    </tbody>
+  </table>
+  <div class="code"><span class="label">.claude/agents/code-reviewer.md</span><pre>---
+name: code-reviewer
+description: 程式寫完、全部檢查通過、commit 之前一定要使用。審核 git diff 是否符合規格、有沒有改A壞B。
+tools: Read, Grep, Glob, Bash
+---
+
+## 你的角色
+你是嚴格的程式審核員。你只能讀，不能修改任何檔案。
+
+## 你會拿到什麼
+- 這次的改動：執行 git diff main...HEAD
+- 規格：所有 .feature 檔
+
+## 審核步驟
+1. 看 diff，列出改了哪些檔案
+2. 對照規格，確認每個場景都有做到
+3. 執行全部檢查，記錄結果
+4. 檢查有沒有改到任務以外的地方（改A壞B）
+
+## 燈號判斷標準
+🔴 只有以下情況才能標紅燈：
+- 測試沒過
+- 規格的場景沒有做到，或行為不符
+- 測試或 .feature 被刪除、放寬、跳過
+- 寫死的密碼、金鑰、個資
+- 改到任務範圍以外的檔案
+- 會讓程式當掉的錯誤（例如沒處理空值）
+
+🟡 其他所有建議一律標黃燈，包括命名、拆函式、註解、寫法風格。
+黃燈只能針對這次 diff 改到的程式碼，不可以建議修改其他地方。
+
+## 輸出格式
+🔴 必須修正：檔名:行號 — 原因
+🟡 建議修正：檔名:行號 — 原因
+結論：可合併／不可合併</pre></div>
+  <div class="tip"><p><strong>為什麼輸出格式要固定？</strong>流程裡「有沒有紅燈」這一步，就是靠 🔴 這個標記判斷的。格式每次不一樣，就沒辦法自動決定要不要擋下。</p></div>
+  <p>這個檔案放在 <code>.claude/</code> 底下，所以第 6 章的「要先問」規則也會保護它：AI 想偷偷放寬審核標準時，一樣會跳視窗問你。也可以在 Claude Code 輸入 <code>/agents</code>，用選單建立審核員。</p>
+
+  <h2 id="lights">紅燈必修，黃燈記下來</h2>
+  <table>
+    <thead><tr><th>燈號</th><th>是什麼</th><th>怎麼處理</th></tr></thead>
+    <tbody>
+      <tr><td><strong>🔴 紅燈</strong></td><td>會出錯、不符規格、有安全問題</td><td>一定要修，修完重新審核</td></tr>
+      <tr><td><strong>🟡 黃燈</strong></td><td>可以更好，但現在不會出錯</td><td>不擋合併，記錄下來由你決定</td></tr>
+    </tbody>
+  </table>
+  <p>黃燈也全部強制修，會出問題：</p>
+  <ul>
+    <li><strong>停不下來</strong>：AI 審核員一定挑得出東西，修完這輪又冒出新的黃燈。</li>
+    <li><strong>來回打轉</strong>：這輪建議「拆成兩個函式」，下輪又建議「合併比較簡潔」。黃燈大多是風格，沒有標準答案。</li>
+    <li><strong>反而改 A 壞 B</strong>：黃燈常常指到任務以外的程式，改的範圍越大，越容易弄壞原本的功能。</li>
+    <li><strong>你更難看懂</strong>：本來改 20 行，修完變 200 行，合併前更難判斷。</li>
+  </ul>
+  <div class="warn"><p><strong>紅燈是品質的底線，一定要守；黃燈是改進的建議，交給你決定。</strong>同一段程式、一兩行就能修好的黃燈可以順手修，其他寫在 PR 說明或開成 GitHub Issue，之後另外處理。</p></div>
+
+  <h2 id="night">下班後讓它自己跑</h2>
+  <p>你不用盯著過程，只要守住最後一道門。做法是把「通過審核」和「合併」分開：</p>
+  <table>
+    <thead><tr><th>階段</th><th>誰負責</th><th>什麼時候</th></tr></thead>
+    <tbody>
+      <tr><td>寫程式 → 審核 → 修紅燈 → 記下黃燈 → 開 PR</td><td>AI 自己來回</td><td>晚上、下班後</td></tr>
+      <tr><td>看 PR、決定合併、挑黃燈</td><td>你</td><td>隔天早上</td></tr>
+    </tbody>
+  </table>
+  <p>AI 晚上做的東西只會停在分支和 PR 裡，不會動到正式版本。就算做錯，也只是那個分支壞掉。三道保險：</p>
+  <ol>
+    <li><strong>紅燈自動修，但有上限</strong>：最多 3 輪，不讓 AI 整晚卡在同一個問題。</li>
+    <li><strong>卡住就換下一個</strong>：在 PR 標記「需要人處理」，接著做下一個任務。</li>
+    <li><strong>永遠不自動合併</strong>：<code>main</code> 開分支保護（第 4 章），必須檢查通過、有人核准才能合併。這是 GitHub 層級的限制，AI 想合併也做不到。</li>
+  </ol>
+  <div class="code"><span class="label">專案 CLAUDE.md：無人值守規則</span><pre>## 無人值守模式規則
+- 一律在新分支工作，禁止直接改 main
+- 全部檢查通過後，呼叫 code-reviewer 審核
+- 紅燈：自動修正，最多 3 輪；超過就停止，
+  在 PR 標題加上 [需要人處理]，換下一個任務
+- 黃燈：不修，全部寫在 PR 說明的「待改進」段落
+- 禁止合併 PR、禁止部署，這兩件事只能由人做
+- PR 說明開頭寫三行摘要：做了什麼、測試結果、有幾個黃燈</pre></div>
+  <p>電腦要不要整晚開著，看它在哪裡跑：在自己的電腦跑，電腦就不能關機或睡眠；交給 GitHub Actions 或雲端的 AI 工作環境，電腦可以關機。</p>
+
+  <h2 id="careful">要注意的地方</h2>
+  <table>
+    <thead><tr><th>風險</th><th>對策</th></tr></thead>
+    <tbody>
+      <tr><td><strong>AI 改測試來過關</strong>：放寬判斷、刪掉或跳過失敗的測試</td><td>規格鎖（第 4、6 章）先擋；審核員的紅燈清單再查一次</td></tr>
+      <tr><td><strong>審核員誤報</strong>：說有問題，其實沒有</td><td>每一項都要附「檔名:行號」和理由，才能驗證</td></tr>
+      <tr><td><strong>審核員漏報</strong>：寫的和審的是同一個模型，盲點一樣</td><td>可以換不同的 AI 當審核員；定期抽查幾份報告，不準就改說明書</td></tr>
+      <tr><td><strong>個資外洩</strong>：diff 會送到 AI 的 API</td><td>測試只用假資料；<code>.env</code>、金鑰放進 <code>.gitignore</code></td></tr>
+      <tr><td><strong>晚上沒人看著</strong></td><td>權限最小化：不碰正式資料庫、不能部署、只給測試環境的金鑰</td></tr>
+      <tr><td><strong>費用失控</strong>：卡在迴圈一直跑</td><td>API 後台設用量上限；每個任務限制最多輪數</td></tr>
+      <tr><td><strong>規格模糊</strong></td><td>審核員只能拿規格對照；任務切小，一個任務只做一件事</td></tr>
+    </tbody>
+  </table>
+  <div class="tip"><p><strong>先確認審核員值得信任，再放手。</strong>建議的順序：白天手動跑，你在旁邊看它判斷準不準 → 白天讓它自己來回，你偶爾看一下 → 確定可靠了，才讓它晚上自己跑。</p></div>
+
+  <h2 id="done">這一章的檢查清單</h2>
+  <ul class="checklist" data-key="review">
+    <li><label><input type="checkbox"><span>說得出為什麼審核員要用全新的脈絡、而且只能讀</span></label></li>
+    <li><label><input type="checkbox"><span>手動交接審核一次，看懂「必須修正／建議修正」的報告</span></label></li>
+    <li><label><input type="checkbox"><span>說得出審核員設定檔上半部三個欄位各管什麼</span></label></li>
+    <li><label><input type="checkbox"><span>知道為什麼紅燈必修、黃燈只記錄</span></label></li>
+    <li><label><input type="checkbox"><span>說得出讓 AI 晚上自己跑的三道保險</span></label></li>
+  </ul>
+
+  <nav class="pager">
+    <a href="rules.html"><small>上一章</small>← 6. 把規則交給 AI</a>
+    <a class="next" href="practice.html"><small>下一章</small>練習素材 →</a>
+  </nav>
+</main>
+</div>
+</body>
+</html>

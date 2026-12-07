@@ -36,6 +36,7 @@
     <a class="card stage-card" href="stage3.html"><span class="tag">安心的來源</span><h3>4. 防止改 A 壞 B</h3><p>迴歸測試、規格鎖、變異測試、覆蓋率、靜態檢查：五道自動關卡各擋什麼。</p></a>
     <a class="card stage-card" href="stage4.html"><span class="tag">上線</span><h3>5. 部署與上線後檢查</h3><p>開分支、看 PR 報表、按合併；全綠才部署，上線後再自動檢查一次。</p></a>
     <a class="card stage-card" href="rules.html"><span class="tag">帶著走</span><h3>6. 把規則交給 AI</h3><p>全域與專案 CLAUDE.md、強制的權限設定與守門員；用起手包一次套到新專案。</p></a>
+    <a class="card stage-card" href="review.html"><span class="tag">第二雙眼睛</span><h3>7. 讓 AI 審核 AI</h3><p>請另一個 AI 只讀不改地審核改動；紅燈必修、黃燈記下來，下班後也能讓它自己跑。</p></a>
   </div>
 
   <h2 id="methods">測試方法地圖</h2>
@@ -52,6 +53,7 @@
       <tr><td><strong>迴歸測試</strong></td><td>每次修改都重跑<em>全部</em>規格，舊功能有沒有被改壞</td><td>自動</td><td>看報表是不是全綠</td></tr>
       <tr><td><strong>變異測試</strong>（mutmut）</td><td>故意把程式改壞，測試抓不抓得到——檢查「測試本身有沒有用」</td><td>自動</td><td>沒抓到的地方，請 AI 建議補哪個場景</td></tr>
       <tr><td><strong>覆蓋率</strong></td><td>有多少程式碼被測試跑到；沒跑到的就沒人把關</td><td>自動</td><td>低於 100% 就不准合併</td></tr>
+      <tr><td><strong>AI 審核</strong>（審核子代理）</td><td>規格沒寫到的問題：寫死的密碼個資、改到範圍外、測試被放寬</td><td>AI（另一個）</td><td>只看紅燈和結論；黃燈自己決定要不要修</td></tr>
       <tr><td><strong>靜態檢查</strong>（ruff）</td><td>不用執行就能抓到的錯字、沒用到的東西</td><td>自動</td><td>不用看</td></tr>
       <tr><td><strong>冒煙測試</strong></td><td>上線後自動打開網站，確認每一頁都打得開</td><td>自動</td><td>失敗時請 AI 退回上一版</td></tr>
       <tr><td><strong>性質測試</strong>（Hypothesis）</td><td>電腦自動產生大量亂數輸入，找出沒人想到的例外</td><td>AI</td><td>不用看；它找到問題時會變成新的場景</td></tr>
