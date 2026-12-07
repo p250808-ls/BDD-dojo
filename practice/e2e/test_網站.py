@@ -117,9 +117,49 @@ def _sidebar_show(page: Page, text):
 
 
 # ---------- 設計使用體驗工作台 ----------
+def _free_mode(page: Page):
+    """拖拉、畫布上的元件只在「自由模式」出現；工作台預設是「引導模式」。"""
+    free = page.get_by_role("button", name="自由模式")
+    if free.get_attribute("aria-pressed") != "true":
+        free.click()
+
+
+@then(parsers.re(r"引導顯示第 (?P<n>\d+) 步「(?P<name>.+)」"))
+def _guide_step(page: Page, n, name):
+    expect(page.locator(".ux-guide h3")).to_have_text(f"第 {n} 步：{name}")
+
+
+@when(parsers.re(r"把第 (?P<n>\d+) 個畫面取名「(?P<name>.+)」"))
+def _guide_name(page: Page, n, name):
+    box = page.locator(".ux-guide").get_by_label(f"畫面 {n} 的名稱")
+    box.fill(name)
+    box.press("Tab")
+
+
+@when(parsers.re(r"在引導裡加入「(?P<part>.+)」"))
+def _guide_add(page: Page, part):
+    page.locator(".ux-guide").get_by_role("button", name=f"加入{part}").click()
+
+
+@when(parsers.re(r"把剛加入的元件文字改成「(?P<text>.+)」"))
+def _guide_rename_last(page: Page, text):
+    box = page.locator(".ux-guide [data-g-text]").last
+    box.fill(text)
+    box.press("Tab")
+
+
+@when(parsers.re(r"點進度列的「(?P<name>.+)」"))
+def _guide_jump(page: Page, name):
+    page.locator(".ux-steps").get_by_role("button", name=re.compile(name)).click()
+
+
+@then(parsers.re(r"引導問「(?P<text>.+)」"))
+def _guide_asks(page: Page, text):
+    expect(page.locator(".ux-g-question")).to_contain_text(text)
 @given(parsers.re(r"把「(?P<part>.+)」拖到「(?P<screen>.+)」"))
 @when(parsers.re(r"把「(?P<part>.+)」拖到「(?P<screen>.+)」"))
 def _drag_part(page: Page, part, screen):
+    _free_mode(page)
     page.locator(".ux-palette-item", has_text=part).first.drag_to(page.get_by_test_id(f"drop-{screen}"))
 
 
@@ -213,6 +253,7 @@ def _open_phone(page: Page, site_url, chapter):
 
 @when(parsers.re(r"點一下元件盒的「(?P<name>.+)」"))
 def _tap_part(page: Page, name):
+    _free_mode(page)
     page.locator(".ux-palette-items").get_by_role("button", name=name).click()
 
 
@@ -243,6 +284,7 @@ def _every_page_shows(page_texts, text):
 # ---------- 即時規格 ----------
 @when(parsers.re(r"點一下畫面裡的「(?P<text>.+)」"))
 def _select_part(page: Page, text):
+    _free_mode(page)
     page.locator(".ux-board [data-part]", has_text=text).first.click()
 
 
