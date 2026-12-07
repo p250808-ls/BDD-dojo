@@ -209,7 +209,7 @@ main.wide { max-width: 1440px; }
 .ux-live-body .added.related { background: #dcefe0; }
 .ux-live-body .removed, .ux-live-legend .removed { background: #f6e1df; box-shadow: inset 3px 0 0 #b3261e; text-decoration: line-through; color: #6b2a25; }
 .ux-live-legend { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
-.ux-live-legend span { padding: 0 4px; border-radius: 3px; color: var(--ink); }
+.ux-live-legend span { padding: 0 4px; border-radius: 3px; color: var(--ink); white-space: nowrap; }
 .ux-panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
 .ux-panel h3 { margin: 0 0 8px; font-size: 15px; }
 .ux-palette-items { display: flex; flex-direction: column; gap: 6px; }
@@ -271,8 +271,17 @@ main.wide { max-width: 1440px; }
 .ux-out li.hint { color: var(--amber); }
 .ux-out li.pass { color: var(--green); }
 .ux-feature { background: var(--code-bg); border-radius: 8px; padding: 14px; font-family: var(--mono); font-size: 14px; line-height: 1.6; white-space: pre-wrap; margin: 8px 0 0; max-height: 520px; overflow: auto; }
+/* 寬螢幕：左、中、右三欄一樣高，上下對齊；即時規格吃掉右欄剩下的高度 */
+@media (min-width: 1501px) {
+  .ux { grid-template-rows: 700px; align-items: stretch; }
+  .ux-board { min-height: 0; }
+  .ux-side { display: flex; flex-direction: column; min-height: 0; }
+  .ux-props { flex: none; }
+  .ux-live { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .ux-live-body { flex: 1; min-height: 0; max-height: none; }
+}
 @media (max-width: 1500px) {
-  .ux { grid-template-columns: 140px minmax(0, 1fr); }
+  .ux { grid-template-columns: 140px minmax(0, 1fr); align-items: stretch; }
   .ux-side { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
 }
 @media (max-width: 900px) { .ux-side { grid-template-columns: minmax(0, 1fr); } }
