@@ -198,7 +198,18 @@ footer { margin-top: 48px; color: var(--muted); font-size: 13px; }
 
 /* ---------- 第 1 章：設計使用體驗工作台 ---------- */
 main.wide { max-width: 1440px; }
-.ux { display: grid; grid-template-columns: 150px minmax(0, 1fr) 260px; gap: 14px; align-items: start; margin: 16px 0; }
+.ux { display: grid; grid-template-columns: 150px minmax(0, 1fr) 340px; gap: 14px; align-items: start; margin: 16px 0; }
+.ux-side { display: grid; gap: 14px; align-content: start; }
+.ux-live h3 small { font-family: var(--mono); font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 4px; }
+.ux-live-diff { margin: 0 0 6px; font-size: 13px; color: var(--muted); min-height: 1.4em; }
+.ux-live-body { position: relative; background: var(--code-bg); border-radius: 8px; padding: 10px 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; margin: 0; max-height: 560px; overflow: auto; }
+.ux-live-body span { display: block; padding: 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ux-live-body .added, .ux-live-legend .added { background: #dcefe0; box-shadow: inset 3px 0 0 #2e7d4f; }
+.ux-live-body .related, .ux-live-legend .related { background: #e3ebf5; }
+.ux-live-body .added.related { background: #dcefe0; }
+.ux-live-body .removed, .ux-live-legend .removed { background: #f6e1df; box-shadow: inset 3px 0 0 #b3261e; text-decoration: line-through; color: #6b2a25; }
+.ux-live-legend { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+.ux-live-legend span { padding: 0 4px; border-radius: 3px; color: var(--ink); }
 .ux-panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
 .ux-panel h3 { margin: 0 0 8px; font-size: 15px; }
 .ux-palette-items { display: flex; flex-direction: column; gap: 6px; }
@@ -260,7 +271,11 @@ main.wide { max-width: 1440px; }
 .ux-out li.hint { color: var(--amber); }
 .ux-out li.pass { color: var(--green); }
 .ux-feature { background: var(--code-bg); border-radius: 8px; padding: 14px; font-family: var(--mono); font-size: 14px; line-height: 1.6; white-space: pre-wrap; margin: 8px 0 0; max-height: 520px; overflow: auto; }
-@media (max-width: 1500px) { .ux { grid-template-columns: 140px minmax(0, 1fr); } .ux-props { grid-column: 1 / -1; } }
+@media (max-width: 1500px) {
+  .ux { grid-template-columns: 140px minmax(0, 1fr); }
+  .ux-side { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
+}
+@media (max-width: 900px) { .ux-side { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .ux { grid-template-columns: 1fr; } }
 
 /* ---------- 作品簡介：內嵌簡報 ---------- */

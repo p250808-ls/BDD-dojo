@@ -32,7 +32,7 @@
   </ol>
 
   <h2 id="workbench">設計工作台</h2>
-  <p>從左邊把元件<strong>拖</strong>到手機畫面裡（也可以先點一下畫面裡的元件選取那個畫面，再按左邊的元件直接加入）。按鈕下方的「⇢ 拖去連結」可以拖到另一個畫面或某個狀態標籤上，設定按下去會到哪裡。內容只存在你的瀏覽器裡。</p>
+  <p>右邊的<strong>即時規格</strong>會跟著你的設計一起變：每改一個字、加一個元件，就看得到中文規格（<code>.feature</code>）哪幾句跟著變了。從左邊把元件<strong>拖</strong>到手機畫面裡（也可以先點一下畫面裡的元件選取那個畫面，再按左邊的元件直接加入）。按鈕下方的「⇢ 拖去連結」可以拖到另一個畫面或某個狀態標籤上，設定按下去會到哪裡。內容只存在你的瀏覽器裡。</p>
 
   <div class="ux-root">
     <div class="ux-head">
@@ -54,9 +54,17 @@
         <svg class="ux-arrows" aria-hidden="true"><defs><marker id="ux-arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2f5d8a"></path></marker></defs></svg>
         <div class="ux-board-inner"></div>
       </div>
-      <div class="ux-panel ux-props">
-        <h3>選取的元件</h3>
-        <div class="ux-props-body"></div>
+      <div class="ux-side">
+        <div class="ux-panel ux-props">
+          <h3>選取的元件</h3>
+          <div class="ux-props-body"></div>
+        </div>
+        <div class="ux-panel ux-live">
+          <h3>即時規格 <small>畫面.feature</small></h3>
+          <p class="ux-live-diff" role="status" aria-live="polite"></p>
+          <pre class="ux-live-body" data-testid="ux-live" tabindex="0" role="region" aria-label="即時規格"></pre>
+          <p class="ux-live-legend"><span class="added">綠底</span>＝改出來的新句子　<span class="removed">紅底</span>＝被換掉的舊句子　<span class="related">藍底</span>＝跟選取的元件有關</p>
+        </div>
       </div>
     </div>
     <div class="ux-panel ux-out">

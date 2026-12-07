@@ -241,6 +241,8 @@ function download(name, text, type) {
 export function mount(root) {
   let design = load();
   const ui = { active: {}, selected: null, tab: "check" };
+  // 即時規格：記住上一次的規格，比出這次多了、少了哪幾句
+  const live = { lines: null, ops: [] };
   const $ = (sel) => root.querySelector(sel);
   const status = $(".ux-status");
 
@@ -464,7 +466,53 @@ export function mount(root) {
     }
   }
 
+  // 比對兩版規格（最長共同子序列）：留下的句子、新增的句子、拿掉的句子，照原本的順序排在一起
+  function diffLines(a, b) {
+    const n = a.length, m = b.length;
+    const t = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) {
+      t[i][j] = a[i] === b[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+    }
+    const ops = [];
+    let i = 0, j = 0;
+    while (i < n || j < m) {
+      if (i < n && j < m && a[i] === b[j]) { ops.push({ op: "same", text: b[j] }); i++; j++; }
+      else if (i < n && (j === m || t[i + 1][j] >= t[i][j + 1])) { ops.push({ op: "removed", text: a[i] }); i++; }
+      else { ops.push({ op: "added", text: b[j] }); j++; }
+    }
+    return ops;
+  }
+
+  function refreshLive() {
+    const lines = featureText(design).trimEnd().split("\n");
+    const diff = $(".ux-live-diff");
+    if (!live.lines) {
+      live.ops = lines.map((text) => ({ op: "same", text }));
+      diff.textContent = "改一下設計，這裡會標出規格跟著變的句子。";
+    } else if (lines.join("\n") !== live.lines.join("\n")) {
+      live.ops = diffLines(live.lines, lines);
+      const count = (op) => live.ops.filter((o) => o.op === op && o.text.trim()).length;
+      const parts = [];
+      if (count("added")) parts.push(`多了 ${count("added")} 句`);
+      if (count("removed")) parts.push(`少了 ${count("removed")} 句`);
+      diff.textContent = parts.length ? `剛才的修改：規格${parts.join("、")}` : "剛才的修改：只動到空行";
+    }
+    live.lines = lines;
+    const sel = ui.selected && find(ui.selected);
+    const mark = sel && sel.part.text ? `「${sel.part.text}」` : null;
+    const pre = $(".ux-live-body");
+    pre.innerHTML = "";
+    for (const o of live.ops) {
+      const changed = o.op !== "same" && o.text.trim();
+      const cls = [changed ? o.op : "", o.op !== "removed" && mark && o.text.includes(mark) ? "related" : ""].filter(Boolean).join(" ");
+      pre.append(h("span", cls ? { class: cls, text: o.text || " " } : { text: o.text || " " }));
+    }
+    const first = pre.querySelector(".removed, .added") || pre.querySelector(".related");
+    if (first) pre.scrollTop = Math.max(0, first.offsetTop - pre.clientHeight / 3);
+  }
+
   function refreshOutputs() {
+    refreshLive();
     const issues = checkDesign(design);
     const fails = issues.filter((i) => i.level === "fail").length;
     $(".ux-check-summary").textContent = issues.length
