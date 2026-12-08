@@ -543,3 +543,44 @@ def _deck_chapter_slides(page: Page, page_texts):
         if m and by_n.get(m[1]) != m[2].strip():
             problems.append(f"簡報寫「{text.strip()}」，網站第 {m[1]} 章是「{by_n.get(m[1])}」")
     assert not problems, "\n" + "\n".join(problems)
+
+
+def _type_like_a_person(page: Page, box, text):
+    """像人一樣操作：點進欄位、全選、用鍵盤打字（不用 fill，才會照實反映游標在哪裡）。"""
+    box.click()
+    page.keyboard.press("ControlOrMeta+A")
+    page.keyboard.type(text)
+
+
+@when(parsers.re(r"把第 (?P<n>\d+) 個元件的文字打成「(?P<text>.+)」後，直接點第 (?P<m>\d+) 個元件的文字欄"))
+def _part_then_part(page: Page, n, text, m):
+    fields = page.locator(".ux-guide [data-g-text]")
+    _type_like_a_person(page, fields.nth(int(n) - 1), text)
+    fields.nth(int(m) - 1).click()
+
+
+@when(parsers.re(r"把功能名稱打成「(?P<name>.+)」後，直接點第 (?P<n>\d+) 個畫面的名稱"))
+def _title_then_screen(page: Page, name, n):
+    _type_like_a_person(page, page.get_by_label("功能名稱"), name)
+    page.locator(".ux-guide").get_by_label(f"畫面 {n} 的名稱").click()
+
+
+@when(parsers.re(r"在自由模式把第 (?P<n>\d+) 個畫面的名稱打成「(?P<name>.+)」後，直接點第 (?P<m>\d+) 個畫面的名稱"))
+def _free_screen_then_screen(page: Page, n, name, m):
+    _free_mode(page)
+    screens = page.locator(".ux-screen")
+    _type_like_a_person(page, screens.nth(int(n) - 1).get_by_label("畫面名稱"), name)
+    screens.nth(int(m) - 1).get_by_label("畫面名稱").click()
+
+
+@when(parsers.re(r"把裡面的字清掉，打「(?P<text>.+)」"))
+def _clear_and_type(page: Page, text):
+    """只用鍵盤，不重新點欄位：游標如果被搶走，打的字就會不見。"""
+    page.keyboard.press("ControlOrMeta+A")
+    page.keyboard.press("Backspace")
+    page.keyboard.type(text)
+
+
+@then(parsers.re(r"第 (?P<n>\d+) 個元件的文字是「(?P<text>.+)」"))
+def _part_text_is(page: Page, n, text):
+    expect(page.locator(".ux-guide [data-g-text]").nth(int(n) - 1)).to_have_value(text)
