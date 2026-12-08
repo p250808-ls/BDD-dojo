@@ -230,7 +230,17 @@ main.wide { max-width: 1440px; }
 .ux-g-row input, .ux-g-row select, .ux-g-list input, .ux-g-link select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; width: 100%; box-sizing: border-box; }
 .ux-g-tools { display: flex; gap: 4px; }
 .ux-g-list { display: grid; gap: 8px; max-width: 520px; }
-.ux-g-list .ux-g-item { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+.ux-g-list .ux-g-item { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; }
+.ux-sortable { position: relative; }
+.ux-g-row.ux-sortable { grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: center; }
+.ux-g-fields { display: grid; gap: 4px; min-width: 0; }
+.ux-grip { cursor: grab; user-select: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 4px 2px; border-radius: 4px; }
+.ux-grip:hover { color: var(--ink); background: var(--code-bg); }
+.ux-grip:active { cursor: grabbing; }
+.ux-dragging { opacity: .45; }
+.ux-row-before { box-shadow: 0 -3px 0 var(--accent); }
+.ux-row-after { box-shadow: 0 3px 0 var(--accent); }
+.ux-mini:disabled { opacity: .4; cursor: default; }
 .ux-g-link { display: grid; gap: 4px; max-width: 520px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
 .ux-g-flow { margin: 0; padding-left: 20px; color: var(--ink); }
 .ux-g-nav { display: flex; gap: 8px; margin-top: auto; padding-top: 8px; }

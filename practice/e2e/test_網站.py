@@ -156,6 +156,39 @@ def _guide_jump(page: Page, name):
 @then(parsers.re(r"引導問「(?P<text>.+)」"))
 def _guide_asks(page: Page, text):
     expect(page.locator(".ux-g-question")).to_contain_text(text)
+def _drag_above(page: Page, rows, src, dst):
+    """抓住「src」那一列左邊的拖拉把手，放到「dst」那一列的上半部。"""
+    source = rows.filter(has=page.locator(f'input[value="{src}"]')).locator(".ux-grip")
+    target = rows.filter(has=page.locator(f'input[value="{dst}"]'))
+    source.drag_to(target, target_position={"x": 20, "y": 4})
+
+
+@when(parsers.re(r"在引導裡把畫面「(?P<src>.+)」拖到「(?P<dst>.+)」上面"))
+def _guide_drag_screen(page: Page, src, dst):
+    _drag_above(page, page.locator(".ux-guide .ux-g-item"), src, dst)
+
+
+@when(parsers.re(r"在引導裡把元件「(?P<src>.+)」拖到「(?P<dst>.+)」上面"))
+def _guide_drag_part(page: Page, src, dst):
+    _drag_above(page, page.locator(".ux-guide .ux-g-row"), src, dst)
+
+
+def _names(boxes):
+    return [boxes.nth(i).input_value() for i in range(boxes.count())]
+
+
+@then(parsers.re(r"引導的畫面順序是「(?P<order>.+)」"))
+def _guide_screen_order(page: Page, order):
+    expect(page.locator(".ux-guide .ux-g-item")).to_have_count(len(order.split("、")))
+    assert _names(page.locator(".ux-guide .ux-g-item input")) == order.split("、")
+
+
+@then(parsers.re(r"引導的元件順序是「(?P<order>.+)」"))
+def _guide_part_order(page: Page, order):
+    expect(page.locator(".ux-guide [data-g-text]")).to_have_count(len(order.split("、")))
+    assert _names(page.locator(".ux-guide [data-g-text]")) == order.split("、")
+
+
 @given(parsers.re(r"把「(?P<part>.+)」拖到「(?P<screen>.+)」"))
 @when(parsers.re(r"把「(?P<part>.+)」拖到「(?P<screen>.+)」"))
 def _drag_part(page: Page, part, screen):
