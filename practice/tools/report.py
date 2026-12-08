@@ -54,6 +54,13 @@ def junit_failures(path: str | None) -> dict[str, str]:
     return failures
 
 
+def describe_other(name: str, error: str) -> str:
+    """不屬於任何規格場景的錯誤：載入失敗的測試檔、單元測試……換成看得懂的一行。"""
+    if "collection failure" in error:
+        return f"`{name.replace('.', '/')}.py`：測試檔載入失敗，裡面的測試一個都沒有跑"
+    return f"{re.sub(r'^test_', '', name)}：{explain(error)}"
+
+
 def scenario_status(element: dict, junit_error: str | None) -> tuple[str, str, str]:
     """回傳 (狀態, 出問題的那一句, 原因)。"""
     if junit_error and "StepDefinitionNotFoundError" in junit_error:
@@ -88,6 +95,8 @@ def build(
     passed_total = 0
     sections: list[str] = []
 
+    scenario_ids = {el.get("id", "") for feature in results for el in feature.get("elements", [])}
+    others = [describe_other(name, error) for name, error in failures.items() if name not in scenario_ids]
     for feature in results:
         rows_ok, rows_bad = [], []
         for el in feature.get("elements", []):
@@ -142,7 +151,7 @@ def build(
                            + ("" if ok else "：沒跑到的程式碼沒人把關") + " |")
 
     nothing_ran = passed_total + failed_total == 0
-    all_ok = failed_total == 0 and guards_ok and not skipped and not nothing_ran
+    all_ok = failed_total == 0 and guards_ok and not skipped and not nothing_ran and not others
     if all_ok:
         verdict = "✅ **全部通過，可以合併、可以上線。**"
     else:
@@ -152,6 +161,11 @@ def build(
     if nothing_ran:
         out += ["### ❌ 一個場景都沒有跑到", "",
                 "沒有任何規格真的被檢查，不能算通過。請 AI 查出為什麼場景沒有執行。", ""]
+    if others:
+        out += [f"### ❌ 測試程式本身出錯（{len(others)} 個）", "",
+                "這些不是規格場景，是單元測試或測試檔本身出了問題；沒修好前不能算通過。把下面的內容貼給 AI：", ""]
+        out += [f"- {line}" for line in others]
+        out.append("")
     if skipped:
         out += [f"### ❌ 有 {len(skipped)} 個測試被跳過", "",
                 "被跳過的測試沒有真的檢查，不能算通過。跳過測試是削弱關卡，請 AI 說明原因、由你決定：", ""]

@@ -4,6 +4,7 @@ page 是 pytest-playwright 提供的瀏覽器分頁；site_url 在 conftest.py�
 找元素時用「角色、標籤、test id」，不依賴 CSS 結構，畫面改版比較不容易壞。
 """
 import re
+from pathlib import Path
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
@@ -543,6 +544,31 @@ def _deck_chapter_slides(page: Page, page_texts):
         if m and by_n.get(m[1]) != m[2].strip():
             problems.append(f"簡報寫「{text.strip()}」，網站第 {m[1]} 章是「{by_n.get(m[1])}」")
     assert not problems, "\n" + "\n".join(problems)
+
+
+@then("側欄有章號的每一章，簡報裡都有一張介紹頁")
+def _deck_every_chapter(page: Page, page_texts):
+    have = {m[1] for t in page.locator("section .eyebrow").all_inner_texts()
+            if (m := re.match(r"第 (\d+) 章 · ", t.strip()))}
+    missing = [f"第 {n} 章「{title}」" for n, title, _ in page_texts["numbered"] if n not in have]
+    assert not missing, "簡報裡沒有介紹頁的章：" + "、".join(missing)
+
+
+@when("讀出上線後檢查要打開的頁面")
+def _smoke_pages(page: Page, site_url, page_texts):
+    """上線後檢查（CI 的冒煙測試）在 .github/workflows/ci.yml 裡用一行 for 列出要打開的頁面。"""
+    ci = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    m = re.search(r"for page in (.+?); do", ci)
+    assert m, "ci.yml 裡找不到上線後檢查的頁面清單"
+    page_texts["smoke"] = m[1].split()
+    page.goto(f"{site_url}/index.html")
+    page_texts["sidebar"] = _sidebar(page)
+
+
+@then("側欄的每一頁都在裡面")
+def _smoke_covers_sidebar(page_texts):
+    missing = [f"{title}（{href}）" for _, title, href in page_texts["sidebar"] if href not in page_texts["smoke"]]
+    assert not missing, "上線後檢查沒有打開：" + "、".join(missing)
 
 
 def _type_like_a_person(page: Page, box, text):
