@@ -17,7 +17,7 @@ scenarios("網站.feature")
 
 CHAPTERS = {
     "作品簡介": "intro.html", "總覽": "index.html", "寫規格": "stage1.html", "設計使用體驗": "ux.html",
-    "對 AI 說什麼": "claude.html",
+    "對 AI 說什麼": "claude.html", "部署與上線後檢查": "stage4.html",
 }
 PAGES = [
     "intro", "deck/index", "index", "ux", "stage1", "stage2", "stage3", "stage4",
@@ -517,6 +517,7 @@ def _numbers_agree(page_texts):
 def _open_deck(page: Page, site_url, page_texts):
     page.goto(f"{site_url}/index.html")
     page_texts["numbered"] = _numbered(page)
+    page_texts["methods"] = page.locator("#methods + p + table tbody tr").count()
     page.goto(f"{site_url}/deck/index.html")
 
 
@@ -546,6 +547,29 @@ def _deck_chapter_slides(page: Page, page_texts):
     assert not problems, "\n" + "\n".join(problems)
 
 
+@then("簡報寫的測試方法數量，跟總覽的測試方法地圖列數一樣")
+def _deck_methods(page: Page, page_texts):
+    said = re.findall(r"(\d+) 種測試方法", page.locator("body").text_content())   # 沒翻到的頁也要讀
+    assert said, "簡報裡找不到「N 種測試方法」"
+    methods = page_texts["methods"]
+    assert all(int(n) == methods for n in said), f"簡報寫 {said} 種，總覽的地圖有 {methods} 列"
+
+
+def _ci() -> str:
+    return (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+
+
+@then("部署流程圖列出 CI 部署前要等的每一個檢查")
+def _deploy_flow(page: Page):
+    ci = _ci()
+    needs = re.search(r"\n  deploy:\n(?:    .*\n)*?    needs: \[(.+?)\]", ci)
+    assert needs, "ci.yml 的 deploy 工作找不到 needs"
+    names = [re.search(rf"\n  {job.strip()}:\n    name: (.+)", ci)[1].strip() for job in needs[1].split(",")]
+    flow = page.locator(".flow[aria-label='部署流程']").inner_text()
+    missing = [n for n in names if n not in flow]
+    assert not missing, "部署流程圖沒有列出：" + "、".join(missing)
+
+
 @then("側欄有章號的每一章，簡報裡都有一張介紹頁")
 def _deck_every_chapter(page: Page, page_texts):
     have = {m[1] for t in page.locator("section .eyebrow").all_inner_texts()
@@ -557,7 +581,7 @@ def _deck_every_chapter(page: Page, page_texts):
 @when("讀出上線後檢查要打開的頁面")
 def _smoke_pages(page: Page, site_url, page_texts):
     """上線後檢查（CI 的冒煙測試）在 .github/workflows/ci.yml 裡用一行 for 列出要打開的頁面。"""
-    ci = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    ci = _ci()
     m = re.search(r"for page in (.+?); do", ci)
     assert m, "ci.yml 裡找不到上線後檢查的頁面清單"
     page_texts["smoke"] = m[1].split()

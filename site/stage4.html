@@ -20,12 +20,16 @@
   <p>只有一條路：<strong>合併到 main，而且所有關卡都通過</strong>。流程寫在 <code>.github/workflows/ci.yml</code>：</p>
   <div class="flow" aria-label="部署流程">
     <span style="background:var(--accent-soft);color:var(--accent)">合併到 main</span><span class="arrow">→</span>
-    <span style="background:var(--accent-soft);color:var(--accent)">全部規格＋五道關卡</span><span class="arrow">→</span>
-    <span style="background:var(--accent-soft);color:var(--accent)">E2E</span><span class="arrow">→</span>
+    <span class="flow-group" role="group" aria-label="三個檢查同時跑">
+      <small>三個檢查同時跑</small>
+      <span style="background:var(--accent-soft);color:var(--accent)">規格、靜態檢查、覆蓋率、變異測試</span>
+      <span style="background:var(--accent-soft);color:var(--accent)">E2E（用瀏覽器走一遍關鍵流程）</span>
+      <span style="background:var(--accent-soft);color:var(--accent)">起手包本身也要能跑</span>
+    </span><span class="arrow">→</span>
     <span style="background:var(--green-soft);color:var(--green)">部署</span><span class="arrow">→</span>
     <span style="background:var(--green-soft);color:var(--green)">上線後冒煙測試</span>
   </div>
-  <p>任何一步紅了，後面就不會跑。紅燈的版本不會出現在網站上。</p>
+  <p>三個檢查是同時跑的，名稱跟 GitHub 的 Actions 頁面上看到的一樣。<strong>三個都綠了才會部署</strong>；任何一個紅了，後面就不會跑。紅燈的版本不會出現在網站上。</p>
 
   <h2 id="e2e">E2E：用真的瀏覽器走一遍</h2>
   <p>前面的規格檢查的是「規則」；E2E 檢查的是「使用者真的點得到、看得到」。它會打開真的瀏覽器（Playwright），照你寫的場景操作網頁。E2E 規格一樣用中文寫：</p>

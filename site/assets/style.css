@@ -193,6 +193,8 @@ pre.gwt .kw { color: var(--accent); }
 .flow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0; }
 .flow span { padding: 6px 14px; border-radius: 8px; font-weight: 700; }
 .flow .arrow { padding: 0; color: var(--muted); font-weight: 400; }
+.flow .flow-group { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px dashed var(--line); }
+.flow .flow-group small { color: var(--muted); font-weight: 400; }
 
 footer { margin-top: 48px; color: var(--muted); font-size: 13px; }
 
