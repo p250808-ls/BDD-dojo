@@ -120,6 +120,12 @@
       | uv run --no-project python tools/report.py report.json --junit report.xml --coverage 100 |
       | uv run --group dev pytest tests/test_規格_守門員.py                          |
 
+  場景: 很長的指令把改規格的部分藏在最後面，確認說明也要寫出來
+    當 AI 要執行一個很長的指令，最後才寫入「specs/a.feature」
+    那麼 守門員要求確認
+    而且 確認說明寫出「specs/a.feature」
+    而且 確認說明寫出「指令太長」
+
   # ---- 事後：每個動作做完，檢查規格和關卡檔案有沒有被改過 ----
 
   場景: 指令偷偷改了規格，做完馬上提醒

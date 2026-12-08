@@ -136,3 +136,15 @@ def _warns(run, text):
 @then("守門員沒有提醒")
 def _quiet(run):
     assert run["code"] == 0 and run["out"].strip() == "", run
+
+
+@when(parsers.re(r"AI 要執行一個很長的指令，最後才寫入「(?P<path>.+)」"))
+def _long_bash(run, path):
+    cmd = "echo " + "x" * 400 + " && printf ok > " + path
+    _bash(run, cmd)
+
+
+@then(parsers.re(r"確認說明寫出「(?P<text>.+)」"))
+def _reason_says(run, text):
+    reason = json.loads(run["out"])["hookSpecificOutput"]["permissionDecisionReason"]
+    assert text in reason, reason
