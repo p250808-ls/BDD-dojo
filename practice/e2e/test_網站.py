@@ -331,6 +331,23 @@ def _live_contains(page: Page, text):
     expect(page.get_by_test_id("ux-live")).to_contain_text(text)
 
 
+@when(parsers.re(r"把第 (?P<n>\d+) 個畫面的名稱打成「(?P<name>.+)」，還沒離開欄位"))
+def _guide_typing(page: Page, n, name):
+    box = page.locator(".ux-guide").get_by_label(f"畫面 {n} 的名稱")
+    box.fill("")
+    box.press_sequentially(name)
+    expect(box).to_be_focused()
+
+
+@then(parsers.re(r"即時規格裡「(?P<a>.+)」排在「(?P<b>.+)」前面"))
+def _live_order(page: Page, a, b):
+    """只看現在的規格（不算被劃掉的舊句子）。"""
+    spans = page.locator("[data-testid=ux-live] > span:not(.removed)")
+    expect(spans.filter(has_text=a).first).to_be_visible()
+    text = "\n".join(spans.all_inner_texts())
+    assert text.index(a) < text.index(b), text
+
+
 @then(parsers.re(r"即時規格把「(?P<text>.+)」標成剛改的"))
 def _live_marks(page: Page, text):
     expect(page.locator("[data-testid=ux-live] .added", has_text=text).first).to_be_visible()
