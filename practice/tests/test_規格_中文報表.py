@@ -20,7 +20,8 @@ _spec.loader.exec_module(report)
 
 @pytest.fixture
 def run():
-    return {"passed": [], "skipped": [], "mutation": None, "mutation_missing": False}
+    return {"passed": [], "skipped": [], "unit_failed": [], "collect_errors": [], "mutation": None,
+            "mutation_missing": False}
 
 
 @given(parsers.re(r"跑了 (?P<n>\d+) 個場景，全部通過"))
@@ -36,6 +37,16 @@ def _nothing(run):
 @given(parsers.re(r"「(?P<name>.+)」這個場景被跳過"))
 def _skipped(run, name):
     run["skipped"].append(name)
+
+
+@given(parsers.re(r"單元測試「(?P<name>.+)」沒通過"))
+def _unit_failed(run, name):
+    run["unit_failed"].append(name)
+
+
+@given(parsers.re(r"測試檔「(?P<path>.+)」載入失敗"))
+def _collect_error(run, path):
+    run["collect_errors"].append(path)
 
 
 @given(parsers.re(r"變異測試把程式改壞 (?P<total>\d+) 次，抓到 (?P<killed>\d+) 次"))
@@ -67,6 +78,13 @@ def _make_report(run, tmp_path, capsys):
     cases = [f"<testcase classname={quoteattr('tests.示範')} name={quoteattr('test_' + n)} />" for n in run["passed"]]
     cases += [f"<testcase classname={quoteattr('tests.示範')} name={quoteattr('test_' + n)}>"
               f"<skipped message={quoteattr('跳過')} /></testcase>" for n in run["skipped"]]
+    cases += [f"<testcase classname={quoteattr('tests.test_單元')} name={quoteattr('test_' + n)}>"
+              f"<failure message={quoteattr('assert 1 == 2')}>E   assert 1 == 2</failure></testcase>"
+              for n in run["unit_failed"]]
+    # pytest 載入測試檔失敗時，junit 裡是一個 classname 空白、name 是模組名稱（tests.test_x）的 error
+    cases += [f"<testcase classname={quoteattr('')} name={quoteattr(p.removesuffix('.py').replace('/', '.'))}>"
+              f"<error message={quoteattr('collection failure')}>SyntaxError: invalid syntax</error></testcase>"
+              for p in run["collect_errors"]]
     (tmp_path / "report.json").write_text(json.dumps(cucumber, ensure_ascii=False), encoding="utf-8")
     (tmp_path / "report.xml").write_text(f"<testsuites><testsuite>{''.join(cases)}</testsuite></testsuites>",
                                          encoding="utf-8")
