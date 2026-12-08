@@ -351,6 +351,55 @@ def _live_order(page: Page, a, b):
     assert text.index(a) < text.index(b), text
 
 
+@when(parsers.re(r"按「(?P<button>.+)」並確認"))
+def _press_confirm(page: Page, button):
+    page.once("dialog", lambda d: d.accept())
+    page.get_by_role("button", name=button, exact=True).click()
+
+
+@when(parsers.re(r"把功能名稱打成「(?P<name>.+)」，還沒離開欄位"))
+def _title_typing(page: Page, name):
+    box = page.get_by_label("功能名稱")
+    box.fill("")
+    box.press_sequentially(name)
+    expect(box).to_be_focused()
+
+
+@then("即時規格沒有劃掉的舊句子")
+def _live_no_removed(page: Page):
+    expect(page.locator("[data-testid=ux-live] .removed")).to_have_count(0)
+
+
+@when(parsers.re(r"把第 (?P<n>\d+) 個元件的文字改成「(?P<text>.+)」後，直接按「(?P<button>.+)」"))
+def _type_then_click(page: Page, n, text, button):
+    """不按 Tab、不點別的地方：打完字就直接用滑鼠按按鈕。"""
+    page.locator(".ux-guide [data-g-text]").nth(int(n) - 1).fill(text)
+    page.locator(".ux-guide").get_by_role("button", name=button).click()
+
+
+@then(parsers.re(r"引導顯示「(?P<text>.+)」"))
+def _guide_shows(page: Page, text):
+    expect(page.locator(".ux-guide")).to_contain_text(text)
+
+
+@when(parsers.re(r"在自由模式把第 (?P<n>\d+) 個畫面的名稱打成「(?P<name>.+)」，還沒離開欄位"))
+def _free_typing(page: Page, n, name):
+    _free_mode(page)
+    box = page.locator(".ux-screen").nth(int(n) - 1).get_by_label("畫面名稱")
+    box.fill("")
+    box.press_sequentially(name)
+    expect(box).to_be_focused()
+
+
+@then(parsers.re(r"即時規格和「(?P<tab>.+)」分頁的內容一模一樣"))
+def _live_equals_feature(page: Page, tab):
+    page.locator(".ux-out-tab", has_text=tab).click()
+    feature = page.get_by_test_id("ux-feature").inner_text().rstrip("\n").split("\n")
+    spans = page.locator("[data-testid=ux-live] > span:not(.removed)")
+    shown = ["" if t == " " else t for t in spans.all_text_contents()]
+    assert shown == feature
+
+
 @then(parsers.re(r"即時規格把「(?P<text>.+)」標成剛改的"))
 def _live_marks(page: Page, text):
     expect(page.locator("[data-testid=ux-live] .added", has_text=text).first).to_be_visible()

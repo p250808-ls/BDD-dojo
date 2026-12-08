@@ -143,16 +143,25 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
     outputs:
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+      # GitHub 偶爾剛上傳完網站檔案、馬上去拿會說「找不到」（服務的暫時狀況）。
+      # 第一次失敗就等 20 秒自動再試一次；第二次還失敗，這一步才算失敗。
       - id: deployment
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: 第一次部署沒成功，等 20 秒再試
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 20
+      - id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
 
   smoke:
