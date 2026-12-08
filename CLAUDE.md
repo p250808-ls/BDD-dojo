@@ -49,10 +49,11 @@
 
 ```bash
 uv run --group dev ruff check .                                     # 靜態檢查
-uv run --group dev pytest --cov --cucumberjson=report.json --junitxml=report.xml   # 全部規格＋覆蓋率（迴歸）
+uv run --group dev pytest --cov --cov-report=term --cov-report=json:coverage.json \
+    --cucumberjson=report.json --junitxml=report.xml                # 全部規格＋覆蓋率（迴歸）
 uv run --group dev --group mutation mutmut run && uv run --group mutation mutmut export-cicd-stats   # 變異測試
 uv run --no-project python tools/report.py report.json --junit report.xml \
-    --mutation mutants/mutmut-cicd-stats.json --coverage 100        # 中文報表
+    --mutation mutants/mutmut-cicd-stats.json --coverage-json coverage.json   # 中文報表（覆蓋率門檻照 pyproject.toml）
 uv run --group e2e pytest e2e                                       # E2E（要先 playwright install chromium）
 uv run --group dev pytest exercises                                 # 練習題（一開始是紅的）
 ```

@@ -54,15 +54,22 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           files=""
+          gates=""
           if [ -n "$BASE" ] && git cat-file -e "$BASE" 2>/dev/null; then
             files=$(git -c core.quotepath=false diff --name-only "$BASE" HEAD -- '*.feature' | tr '\n' ' ')
+            # 自動關卡：決定「什麼才算通過」的檔案（和守門員保護的範圍一樣）
+            gates=$(git -c core.quotepath=false diff --name-only "$BASE" HEAD \
+              | grep -iE '(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|claude\.md$|\.coveragerc$|\.?pytest\.ini$|setup\.cfg$|tox\.ini$|conftest\.py$)' \
+              | tr '\n' ' ' || true)
           fi
           echo "files=$files" >> "$GITHUB_OUTPUT"
+          echo "gates=$gates" >> "$GITHUB_OUTPUT"
 
       - name: 中文報表
         id: report
         env:
           CHANGED: ${{ steps.specs.outputs.files }}
+          GATES: ${{ steps.specs.outputs.gates }}
           LINT: ${{ steps.lint.outcome }}
           TESTS: ${{ steps.tests.outcome }}
         run: |
@@ -70,12 +77,15 @@ jobs:
           [ -f report.xml ] && args+=(--junit report.xml)
           # 一定要交給報表：統計檔不在，代表變異測試中途出錯，報表會寫「變異測試沒有跑完」並擋下
           args+=(--mutation mutants/mutmut-cicd-stats.json)
-          if [ -f coverage.json ]; then
-            args+=(--coverage "$(python3 -c "import json;print(round(json.load(open('coverage.json'))['totals']['percent_covered'],1))")")
-          fi
+          # 覆蓋率：交給報表讀實際的數字，門檻照 pyproject.toml（只在那裡設定）
+          [ -f coverage.json ] && args+=(--coverage-json coverage.json)
           if [ -n "$CHANGED" ]; then
             read -ra changed <<< "$CHANGED"
             args+=(--changed-specs "${changed[@]}")
+          fi
+          if [ -n "$GATES" ]; then
+            read -ra gates <<< "$GATES"
+            args+=(--changed-gates "${gates[@]}")
           fi
           set +e
           uv run --no-project python tools/report.py "${args[@]}" > report.md
