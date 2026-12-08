@@ -62,7 +62,13 @@
       "Edit(pyproject.toml)",
       "Edit(/tools/report.py)",
       "Edit(CLAUDE.md)",
-      "Edit(/ux/**)"
+      "Edit(/ux/**)",
+      "Edit(**/.coveragerc)",
+      "Edit(**/pytest.ini)",
+      "Edit(**/.pytest.ini)",
+      "Edit(**/setup.cfg)",
+      "Edit(**/tox.ini)",
+      "Edit(**/conftest.py)"
     ]
   }
 }</pre></div>
@@ -76,6 +82,7 @@
       <tr><td><code>Edit(/tools/report.py)</code></td><td>中文報表程式</td></tr>
       <tr><td><code>Edit(CLAUDE.md)</code></td><td>給 AI 的規則本身</td></tr>
       <tr><td><code>Edit(/ux/**)</code></td><td>你用設計工作台做的畫面與流程設計</td></tr>
+      <tr><td><code>Edit(**/.coveragerc)</code> 到 <code>Edit(**/conftest.py)</code></td><td>測試和覆蓋率的設定檔：多一個就能把程式排除在覆蓋率外、或讓測試被跳過，所以新增也要先問</td></tr>
     </tbody>
   </table>
   <p><code>Edit</code> 規則同時涵蓋「修改」和「整個重寫」。依官方文件，「要先問」的規則一打開專案就生效，不用先按「信任這個資料夾」。</p>
@@ -83,6 +90,7 @@
   <h2 id="hook">強制二：守門員 Hook</h2>
   <p>權限規則管的是 AI 用「編輯檔案」的方式改；如果 AI 改用指令（例如一行指令直接改掉檔案內容），就要靠 <strong>Hook</strong>：Claude Code 每次要做事之前，先執行一小段程式檢查，發現要動規格或關卡就跳視窗。</p>
   <p>Hook 需要寫程式，<strong>你不用自己寫</strong>：起手包裡的 <code>.claude/hooks/guard.py</code> 已經寫好，<code>.claude/settings.json</code> 也已經設定好要執行它。你只要知道它在做什麼、看到視窗時怎麼判斷（見<a href="claude.html#guard">對 AI 說什麼</a>）。</p>
+  <p>守門員自己出狀況時<strong>不會放行</strong>：看不懂收到的資料，就跳視窗問你；電腦沒裝 uv、守門員根本跑不起來，就直接擋下這個動作，請你先把 uv 裝好。</p>
 
   <h2 id="limits">擋不到的地方</h2>
   <ul>
