@@ -192,6 +192,10 @@ export function featureText(design) {
       L.push(sentence("當", `打開「${s.name}」畫面`));
       normal.forEach((c, i) => L.push(sentence(i === 0 ? "那麼" : "而且", seeLine(c))));
       L.push("");
+    } else {
+      // 還沒放東西的畫面也列出來（註解，不是場景），改名、調順序時才看得到變化
+      L.push(`  # 「${s.name}」畫面還沒有內容：在「每個畫面放什麼」放了東西，這裡就會長出場景`);
+      L.push("");
     }
     // 按鈕帶到別的畫面
     for (const c of normal) {
@@ -694,7 +698,9 @@ export function mount(root) {
       body.push(h("div", { class: "ux-g-list" }, design.screens.map((s, i) => reorderable(h("div", { class: "ux-g-item" },
         h("input", {
           value: s.name, "aria-label": `畫面 ${i + 1} 的名稱`,
-          onchange: (e) => { s.name = e.target.value.trim() || s.name; commit("已改名"); },
+          // 邊打邊更新右邊的規格；不重畫整頁，游標才不會跑掉
+          oninput: (e) => { const name = e.target.value.trim(); if (name) { s.name = name; save(); refreshOutputs(); } },
+          onchange: (e) => { e.target.value = s.name; commit("已改名"); },
         }),
         many ? h("div", { class: "ux-g-tools" },
           h("button", { type: "button", class: "ux-mini", text: "↑", disabled: i === 0, "aria-label": `上移畫面「${s.name}」`, onclick: () => moveScreen(i, -1) }),
