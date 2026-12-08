@@ -40,7 +40,7 @@ select = ["E", "F", "W", "I", "B", "UP"]
 [tool.mutmut]
 source_paths = ["ledger/"]
 pytest_add_cli_args_test_selection = ["tests/"]
-also_copy = ["specs/"]
+also_copy = ["specs/", "tools/"]   # tools/：中文報表的規格要用到報表程式
 
 [tool.uv]
 package = false

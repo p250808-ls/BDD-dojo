@@ -70,7 +70,8 @@ jobs:
         run: |
           args=(report.json)
           [ -f report.xml ] && args+=(--junit report.xml)
-          [ -f mutants/mutmut-cicd-stats.json ] && args+=(--mutation mutants/mutmut-cicd-stats.json)
+          # 一定要交給報表：統計檔不在，代表變異測試中途出錯，報表會寫「變異測試沒有跑完」並擋下
+          args+=(--mutation mutants/mutmut-cicd-stats.json)
           if [ -f coverage.json ]; then
             args+=(--coverage "$(python3 -c "import json;print(round(json.load(open('coverage.json'))['totals']['percent_covered'],1))")")
           fi

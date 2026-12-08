@@ -1,0 +1,91 @@
+"""把 specs/中文報表.feature 接到 tools/report.py 上（步驟定義）。
+
+這個檔案由 AI 維護。測試時在暫存資料夾做出假的測試結果檔，再照 CI 的用法執行報表程式；
+引號「」裡的字會原封不動傳進來，所以預期結果寫在規格裡，不是寫在這裡。
+"""
+import importlib.util
+import json
+from pathlib import Path
+from xml.sax.saxutils import quoteattr
+
+import pytest
+from pytest_bdd import given, parsers, scenarios, then, when
+
+scenarios("../specs/中文報表.feature")
+
+_spec = importlib.util.spec_from_file_location("report", Path(__file__).parent.parent / "tools" / "report.py")
+report = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(report)
+
+
+@pytest.fixture
+def run():
+    return {"passed": [], "skipped": [], "mutation": None, "mutation_missing": False}
+
+
+@given(parsers.re(r"跑了 (?P<n>\d+) 個場景，全部通過"))
+def _passed(run, n):
+    run["passed"] = [f"場景{i + 1}" for i in range(int(n))]
+
+
+@given("一個場景都沒有跑到")
+def _nothing(run):
+    run["passed"] = []
+
+
+@given(parsers.re(r"「(?P<name>.+)」這個場景被跳過"))
+def _skipped(run, name):
+    run["skipped"].append(name)
+
+
+@given(parsers.re(r"變異測試把程式改壞 (?P<total>\d+) 次，抓到 (?P<killed>\d+) 次"))
+def _mutation(run, total, killed):
+    total, killed = int(total), int(killed)
+    run["mutation"] = {"killed": killed, "survived": total - killed, "no_tests": 0, "total": total}
+
+
+@given(parsers.re(r"變異測試要把程式改壞 (?P<total>\d+) 次，但只檢查了 (?P<done>\d+) 次就停了"))
+def _mutation_stopped(run, total, done):
+    """mutmut 中途出錯時，統計檔還是會產生，只是大部分的改壞都沒有結果。"""
+    run["mutation"] = {"killed": int(done), "survived": 0, "no_tests": 0, "total": int(total)}
+
+
+@given("變異測試中途出錯，沒有產生統計")
+def _mutation_missing(run):
+    run["mutation_missing"] = True
+
+
+@when("產生中文報表")
+def _make_report(run, tmp_path, capsys):
+    """照 CI 的用法：cucumber 結果＋junit 結果＋變異統計的路徑（檔案不一定存在）。"""
+    cucumber = [{
+        "name": "示範功能", "uri": "specs/示範.feature",
+        "elements": [{"id": f"test_{n}", "name": n,
+                      "steps": [{"keyword": "當", "name": "做一件事", "result": {"status": "passed"}}]}
+                     for n in run["passed"]],
+    }]
+    cases = [f"<testcase classname={quoteattr('tests.示範')} name={quoteattr('test_' + n)} />" for n in run["passed"]]
+    cases += [f"<testcase classname={quoteattr('tests.示範')} name={quoteattr('test_' + n)}>"
+              f"<skipped message={quoteattr('跳過')} /></testcase>" for n in run["skipped"]]
+    (tmp_path / "report.json").write_text(json.dumps(cucumber, ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "report.xml").write_text(f"<testsuites><testsuite>{''.join(cases)}</testsuite></testsuites>",
+                                         encoding="utf-8")
+    stats = tmp_path / "mutmut-cicd-stats.json"
+    if run["mutation"] is not None and not run["mutation_missing"]:
+        stats.write_text(json.dumps(run["mutation"]), encoding="utf-8")
+    run["code"] = report.main([str(tmp_path / "report.json"), "--junit", str(tmp_path / "report.xml"),
+                               "--mutation", str(stats), "--coverage", "100"])
+    run["text"] = capsys.readouterr().out
+
+
+@then(parsers.re(r"報表寫「(?P<text>.+)」"))
+def _report_says(run, text):
+    assert text in run["text"], run["text"]
+
+
+@then(parsers.re(r"結論是「(?P<verdict>.+)」"))
+def _verdict(run, verdict):
+    """看報表最上面的結論；可以合併時結束碼是 0，不能合併時不是 0（CI 才會擋下）。"""
+    first = next(line for line in run["text"].splitlines() if line.startswith(("✅", "❌")))
+    assert verdict in first, run["text"]
+    assert (run["code"] == 0) == (verdict == "可以合併"), run["code"]
