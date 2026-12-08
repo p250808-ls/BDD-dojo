@@ -8,7 +8,13 @@
       "Edit(pyproject.toml)",
       "Edit(/tools/report.py)",
       "Edit(CLAUDE.md)",
-      "Edit(/ux/**)"
+      "Edit(/ux/**)",
+      "Edit(**/.coveragerc)",
+      "Edit(**/pytest.ini)",
+      "Edit(**/.pytest.ini)",
+      "Edit(**/setup.cfg)",
+      "Edit(**/tox.ini)",
+      "Edit(**/conftest.py)"
     ]
   },
   "hooks": {
@@ -18,7 +24,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --no-project --quiet python \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\""
+            "command": "uv run --no-project --quiet python \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\" || { echo '守門員沒有執行成功（例如這台電腦沒有裝 uv），為了安全先擋下這個動作。請先裝好 uv。' >&2; exit 2; }"
           }
         ]
       }
