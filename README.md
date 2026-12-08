@@ -12,7 +12,7 @@
 | 自動關卡（GitHub Actions） | 每次修改重跑全部規格＋靜態檢查＋覆蓋率＋變異測試＋E2E；沒過就不准合併、不准部署 |
 
 - **規格直接執行**：用 [pytest-bdd](https://pytest-bdd.readthedocs.io/) 跑中文 Gherkin，引號「」裡的輸入和預期結果照字面比對，AI 改不到。
-- **規格鎖**：`.claude/hooks/guard.py` 讓 AI 修改規格或關卡設定前，一定先跳出確認視窗。
+- **規格鎖**：`.claude/hooks/guard.py` 在 AI 每個動作的前後各檢查一次：事前，用檔案工具或指令要動規格或關卡設定時跳出確認視窗；事後，規格或關卡檔案有任何變動就馬上提醒你。
 - **中文報表**：`practice/tools/report.py` 把測試結果翻成白話，PR 上自動留言。
 
 ## 打開網站
