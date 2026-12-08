@@ -313,12 +313,29 @@ export function mount(root) {
   }
   // 離開輸入框（change）時要重畫，但如果是因為「按了別的按鈕」才離開，
   // 立刻重畫會把那顆按鈕換掉，這一下就按不到。所以按住滑鼠期間先不畫，等放開、這一下按完再畫。
+  // 如果這一下點的是另一個輸入框，重畫會把它換掉、游標跟著不見，接著打的字就沒進去：
+  // 所以重畫前記下游標在第幾個輸入框、選到哪裡，重畫後放回同一個位置。
   let pointerDown = false;
   let renderPending = false;
+  const FIELDS = "input, textarea, select";
+  function renderKeepingFocus() {
+    const el = document.activeElement;
+    const fields = [...root.querySelectorAll(FIELDS)];
+    const index = el && el.matches(FIELDS) ? fields.indexOf(el) : -1;
+    const caret = index >= 0 && typeof el.selectionStart === "number" ? [el.selectionStart, el.selectionEnd] : null;
+    render();
+    if (index < 0) return;
+    const again = root.querySelectorAll(FIELDS)[index];
+    if (!again || again === document.activeElement) return;
+    again.focus();
+    if (caret && typeof again.setSelectionRange === "function") {
+      try { again.setSelectionRange(...caret); } catch { /* 有些欄位不能設選取範圍 */ }
+    }
+  }
   document.addEventListener("pointerdown", () => { pointerDown = true; }, true);
   document.addEventListener("pointerup", () => setTimeout(() => {
     pointerDown = false;
-    if (renderPending) { renderPending = false; render(); }
+    if (renderPending) { renderPending = false; renderKeepingFocus(); }
   }), true);
   function commitSoon(msg) {
     save();
