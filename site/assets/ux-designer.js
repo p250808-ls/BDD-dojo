@@ -592,11 +592,57 @@ export function mount(root) {
   }
 
   // ---- 引導模式 ----
+  // 拖拉改順序：抓住左邊的把手，放到同一份清單的另一列上半部（放前面）或下半部（放後面）。
+  // 手機和鍵盤用旁邊的 ↑ ↓ 按鈕。
+  let rowDrag = null;
+  function moveItem(list, from, to) {
+    if (to < 0 || to >= list.length || to === from) return false;
+    const [item] = list.splice(from, 1);
+    list.splice(to, 0, item);
+    return true;
+  }
+  function clearRowMarks() {
+    root.querySelectorAll(".ux-row-before, .ux-row-after").forEach((el) => el.classList.remove("ux-row-before", "ux-row-after"));
+  }
+  function reorderable(row, list, index, msg) {
+    const below = (e) => { const r = row.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
+    const grip = h("span", {
+      class: "ux-grip", draggable: "true", title: "按住拖拉，改變順序", "aria-hidden": "true", text: "⠿",
+      ondragstart: (e) => {
+        rowDrag = { list, index };
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", "row");
+        e.dataTransfer.setDragImage(row, 16, 16);
+        row.classList.add("ux-dragging");
+      },
+      ondragend: () => { rowDrag = null; row.classList.remove("ux-dragging"); clearRowMarks(); },
+    });
+    row.addEventListener("dragover", (e) => {
+      if (!rowDrag || rowDrag.list !== list) return;
+      e.preventDefault();
+      clearRowMarks();
+      row.classList.add(below(e) ? "ux-row-after" : "ux-row-before");
+    });
+    row.addEventListener("drop", (e) => {
+      if (!rowDrag || rowDrag.list !== list) return;
+      e.preventDefault();
+      const from = rowDrag.index;
+      let to = below(e) ? index + 1 : index;
+      if (to > from) to -= 1;
+      rowDrag = null;
+      clearRowMarks();
+      if (moveItem(list, from, to)) commit(msg);
+    });
+    row.prepend(grip);
+    row.classList.add("ux-sortable");
+    return row;
+  }
+
   function partEditor(screen, state, c, list, index) {
     const label = PARTS[c.type].label;
     const typed = (key) => (e) => { c[key] = e.target.value; save(); refreshOutputs(); };
     const focus = () => { ui.selected = c.id; refreshLive(); };
-    const move = (d) => { const j = index + d; if (j < 0 || j >= list.length) return; list.splice(index, 1); list.splice(j, 0, c); commit(); };
+    const move = (d) => { if (moveItem(list, index, index + d)) commit("已調整順序"); };
     const tools = h("div", { class: "ux-g-tools" },
       h("button", { type: "button", class: "ux-mini", text: "↑", "aria-label": `上移「${c.text}」`, onclick: () => move(-1) }),
       h("button", { type: "button", class: "ux-mini", text: "↓", "aria-label": `下移「${c.text}」`, onclick: () => move(1) }),
@@ -616,7 +662,7 @@ export function mount(root) {
       fields.push(h("select", { "aria-label": `${c.text}的提示類型`, onchange: (e) => { c.tone = e.target.value; commit(); } },
         Object.entries(TONES).map(([v, t]) => h("option", { value: v, selected: (c.tone || "info") === v, text: `${t}提示` }))));
     }
-    return h("div", { class: "ux-g-row", "data-part": c.id }, fields);
+    return reorderable(h("div", { class: "ux-g-row", "data-part": c.id }, h("div", { class: "ux-g-fields" }, fields)), list, index, "已調整順序");
   }
 
   function partsWork(screen, state) {
@@ -643,19 +689,24 @@ export function mount(root) {
   function guideStep() {
     const body = [];
     if (ui.step === 1) {
-      body.push(h("div", { class: "ux-g-list" }, design.screens.map((s, i) => h("div", { class: "ux-g-item" },
+      const many = design.screens.length > 1;
+      const moveScreen = (i, d) => { if (moveItem(design.screens, i, i + d)) commit("已調整畫面順序"); };
+      body.push(h("div", { class: "ux-g-list" }, design.screens.map((s, i) => reorderable(h("div", { class: "ux-g-item" },
         h("input", {
           value: s.name, "aria-label": `畫面 ${i + 1} 的名稱`,
           onchange: (e) => { s.name = e.target.value.trim() || s.name; commit("已改名"); },
         }),
-        design.screens.length > 1 ? h("button", {
+        many ? h("div", { class: "ux-g-tools" },
+          h("button", { type: "button", class: "ux-mini", text: "↑", disabled: i === 0, "aria-label": `上移畫面「${s.name}」`, onclick: () => moveScreen(i, -1) }),
+          h("button", { type: "button", class: "ux-mini", text: "↓", disabled: i === design.screens.length - 1, "aria-label": `下移畫面「${s.name}」`, onclick: () => moveScreen(i, 1) })) : null,
+        many ? h("button", {
           type: "button", class: "ux-mini danger", text: "刪除", "aria-label": `刪除畫面「${s.name}」`,
           onclick: () => {
             if (STATES.some((st) => s.states[st].length) && !confirm(`「${s.name}」裡已經有東西，確定刪除？`)) return;
             design.screens = design.screens.filter((x) => x !== s);
             commit(`已刪除「${s.name}」`);
           },
-        }) : null)),
+        }) : null), design.screens, i, "已調整畫面順序")),
       h("div", {}, h("button", {
         type: "button", class: "btn", text: "＋ 新增畫面",
         onclick: () => { design.screens.push(newScreen(`畫面 ${design.screens.length + 1}`)); commit("已新增畫面"); },
