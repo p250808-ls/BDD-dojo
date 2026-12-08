@@ -5,6 +5,7 @@
 引號「」裡的字會原封不動傳進來，所以預期結果寫在規格裡，不是寫在這裡。
 """
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -85,3 +86,53 @@ def _allows(run):
 def _blocked(run):
     """Claude Code 規定：守門員的結束碼是 2，動作就不會執行。"""
     assert run["code"] == 2, run
+
+
+@when(parsers.re(r"AI 要用 PowerShell 執行指令「(?P<cmd>.+)」"))
+def _powershell(run, cmd):
+    _ask_guard(run, json.dumps({"tool_name": "PowerShell", "tool_input": {"command": cmd}}))
+
+
+# ---- 事後檢查：在暫存資料夾做一個小專案，照 Claude Code 的順序呼叫守門員：動作前、動作、動作後 ----
+
+@given(parsers.re(r"專案裡有「(?P<a>.+)」和「(?P<b>.+)」"))
+def _project(run, tmp_path, a, b):
+    project = tmp_path / "專案"
+    for name in (a, b):
+        (project / name).parent.mkdir(parents=True, exist_ok=True)
+        (project / name).write_text("原本的內容\n", encoding="utf-8")
+    run["project"] = project
+
+
+def _guard_event(run, event_name: str):
+    event = {"hook_event_name": event_name, "cwd": str(run["project"]),
+             "tool_name": "Bash", "tool_input": {"command": "python 做事.py"}}
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(run["project"])}
+    done = subprocess.run([sys.executable, str(GUARD)], input=json.dumps(event).encode("utf-8"),
+                          capture_output=True, env=env)
+    run["code"], run["out"] = done.returncode, done.stdout.decode("utf-8")
+
+
+@when(parsers.re(r"AI 執行一個指令，執行時(?P<what>改了|刪掉了|新增了)「(?P<name>.+)」"))
+def _act(run, what, name):
+    _guard_event(run, "PreToolUse")
+    target = run["project"] / name
+    if what == "刪掉了":
+        target.unlink()
+    else:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("被改過的內容\n", encoding="utf-8")
+    _guard_event(run, "PostToolUse")
+
+
+@then(parsers.re(r"守門員提醒「(?P<text>.+)」"))
+def _warns(run, text):
+    assert run["code"] == 0, run
+    out = json.loads(run["out"])
+    assert text in out["systemMessage"], out
+    assert text in out["hookSpecificOutput"]["additionalContext"], out
+
+
+@then("守門員沒有提醒")
+def _quiet(run):
+    assert run["code"] == 0 and run["out"].strip() == "", run

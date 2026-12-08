@@ -88,7 +88,14 @@
   <p><code>Edit</code> 規則同時涵蓋「修改」和「整個重寫」。依官方文件，「要先問」的規則一打開專案就生效，不用先按「信任這個資料夾」。</p>
 
   <h2 id="hook">強制二：守門員 Hook</h2>
-  <p>權限規則管的是 AI 用「編輯檔案」的方式改；如果 AI 改用指令（例如一行指令直接改掉檔案內容），就要靠 <strong>Hook</strong>：Claude Code 每次要做事之前，先執行一小段程式檢查，發現要動規格或關卡就跳視窗。</p>
+  <p>權限規則管的是 AI 用「編輯檔案」的方式改；如果 AI 改用指令（例如一行指令直接改掉檔案內容），就要靠 <strong>Hook</strong>：Claude Code 每次做事的前後，各執行一小段程式檢查。</p>
+  <table>
+    <thead><tr><th>什麼時候</th><th>守門員做什麼</th></tr></thead>
+    <tbody>
+      <tr><td>事前</td><td>指令只要提到規格或關卡，除非確定只是看檔案、跑測試、提交，<strong>一律跳視窗問你</strong>。能改檔案的寫法太多，所以用「哪些一定安全」來判斷，不是去猜「哪些會改檔案」。會一次改掉整個資料夾的 git 指令（例如 <code>git reset --hard</code>、<code>git stash</code>），也一律先問。</td></tr>
+      <tr><td>事後</td><td>每個動作做完，比對規格和關卡檔案的內容；有新增、修改、刪除，就<strong>馬上提醒你</strong>，也要求 AI 停下來說明。不管 AI 用什麼方法改（例如先寫一支程式再執行），都看得到。</td></tr>
+    </tbody>
+  </table>
   <p>Hook 需要寫程式，<strong>你不用自己寫</strong>：起手包裡的 <code>.claude/hooks/guard.py</code> 已經寫好，<code>.claude/settings.json</code> 也已經設定好要執行它。你只要知道它在做什麼、看到視窗時怎麼判斷（見<a href="claude.html#guard">對 AI 說什麼</a>）。</p>
   <p>守門員自己出狀況時<strong>不會放行</strong>：看不懂收到的資料，就跳視窗問你；電腦沒裝 uv、守門員根本跑不起來，就直接擋下這個動作，請你先把 uv 裝好。</p>
 
@@ -97,6 +104,7 @@
     <li><strong>只在 Claude Code 從專案根目錄打開時生效。</strong>從別的資料夾開，就讀不到專案的設定。</li>
     <li><strong>雲端版同時開多個 repo 時不讀專案設定。</strong>依官方文件，雲端工作階段只有開單一 repo 時，才會套用 repo 裡的 Hook 和權限規則。</li>
     <li><strong>在 GitHub 網頁上直接改檔案，不會跳視窗。</strong></li>
+    <li><strong>事後檢查只能提醒，不能把動作收回。</strong>看到提醒時，請 AI 說明；不是你同意的修改，請它還原。</li>
   </ul>
   <div class="tip"><p>所以最後一道防線一定是 <strong>PR 上的中文報表＋分支保護</strong>：不管規格是誰、在哪裡改的，報表都會標出「這次動到了規格」，沒過就合併不了。</p></div>
 

@@ -1,62 +1,280 @@
-"""Claude Code 的守門員：AI 要動「規格」或「關卡」時，一定先停下來問人。
+"""Claude Code 的守門員：AI 要動「規格」或「關卡」時，一定先停下來問人；動到了，事後也一定告訴人。
 
-規格（*.feature）是人寫的合約；關卡（CI 設定、覆蓋率門檻、CLAUDE.md、這個守門員本身）是防止改 A 壞 B 的機制。
-.claude/settings.json 的 permissions.ask 也會對同樣的檔案跳視窗；這個守門員另外攔「用指令改檔案」的情況。
-AI 如果可以自己改這兩種檔案，就能「改測試讓測試通過」，所以這些修改一律跳出確認視窗，由人決定。
-其他檔案照常放行。
+規格（*.feature、ux/ 底下的設計檔）是人寫的合約；關卡（CI 設定、覆蓋率門檻、測試設定、中文報表、CLAUDE.md、
+這個守門員本身）是防止改 A 壞 B 的機制。AI 如果可以自己改這兩種檔案，就能「改測試讓測試通過」。
 
-Claude Code 會把要執行的動作用 JSON 從標準輸入傳進來；我們回傳 permissionDecision = "ask"。
+兩道防線：
+- 事前（PreToolUse）：
+  - 用檔案工具改到規格或關卡 → 跳視窗問人。
+  - 指令只要提到規格或關卡，除非確定只是看檔案、跑測試、提交（白名單），一律跳視窗問人。
+    能改檔案的指令寫法太多，用「哪些一定安全」來判斷，比列出「哪些會改檔案」可靠。
+  - 一次改掉整個資料夾的 git 指令（reset --hard、stash、restore……）不管有沒有提到檔名，都先問人。
+- 事後（PostToolUse）：每個動作做完，比對規格和關卡檔案的內容；有新增、修改、刪除，就提醒人、也告訴 AI。
+  不管 AI 用什麼方法改（例如先寫一支程式再執行），都看得到。
+
 守門員自己出狀況（看不懂收到的資料、程式出錯）時，一律當成「要問人」，不可以當作沒事放行；
 連 Python 都跑不起來（例如沒裝 uv）時，由 settings.json 的指令以結束碼 2 擋下。
+Claude Code 會把要執行的動作用 JSON 從標準輸入傳進來。
 """
+import hashlib
 import json
+import os
 import re
+import shlex
 import sys
+import tempfile
+from pathlib import Path
 
-SPEC = re.compile(r"(\.feature$|(^|/)ux/[^/]+\.json$)")
-# 測試和覆蓋率的設定檔：新增一個就能把程式排除在覆蓋率外、或讓測試被跳過，所以也算關卡
+# ---- 哪些檔案是規格或關卡（路徑一律先轉小寫、反斜線換成 /）----
+SPEC = re.compile(r"(\.feature$|(^|/)ux/.+\.json$)")
 TEST_CONFIG = r"\.coveragerc|\.?pytest\.ini|setup\.cfg|tox\.ini|conftest\.py"
 GATES = re.compile(
-    r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|CLAUDE\.md$|(" + TEST_CONFIG + r")$)"
+    r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|claude\.md$|(" + TEST_CONFIG + r")$)"
 )
-BASH_TOUCH = re.compile(
-    r"\.feature\b|ux/[^ ]*\.json|\.github/workflows|\.claude/|pyproject\.toml|tools/report\.py|CLAUDE\.md|"
+# 指令裡提到這些字，就當成「可能動到規格或關卡」
+MENTION = re.compile(
+    r"\.feature|ux/|\.github|\.claude|pyproject\.toml|report\.py|guard\.py|settings(\.local)?\.json|claude\.md|"
     + TEST_CONFIG
 )
-BASH_WRITE = re.compile(
-    r"(\bsed\b.*-i|>|\btee\b|\brm\b|\bmv\b|\bcp\b|\bperl\b.*-i|git\s+(checkout|restore|rm|mv)|truncate)"
-)
+
+# ---- 確定只是看檔案、跑測試、提交的指令（白名單）----
+READ_ONLY = {
+    "cat", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg", "ls", "wc", "diff", "cmp", "stat",
+    "file", "echo", "printf", "pwd", "which", "true", "test", "[", "uniq", "cut", "tr", "jq", "nl", "md5sum",
+    "sha256sum", "realpath", "basename", "dirname", "tree", "cd", "pytest",
+}
+GIT_SAFE = {"status", "diff", "log", "show", "blame", "ls-files", "grep", "rev-parse", "add", "commit", "push",
+            "fetch", "remote", "shortlog", "describe"}
+GIT_DANGER = {"apply", "am", "clean", "restore", "stash", "reset", "checkout"}
+SEPARATORS = {";", "&&", "||", "|", "&", "|&", "(", ")"}
+REDIRECTS = {">", ">>", ">|", "&>", "&>>"}
+UV_OPTIONS_WITH_VALUE = {"--group", "--directory", "--project", "--with", "--python", "-p", "--extra", "--package",
+                         "--env-file", "--only-group"}
+
+
+def norm(path: str) -> str:
+    return path.replace("\\", "/").lower()
+
+
+def is_protected(path: str) -> bool:
+    p = norm(path)
+    return bool(SPEC.search(p) or GATES.search(p))
 
 
 def reason_for(path: str) -> str | None:
-    if SPEC.search(path):
+    p = norm(path)
+    if SPEC.search(p):
         return (f"AI 想修改規格或設計檔 {path}。規格和設計只能由你決定：請先看 AI 說明要改什麼、為什麼。"
                 "如果只是為了讓測試通過而改規格，請拒絕。")
-    if GATES.search(path):
+    if GATES.search(p):
         return (f"AI 想修改給 AI 的規則或自動檢查的設定 {path}（例如 CLAUDE.md、測試關卡、覆蓋率門檻、測試設定）。"
                 "這會影響「改 A 壞 B」的防線，請確認 AI 的理由再同意。")
     return None
 
 
-def decide(raw: bytes) -> str | None:
-    """回傳要問人的理由；None 代表放行。"""
-    event = json.loads(raw.decode("utf-8"))   # Windows 也用 UTF-8 讀
-    tool, data = event.get("tool_name", ""), event.get("tool_input", {}) or {}
-    if tool == "Bash":
-        cmd = data.get("command", "")
-        if BASH_TOUCH.search(cmd) and BASH_WRITE.search(cmd):
-            return "AI 想用指令改動規格或自動檢查的設定：\n" + cmd[:300] + "\n請確認 AI 的理由再同意。"
+def segments(cmd: str) -> list[list[str]] | None:
+    """把指令切成一段一段（用 ; && || | 隔開）；切不開（例如引號沒有配對）就回傳 None。"""
+    lexer = shlex.shlex(cmd.replace("\n", " ; "), posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        tokens = list(lexer)
+    except ValueError:
         return None
-    path = (data.get("file_path") or data.get("notebook_path") or "").replace("\\", "/")
-    return reason_for(path)
+    parts, current = [], []
+    for token in tokens:
+        if token in SEPARATORS:
+            if current:
+                parts.append(current)
+            current = []
+        else:
+            current.append(token)
+    if current:
+        parts.append(current)
+    return parts
+
+
+def writes_somewhere(tokens: list[str]) -> bool:
+    """有沒有把輸出導到檔案（導到 /dev/null 或 2>&1 不算）。"""
+    for i, token in enumerate(tokens):
+        nxt = tokens[i + 1] if i + 1 < len(tokens) else ""
+        if token in REDIRECTS and nxt != "/dev/null":
+            return True
+        if token == ">&" and not nxt.isdigit():
+            return True
+    return False
+
+
+def git_parts(tokens: list[str]) -> tuple[str, list[str]]:
+    """git 後面的子指令和參數（跳過 -C 路徑、-c 設定這類全域選項）。"""
+    i = 1
+    while i < len(tokens) and tokens[i].startswith("-"):
+        i += 2 if tokens[i] in ("-C", "-c") else 1
+    return (tokens[i], tokens[i + 1:]) if i < len(tokens) else ("", [])
+
+
+def git_is_dangerous(tokens: list[str]) -> bool:
+    sub, args = git_parts(tokens)
+    if sub not in GIT_DANGER:
+        return False
+    if sub == "stash":
+        return not args or args[0] not in ("list", "show")
+    if sub == "reset":
+        return "--hard" in args or "--merge" in args or "--keep" in args
+    if sub == "checkout":
+        return "--" in args or "." in args
+    return True
+
+
+def read_only(tokens: list[str]) -> bool:
+    """這一段確定不會改檔案嗎？不確定就回傳 False。"""
+    while tokens and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0]):   # 開頭的 X=1 環境變數
+        tokens = tokens[1:]
+    if not tokens:
+        return True
+    if writes_somewhere(tokens):
+        return False
+    name = os.path.basename(tokens[0])
+    args = tokens[1:]
+    if name in READ_ONLY:
+        return True
+    if name == "sed":
+        return not any(a.startswith("-i") or a.startswith("--in-place") for a in args)
+    if name == "find":
+        return not any(a in ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf") for a in args)
+    if name == "ruff":
+        return bool(args) and args[0] == "check" and "--fix" not in args
+    if name == "mutmut":
+        return bool(args) and args[0] in ("run", "results", "show", "export-cicd-stats")
+    if name in ("python", "python3"):
+        rest = [a for a in args if a not in ("-B", "-I", "-u")]
+        if rest[:2] == ["-m", "pytest"]:
+            return True
+        return bool(rest) and norm(rest[0]).endswith("tools/report.py")
+    if name == "uv":
+        if not args or args[0] != "run":
+            return False
+        i = 1
+        while i < len(args) and args[i].startswith("-"):
+            i += 2 if args[i] in UV_OPTIONS_WITH_VALUE else 1
+        return read_only(args[i:]) if i < len(args) else False
+    if name == "git":
+        sub, rest = git_parts(tokens)
+        if sub in GIT_SAFE:
+            return True
+        if sub in ("switch", "checkout"):    # 只有「開新分支」：git switch -c 名稱 / git checkout -b 名稱
+            return len(rest) == 2 and rest[0] in ("-c", "-C", "-b", "-B", "--create")
+        if sub == "branch":
+            return not any(a in ("-d", "-D", "-m", "-M", "--delete", "--move") for a in rest)
+        return False
+    return False
+
+
+def reason_for_command(cmd: str, shell: str) -> str | None:
+    parts = None if shell == "PowerShell" else segments(cmd)
+    if parts is not None and any(os.path.basename(p[0]) == "git" and git_is_dangerous(p) for p in parts):
+        return ("AI 想執行會一次改掉整個資料夾的 git 指令：\n" + cmd[:300] +
+                "\n這可能把規格或關卡改回舊的版本，請確認 AI 的理由再同意。")
+    if not MENTION.search(norm(cmd)):
+        return None
+    if parts is not None and "$(" not in cmd and "`" not in cmd and all(read_only(p) for p in parts):
+        return None
+    return "AI 想用指令改動規格或自動檢查的設定：\n" + cmd[:300] + "\n請確認 AI 的理由再同意。"
+
+
+def decide(event: dict) -> str | None:
+    """回傳要問人的理由；None 代表放行。"""
+    tool, data = event.get("tool_name", ""), event.get("tool_input", {}) or {}
+    if tool in ("Bash", "PowerShell"):
+        return reason_for_command(data.get("command", ""), tool)
+    return reason_for(data.get("file_path") or data.get("notebook_path") or "")
+
+
+# ---- 事後檢查：記下動作前規格和關卡檔案的內容，動作後比對 ----
+SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "mutants", "__pycache__", ".pytest_cache", ".ruff_cache",
+             ".mypy_cache", ".hypothesis"}
+
+
+def snapshot(project: Path) -> dict[str, str]:
+    found = {}
+    for folder, dirs, files in os.walk(project):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        for name in files:
+            path = Path(folder) / name
+            rel = path.relative_to(project).as_posix()
+            if is_protected(rel):
+                try:
+                    found[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
+                except OSError:
+                    found[rel] = "讀不到"
+    return found
+
+
+def state_file(project: Path) -> Path:
+    """記錄放在系統暫存資料夾，不會出現在專案裡。"""
+    key = hashlib.sha256(str(project.resolve()).encode("utf-8")).hexdigest()[:16]
+    return Path(tempfile.gettempdir()) / "claude-guard" / f"{key}.json"
+
+
+def save_state(project: Path, state: dict[str, str]) -> None:
+    path = state_file(project)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+
+
+def after(project: Path) -> dict | None:
+    now = snapshot(project)
+    path = state_file(project)
+    before = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+    save_state(project, now)
+    if before is None:
+        return None
+    lines = [f"- 新增了：{p}" for p in sorted(now.keys() - before.keys())]
+    lines += [f"- 改了：{p}" for p in sorted(now.keys() & before.keys()) if now[p] != before[p]]
+    lines += [f"- 刪掉了：{p}" for p in sorted(before.keys() - now.keys())]
+    if not lines:
+        return None
+    listing = "\n".join(lines)
+    return {
+        "systemMessage": "⚠️ 守門員事後檢查：剛才這個動作動到了規格或自動關卡的檔案：\n" + listing
+                         + "\n請確認這些修改是你同意的；不是的話，請 AI 還原。",
+        "hookSpecificOutput": {
+            "hookEventName": "PostToolUse",
+            "additionalContext": "剛才的動作動到了規格或自動關卡的檔案：\n" + listing
+                                 + "\n請停下來用白話告訴使用者改了什麼、為什麼；沒有經過使用者同意的修改要還原。",
+        },
+    }
+
+
+def project_dir(event: dict) -> Path:
+    return Path(os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd") or os.getcwd())
+
+
+def confused(error: Exception) -> str:
+    return (f"守門員看不懂這個動作（{type(error).__name__}），為了安全先停下來問你。"
+            "請看 AI 要做什麼；不確定就拒絕。")
 
 
 def main() -> None:
     try:
-        reason = decide(sys.stdin.buffer.read())
-    except Exception as error:  # noqa: BLE001 — 守門員出任何錯都不可以放行
-        reason = (f"守門員看不懂這個動作（{type(error).__name__}），為了安全先停下來問你。"
-                  "請看 AI 要做什麼；不確定就拒絕。")
+        event = json.loads(sys.stdin.buffer.read().decode("utf-8"))   # Windows 也用 UTF-8 讀
+        if not isinstance(event, dict):
+            raise TypeError("收到的不是一個動作")
+    except Exception as error:  # noqa: BLE001 — 看不懂就問人
+        event, reason = None, confused(error)
+    if event is not None and event.get("hook_event_name") == "PostToolUse":
+        result = after(project_dir(event))
+        if result:
+            print(json.dumps(result))
+        return
+    if event is not None:
+        try:
+            reason = decide(event)
+        except Exception as error:  # noqa: BLE001 — 守門員出任何錯都不可以放行
+            reason = confused(error)
+        try:
+            save_state(project_dir(event), snapshot(project_dir(event)))
+        except Exception:  # noqa: BLE001 — 事前記錄失敗不影響判斷；事後檢查會在下一次重新記錄
+            pass
     if reason:
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
