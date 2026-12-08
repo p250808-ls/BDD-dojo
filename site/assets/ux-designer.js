@@ -311,6 +311,21 @@ export function mount(root) {
     render();
     if (msg) say(msg);
   }
+  // 離開輸入框（change）時要重畫，但如果是因為「按了別的按鈕」才離開，
+  // 立刻重畫會把那顆按鈕換掉，這一下就按不到。所以按住滑鼠期間先不畫，等放開、這一下按完再畫。
+  let pointerDown = false;
+  let renderPending = false;
+  document.addEventListener("pointerdown", () => { pointerDown = true; }, true);
+  document.addEventListener("pointerup", () => setTimeout(() => {
+    pointerDown = false;
+    if (renderPending) { renderPending = false; render(); }
+  }), true);
+  function commitSoon(msg) {
+    save();
+    if (msg) say(msg);
+    if (pointerDown) renderPending = true;
+    else render();
+  }
 
   // ---- 拖放 ----
   let drag = null;
@@ -417,7 +432,8 @@ export function mount(root) {
     return h("section", { class: "ux-screen", "data-screen": s.id, "aria-label": `畫面：${s.name}` },
       h("input", {
         class: "ux-name", value: s.name, "aria-label": "畫面名稱",
-        onchange: (e) => { s.name = e.target.value.trim() || s.name; commit("已改名"); },
+        oninput: (e) => { const name = e.target.value.trim(); if (name) { s.name = name; save(); refreshOutputs(); } },
+        onchange: (e) => { e.target.value = s.name; commitSoon("已改名"); },
       }),
       tabs,
       h("div", { class: "ux-phone" }, list),
@@ -448,7 +464,7 @@ export function mount(root) {
     const textInput = (key, label) => field(label, h("input", {
       value: c[key] || "", "aria-label": label,
       oninput: (e) => { c[key] = e.target.value; save(); refreshOutputs(); const v = root.querySelector(`[data-part="${c.id}"]`); if (v) v.setAttribute("aria-label", `${PARTS[c.type].label}：${c.text}`); },
-      onchange: () => render(),
+      onchange: () => commitSoon(),
     }));
     const box = [h("p", { class: "ux-muted", text: `${PARTS[c.type].label}・在「${sel.screen.name}」的「${sel.state}」狀態` })];
     box.push(textInput("text", c.type === "input" || c.type === "select" ? "欄位名稱" : c.type === "image" ? "圖片說明" : "文字"));
@@ -531,7 +547,8 @@ export function mount(root) {
     const diff = $(".ux-live-diff");
     if (!live.lines) {
       live.ops = lines.map((text) => ({ op: "same", text }));
-      diff.textContent = "改一下設計，這裡會標出規格跟著變的句子。";
+      diff.textContent = live.note || "改一下設計，這裡會標出規格跟著變的句子。";
+      live.note = null;
     } else if (lines.join("\n") !== live.lines.join("\n")) {
       live.ops = diffLines(live.lines, lines);
       const count = (op) => live.ops.filter((o) => o.op === op && o.text.trim()).length;
@@ -546,6 +563,7 @@ export function mount(root) {
     const pre = $(".ux-live-body");
     pre.innerHTML = "";
     for (const o of live.ops) {
+      if (o.op === "removed" && !o.text.trim()) continue; // 被刪掉的空行不用顯示，不然會多出一行空白
       const changed = o.op !== "same" && o.text.trim();
       const cls = [changed ? o.op : "", o.op !== "removed" && mark && o.text.includes(mark) ? "related" : ""].filter(Boolean).join(" ");
       pre.append(h("span", cls ? { class: cls, text: o.text || " " } : { text: o.text || " " }));
@@ -654,12 +672,12 @@ export function mount(root) {
     const fields = [h("span", { class: "ux-g-kind", text: label }),
       h("div", { class: "ux-g-line" }, h("input", {
         value: c.text, "aria-label": `${label}的文字`, "data-g-text": "",
-        oninput: typed("text"), onfocus: focus, onchange: () => commit(),
+        oninput: typed("text"), onfocus: focus, onchange: () => commitSoon(),
       }), tools)];
     if (c.type === "input") {
       fields.push(h("input", {
         value: c.example || "", placeholder: "範例輸入（例如 午餐）", "aria-label": `${c.text}的範例輸入`,
-        oninput: typed("example"), onfocus: focus, onchange: () => commit(),
+        oninput: typed("example"), onfocus: focus, onchange: () => commitSoon(),
       }));
     }
     if (c.type === "message") {
@@ -700,7 +718,7 @@ export function mount(root) {
           value: s.name, "aria-label": `畫面 ${i + 1} 的名稱`,
           // 邊打邊更新右邊的規格；不重畫整頁，游標才不會跑掉
           oninput: (e) => { const name = e.target.value.trim(); if (name) { s.name = name; save(); refreshOutputs(); } },
-          onchange: (e) => { e.target.value = s.name; commit("已改名"); },
+          onchange: (e) => { e.target.value = s.name; commitSoon("已改名"); },
         }),
         many ? h("div", { class: "ux-g-tools" },
           h("button", { type: "button", class: "ux-mini", text: "↑", disabled: i === 0, "aria-label": `上移畫面「${s.name}」`, onclick: () => moveScreen(i, -1) }),
@@ -826,17 +844,31 @@ export function mount(root) {
   $(".ux-board").addEventListener("scroll", () => requestAnimationFrame(arrows));
   window.addEventListener("resize", () => requestAnimationFrame(arrows));
 
-  $(".ux-title").addEventListener("change", (e) => { design.title = e.target.value.trim() || design.title; commit(); });
+  // 功能名稱：邊打邊更新右邊的規格；離開欄位時，空白就還原成原本的名稱
+  $(".ux-title").addEventListener("input", (e) => {
+    const title = e.target.value.trim();
+    if (title) { design.title = title; save(); refreshOutputs(); }
+  });
+  $(".ux-title").addEventListener("change", () => commitSoon());
+
+  // 換掉整份設計（範例、清空、匯入）：右邊的規格重新開始比對，不拿舊設計來劃線
+  function replaceDesign(next, msg) {
+    design = next;
+    ui.active = {}; ui.selected = null; ui.focus = null; ui.q = 0;
+    live.lines = null;
+    live.note = `${msg}，右邊換成新的規格；接下來改了什麼，會在這裡標出來。`;
+    commit(msg);
+  }
   root.querySelectorAll(".ux-out-tab").forEach((b) => b.addEventListener("click", () => { ui.tab = b.dataset.tab; refreshOutputs(); }));
 
   const act = (name, fn) => root.querySelector(`[data-act=${name}]`).addEventListener("click", fn);
   act("example", () => {
     if (design.screens.some((s) => STATES.some((st) => s.states[st].length)) && !confirm("要用記帳範例蓋掉目前的設計嗎？")) return;
-    design = exampleDesign(); ui.active = {}; ui.selected = null; commit("已載入記帳範例");
+    replaceDesign(exampleDesign(), "已載入記帳範例");
   });
   act("clear", () => {
     if (!confirm("確定要清空整份設計嗎？")) return;
-    design = blankDesign(); ui.active = {}; ui.selected = null; commit("已清空");
+    replaceDesign(blankDesign(), "已清空");
   });
   act("copy-feature", async () => {
     try { await navigator.clipboard.writeText(featureText(design)); say("已複製畫面規格"); }
@@ -850,9 +882,8 @@ export function mount(root) {
     const f = file.files[0];
     if (!f) return;
     try {
-      design = normalize(JSON.parse(await f.text()));
-      ui.active = {}; ui.selected = null;
-      commit(`已匯入「${design.title}」`);
+      const next = normalize(JSON.parse(await f.text()));
+      replaceDesign(next, `已匯入「${next.title}」`);
     } catch {
       say("這個檔案看不懂：請選從這裡下載的「設計.json」");
     }
