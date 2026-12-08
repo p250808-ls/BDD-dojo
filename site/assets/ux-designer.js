@@ -332,11 +332,16 @@ export function mount(root) {
       try { again.setSelectionRange(...caret); } catch { /* 有些欄位不能設選取範圍 */ }
     }
   }
-  document.addEventListener("pointerdown", () => { pointerDown = true; }, true);
-  document.addEventListener("pointerup", () => setTimeout(() => {
+  // 等這一下按完再畫：「click」在放開的同一刻觸發，而且按鈕自己的動作已經做完，在這裡馬上重畫，
+  // 才不會被接著按的鍵盤搶先（例如點完立刻全選、刪掉，重畫又把舊字放回去）。
+  // 放開的地方跟按下去的不同時沒有 click，就由 pointerup 之後的計時器補畫。
+  function flushRender() {
     pointerDown = false;
     if (renderPending) { renderPending = false; renderKeepingFocus(); }
-  }), true);
+  }
+  document.addEventListener("pointerdown", () => { pointerDown = true; }, true);
+  document.addEventListener("click", flushRender);
+  document.addEventListener("pointerup", () => setTimeout(flushRender), true);
   function commitSoon(msg) {
     save();
     if (msg) say(msg);
