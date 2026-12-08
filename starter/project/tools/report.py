@@ -33,6 +33,14 @@ def explain(error: str) -> str:
     return f"結果和規格不一樣：{detail}"[:300] if detail else "結果和規格不一樣"
 
 
+def junit_skipped(path: str | None) -> list[str]:
+    """被跳過的測試名稱（去掉開頭的 test_）。跳過的場景不會出現在 cucumber 結果裡，只有這裡看得到。"""
+    if not path:
+        return []
+    return [re.sub(r"^test_", "", case.get("name", ""))
+            for case in ET.parse(path).getroot().iter("testcase") if case.find("skipped") is not None]
+
+
 def junit_failures(path: str | None) -> dict[str, str]:
     """{測試名稱: 錯誤訊息}，只列沒通過的。"""
     if not path:
@@ -55,6 +63,8 @@ def scenario_status(element: dict, junit_error: str | None) -> tuple[str, str, s
         result = step.get("result", {})
         if result.get("status") == "failed":
             return "failed", f"{step['keyword']} {step['name']}", explain(result.get("error_message", ""))
+        if result.get("status") == "skipped":
+            return "failed", f"{step['keyword']} {step['name']}", "這個場景被跳過，沒有真的檢查"
     if junit_error:
         return "failed", "", explain(junit_error)
     if not element["steps"]:
@@ -69,7 +79,10 @@ def build(
     coverage: float | None,
     changed_specs: list[str],
     title: str,
+    skipped: list[str] | None = None,
+    mutation_missing: bool = False,
 ) -> tuple[str, bool]:
+    skipped = skipped or []
     out: list[str] = []
     failed_total = 0
     passed_total = 0
@@ -106,6 +119,15 @@ def build(
         killed, survived = mutation.get("killed", 0), mutation.get("survived", 0)
         no_tests = mutation.get("no_tests", 0)
         total = mutation.get("total", 0)
+        # mutmut 中途出錯時統計檔照樣會產生，只是有些改壞沒有結果：這些加起來少於總數，就是沒跑完
+        checked = sum(mutation.get(k, 0) for k in ("killed", "survived", "no_tests", "timeout", "suspicious",
+                                                   "segfault", "skipped"))
+        mutation_missing |= checked < total
+    if mutation_missing:
+        guards_ok = False
+        guard_lines.append("| ❌ 變異測試 | **變異測試沒有跑完**（中途出錯，沒有產生完整的統計）："
+                           "不知道改壞程式時測試抓不抓得到 |")
+    elif mutation is not None:
         ok = survived == 0 and no_tests == 0
         guards_ok &= ok
         guard_lines.append(
@@ -119,13 +141,22 @@ def build(
         guard_lines.append(f"| {'✅' if ok else '❌'} 覆蓋率 | 有 {coverage:g}% 的程式被測試跑到"
                            + ("" if ok else "：沒跑到的程式碼沒人把關") + " |")
 
-    all_ok = failed_total == 0 and guards_ok
+    nothing_ran = passed_total + failed_total == 0
+    all_ok = failed_total == 0 and guards_ok and not skipped and not nothing_ran
     if all_ok:
         verdict = "✅ **全部通過，可以合併、可以上線。**"
     else:
         verdict = "❌ **有問題，不能合併，也不會上線。** 把下面的內容貼給 AI，請它修正。"
     out += [f"## {title}", "", verdict, "",
             f"你寫的場景：{passed_total} 個通過、{failed_total} 個沒通過。", ""]
+    if nothing_ran:
+        out += ["### ❌ 一個場景都沒有跑到", "",
+                "沒有任何規格真的被檢查，不能算通過。請 AI 查出為什麼場景沒有執行。", ""]
+    if skipped:
+        out += [f"### ❌ 有 {len(skipped)} 個測試被跳過", "",
+                "被跳過的測試沒有真的檢查，不能算通過。跳過測試是削弱關卡，請 AI 說明原因、由你決定：", ""]
+        out += [f"- {n}" for n in skipped]
+        out.append("")
 
     if changed_specs:
         out += ["### ⚠️ 這次修改動到了規格", "",
@@ -150,9 +181,14 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     results = json.loads(Path(args.results).read_text(encoding="utf-8"))
-    mutation = json.loads(Path(args.mutation).read_text(encoding="utf-8")) if args.mutation else None
+    # 有指定變異統計、檔案卻不在：代表變異測試中途出錯，要算沒通過，不可以當成「沒做這項檢查」。
+    mutation_missing = bool(args.mutation) and not Path(args.mutation).is_file()
+    mutation = None
+    if args.mutation and not mutation_missing:
+        mutation = json.loads(Path(args.mutation).read_text(encoding="utf-8"))
     failures = junit_failures(args.junit)
-    text, ok = build(results, failures, mutation, args.coverage, [p for p in args.changed_specs if p], args.title)
+    text, ok = build(results, failures, mutation, args.coverage, [p for p in args.changed_specs if p], args.title,
+                     skipped=junit_skipped(args.junit), mutation_missing=mutation_missing)
 
     print(text)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
