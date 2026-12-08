@@ -14,7 +14,10 @@ pytestmark = pytest.mark.e2e
 
 scenarios("網站.feature")
 
-CHAPTERS = {"作品簡介": "intro.html", "總覽": "index.html", "寫規格": "stage1.html", "設計使用體驗": "ux.html"}
+CHAPTERS = {
+    "作品簡介": "intro.html", "總覽": "index.html", "寫規格": "stage1.html", "設計使用體驗": "ux.html",
+    "對 AI 說什麼": "claude.html",
+}
 PAGES = [
     "intro", "deck/index", "index", "ux", "stage1", "stage2", "stage3", "stage4",
     "rules", "review", "practice", "claude",
@@ -356,3 +359,138 @@ def _live_marks(page: Page, text):
 @then(parsers.re(r"即時規格顯示「(?P<text>.+)」"))
 def _live_summary(page: Page, text):
     expect(page.locator(".ux-live-diff")).to_contain_text(text)
+
+
+# ---------- 章節連貫（側欄是唯一的標準） ----------
+CN_NUM = "零一二三四五六七八九十"
+
+
+def _sidebar(page: Page) -> list[tuple[str, str, str]]:
+    """側欄的每一項：（章號或符號, 名稱, 檔名），照側欄順序。"""
+    items = []
+    for link in page.get_by_role("navigation", name="章節").get_by_role("link").all():
+        step = link.locator(".step").inner_text().strip()
+        title = link.inner_text().strip().removeprefix(step).strip()
+        items.append((step, title, link.get_attribute("href")))
+    return items
+
+
+def _numbered(page: Page) -> list[tuple[str, str, str]]:
+    return [item for item in _sidebar(page) if item[0].isdigit()]
+
+
+def _pager(page: Page, label: str):
+    return page.locator("nav.pager a").filter(
+        has=page.locator("small", has_text=re.compile(f"^{re.escape(label)}$")))
+
+
+@pytest.fixture
+def walked():
+    return {}
+
+
+@when(parsers.re(r"一直點「(?P<label>.+)」，直到沒有「(?P=label)」為止"))
+def _walk(page: Page, walked, label):
+    walked["sidebar"] = _sidebar(page)
+    path = [page.url.rsplit("/", 1)[-1]]
+    for _ in range(30):                      # 防止繞圈圈
+        link = _pager(page, label)
+        if link.count() == 0:
+            break
+        link.first.click()
+        page.wait_for_load_state()
+        path.append(page.url.rsplit("/", 1)[-1])
+    walked["path"] = path
+
+
+def _slice(sidebar, start, end):
+    names = [title for _, title, _ in sidebar]
+
+    def find(name):                          # 寫名稱開頭就好，例如「總覽」對到「總覽與測試方法地圖」
+        hits = [i for i, title in enumerate(names) if title.startswith(name)]
+        assert len(hits) == 1, f"側欄裡「{name}」對到 {len(hits)} 項：{names}"
+        return hits[0]
+
+    a, b = find(start), find(end)
+    items = sidebar[a:b + 1] if a <= b else sidebar[b:a + 1][::-1]
+    return [href for _, _, href in items]
+
+
+def _describe(sidebar, hrefs):
+    names = {href: title for _, title, href in sidebar}
+    return " → ".join(names.get(h, h) for h in hrefs)
+
+
+@then(parsers.re(r"經過的頁面依序是側欄從「(?P<start>.+)」(到|倒回)「(?P<end>.+)」的每一頁"))
+def _walk_matches(walked, start, end):
+    sidebar = walked["sidebar"]
+    expected = _slice(sidebar, start, end)
+    assert walked["path"] == expected, (
+        f"\n應該是：{_describe(sidebar, expected)}\n實際是：{_describe(sidebar, walked['path'])}")
+
+
+@when("打開側欄裡有章號的每一章")
+def _open_numbered(page: Page, site_url, page_texts):
+    page.goto(f"{site_url}/index.html")
+    page_texts["numbered"] = _numbered(page)
+    page_texts["pages"] = {}
+    for name in PAGES:
+        page.goto(f"{site_url}/{name}.html")
+        eyebrow = page.locator("main .eyebrow")
+        page_texts["pages"][f"{name}.html"] = {
+            "title": page.title(),
+            "eyebrow": eyebrow.first.inner_text() if eyebrow.count() else "",
+            "pager": [(a.get_attribute("href"), a.inner_text()) for a in page.locator("nav.pager a").all()],
+        }
+
+
+@then("分頁標題、頁首和上下章按鈕寫的章號和名稱，都跟側欄一樣")
+def _numbers_agree(page_texts):
+    problems = []
+    for n, title, href in page_texts["numbered"]:
+        info = page_texts["pages"][href]
+        if not info["title"].startswith(f"第 {n} 章：{title}｜"):
+            problems.append(f"{href} 的分頁標題是「{info['title']}」，應該是「第 {n} 章：{title}」")
+        if not info["eyebrow"].startswith(f"第 {n} 章"):
+            problems.append(f"{href} 的頁首是「{info['eyebrow']}」，應該從「第 {n} 章」開始")
+    by_href = {href: (n, title) for n, title, href in page_texts["numbered"]}
+    for page_name, info in page_texts["pages"].items():
+        for href, text in info["pager"]:
+            if href in by_href:
+                n, title = by_href[href]
+                if f"{n}. {title}" not in text:
+                    problems.append(f"{page_name} 往 {href} 的按鈕寫「{text.strip()}」，應該寫「{n}. {title}」")
+    assert not problems, "\n" + "\n".join(problems)
+
+
+@when("打開簡報")
+def _open_deck(page: Page, site_url, page_texts):
+    page.goto(f"{site_url}/index.html")
+    page_texts["numbered"] = _numbered(page)
+    page.goto(f"{site_url}/deck/index.html")
+
+
+@then("「學習路線」那一頁列出的章號和名稱，跟側欄有章號的章一樣")
+def _deck_route_items(page: Page, page_texts):
+    cards = page.locator("#route .step")
+    listed = [(c.locator(".n").inner_text().strip(), c.locator("h3").inner_text().strip()) for c in cards.all()]
+    expected = [(n, title) for n, title, _ in page_texts["numbered"]]
+    assert listed == expected, f"\n簡報列的：{listed}\n側欄的：{expected}"
+
+
+@then("「學習路線」那一頁標題寫的章數，跟側欄有章號的章數一樣")
+def _deck_route_count(page: Page, page_texts):
+    heading = page.locator("#route h2").inner_text()
+    count = len(page_texts["numbered"])
+    assert f"{CN_NUM[count]}章" in heading, f"簡報標題是「{heading}」，網站有 {count} 章"
+
+
+@then("簡報裡每一章的介紹頁，寫的章號和名稱都跟側欄一樣")
+def _deck_chapter_slides(page: Page, page_texts):
+    by_n = {n: title for n, title, _ in page_texts["numbered"]}
+    problems = []
+    for text in page.locator("section .eyebrow").all_inner_texts():
+        m = re.match(r"第 (\d+) 章 · (.+)", text.strip())
+        if m and by_n.get(m[1]) != m[2].strip():
+            problems.append(f"簡報寫「{text.strip()}」，網站第 {m[1]} 章是「{by_n.get(m[1])}」")
+    assert not problems, "\n" + "\n".join(problems)
