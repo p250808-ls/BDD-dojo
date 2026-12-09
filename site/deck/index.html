@@ -134,7 +134,7 @@ html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
 <div class="stat fade-up d2"><p class="num">74/74</p><p class="label">變異全部抓到</p><p class="sub">故意改壞範例程式 74 次，測試全部抓到</p></div>
 <div class="stat fade-up d3"><p class="num">100%</p><p class="label">覆蓋率</p><p class="sub">低於 100% 就不准合併</p></div>
 </div>
-<p class="note" style="margin-top:64px">E2E 也用中文規格寫，用 Playwright 測網站本身的 50 個關鍵場景（含無障礙、手機不跑版、每頁標示作者）；全部通過、而且在 main，才部署到 GitHub Pages。</p>
+<p class="note" style="margin-top:64px">E2E 也用中文規格寫，用 Playwright 測網站本身的 51 個關鍵場景（含無障礙、手機不跑版、每頁標示作者）；全部通過、而且在 main，才部署到 GitHub Pages。</p>
 
 </section>
 <section aria-roledescription="投影片" aria-label="第 4 頁，共 19 頁" id="route">
@@ -248,7 +248,7 @@ html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
 <p class="node go">上線後冒煙測試</p>
 </div>
 <div class="cards" style="margin-top:56px">
-<div class="card"><p class="k">E2E 也用中文寫</p><p class="txt">Playwright 打開真的瀏覽器，照中文場景操作網站；只測 50 個關鍵場景，細節交給規格。</p></div>
+<div class="card"><p class="k">E2E 也用中文寫</p><p class="txt">Playwright 打開真的瀏覽器，照中文場景操作網站；只測 51 個關鍵場景，細節交給規格。</p></div>
 <div class="card"><p class="k">出事：先止血，再修</p><p class="txt">AI 開 PR 退回上一版，一樣要過關卡；再把問題寫成新場景，確認後才修。</p></div>
 <div class="card"><p class="k">原本的缺口</p><p class="txt">舊版推到 main 就部署，不等測試結果；新版部署必須等全部關卡通過。</p></div>
 </div>
@@ -377,7 +377,7 @@ html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
 <tr><td><b>改用 BDD 框架（pytest-bdd）</b></td><td>原本認為一個人開發用不到；但「不會寫程式的人＋AI」正好是兩個角色，需要一份兩邊都讀得懂、而且能執行的規格</td></tr>
 <tr><td><b>覆蓋率門檻定在 100%</b></td><td>範例程式小，做得到；沒被跑到的程式碼，不會寫程式的人無從察覺</td></tr>
 <tr><td><b>變異測試只跑核心程式</b></td><td>它很慢；只對商業邏輯跑，換取每次 PR 都能完成</td></tr>
-<tr><td><b>E2E 只測 50 個關鍵場景</b></td><td>慢又容易因畫面調整而壞；細節交給規格</td></tr>
+<tr><td><b>E2E 只測 51 個關鍵場景</b></td><td>慢又容易因畫面調整而壞；細節交給規格</td></tr>
 <tr><td><b>守門員只管 Claude Code</b></td><td>網頁上直接改的情況攔不到，由 PR 報表的「動到規格」提醒補位</td></tr>
 </table>
 

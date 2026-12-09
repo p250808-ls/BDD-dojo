@@ -12,8 +12,8 @@ export const TYPES = {
   choice: "選項",
 };
 
-// 標籤：最常見＝幾乎一定要寫；容易漏＝新手常忘記；須決定＝沒講清楚 AI 會自己猜
-export const TAGS = { common: "最常見", miss: "容易漏", decide: "須決定" };
+// 標籤：最常見＝幾乎一定要寫；容易漏＝新手常忘記；須決定＝沒講清楚 AI 會自己猜；自己加的＝清單裡沒有、使用者自己想到的
+export const TAGS = { common: "最常見", miss: "容易漏", decide: "須決定", own: "自己加的" };
 
 // name 接在欄位名稱後面（「單價」＋「是 0 或負數」）；bad 是會踩到的例子；msg 是建議的提示
 // when 可以改寫規格裡「當」那一句（例如沒填、太長，沒辦法寫成「輸入某個值」）
@@ -77,25 +77,32 @@ export function guessType(name) {
   return "text";
 }
 
-export const key = (c) => `${c.field}|${c.kind}`;
-export const checkName = (c) => `${c.field}${KINDS[c.kind].name}`;
-export const checkMessage = (c) => KINDS[c.kind].msg(c.field);
-export const badExample = (c) => KINDS[c.kind].bad;
+// 自己加的狀況：kind 是 "own"，名稱、例子、提示都是使用者自己寫的
+export function ownCheck(field, name, bad, msg) {
+  return { field: field || "", kind: "own", name, bad: bad || "", msg };
+}
+const isOwn = (c) => c.kind === "own";
+export const key = (c) => `${c.field}|${c.kind}${isOwn(c) ? `|${c.name}` : ""}`;
+export const tagOf = (c) => (isOwn(c) ? "own" : KINDS[c.kind].tag);
+export const noteOf = (c) => (isOwn(c) ? "清單裡沒有、你自己想到的狀況。" : KINDS[c.kind].note);
+export const checkName = (c) => (isOwn(c) ? `${c.field}${c.name}` : `${c.field}${KINDS[c.kind].name}`);
+export const checkMessage = (c) => (isOwn(c) ? c.msg : KINDS[c.kind].msg(c.field));
+export const badExample = (c) => (isOwn(c) ? c.bad : KINDS[c.kind].bad);
 
-// 還沒想到的狀況：照欄位順序，扣掉已經在檢查清單、或標成不需要的
-export function suggestions(fields, checks, dismissed = []) {
-  const taken = new Set([...checks.map(key), ...dismissed]);
-  return fields.flatMap((f) => kindsOf(f.type).map((k) => ({ field: f.name, kind: k })))
-    .filter((c) => !taken.has(key(c)));
+// 加欄位時預設要檢查的狀況：這個類型常見的全部都要，不需要的再拿掉
+export function defaultChecks(field) {
+  return kindsOf(field.type).map((k) => ({ field: field.name, kind: k }));
 }
 
 // 一項檢查寫成規格的句子：[關鍵字, 句子]
 export function checkSentences(c, where) {
-  const k = KINDS[c.kind];
+  let when;
+  if (isOwn(c)) when = c.bad ? (c.field ? `在「${c.field}」輸入「${c.bad}」` : `輸入「${c.bad}」`) : `發生「${checkName(c)}」`;
+  else when = KINDS[c.kind].when ? KINDS[c.kind].when(c.field) : `在「${c.field}」輸入「${KINDS[c.kind].bad}」`;
   return [
     where,
     ["而且", "其他欄位都照正常填好"],
-    ["當", k.when ? k.when(c.field) : `在「${c.field}」輸入「${k.bad}」`],
+    ["當", when],
     ["那麼", `看到提示「${checkMessage(c)}」`],
     ["而且", "這筆資料不會被存下來"],
   ];

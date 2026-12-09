@@ -223,7 +223,10 @@ main.wide { max-width: 1440px; }
 .ux-n-fields, .ux-n-checks, .ux-n-todos { display: grid; gap: 6px; max-width: 760px; }
 .ux-n-field { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto auto auto; gap: 6px; align-items: center; }
 .ux-n-add { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto; gap: 6px; max-width: 760px; }
-.ux-n-check { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; align-items: center; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.ux-n-check { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; align-items: start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.ux-n-check p { margin: 4px 0 2px; color: var(--ink); font-size: 14px; line-height: 1.6; }
+.ux-n-own { display: grid; grid-template-columns: 140px minmax(0, 1fr) minmax(0, 1fr); gap: 6px; max-width: 760px; }
+.ux-n-own input[aria-label="要給使用者的提示"] { grid-column: 1 / 3; }
 .ux-n-check small, .ux-n-todo small { display: block; color: var(--muted); font-size: 13px; }
 .ux-n-name { font-weight: 700; }
 .ux-n-todo { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
@@ -232,7 +235,8 @@ main.wide { max-width: 1440px; }
 .ux-n-tag.common { background: #f6e1df; color: #8a1f17; }
 .ux-n-tag.miss { background: #fbecd0; color: #7a4a00; }
 .ux-n-tag.decide { background: #e3ebf5; color: #1f4a7a; }
-@media (max-width: 700px) { .ux-n-field, .ux-n-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .ux-n-todo { grid-template-columns: minmax(0, 1fr); } }
+.ux-n-tag.own { background: #dcefe0; color: #1f5a35; }
+@media (max-width: 700px) { .ux-n-own { grid-template-columns: minmax(0, 1fr); } .ux-n-own input[aria-label="要給使用者的提示"] { grid-column: auto; } .ux-n-field, .ux-n-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .ux-n-todo { grid-template-columns: minmax(0, 1fr); } }
 .ux-guide { grid-column: 1 / 3; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
 .ux-steps { display: flex; flex-wrap: wrap; gap: 6px; }
 .ux-steps button { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); cursor: pointer; }

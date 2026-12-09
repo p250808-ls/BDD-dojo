@@ -714,28 +714,34 @@ def _note_field_kind(page: Page, name, kind):
     expect(page.locator(NOTE).get_by_label(f"「{name}」的類型").locator("option:checked")).to_have_text(kind)
 
 
-@then(parsers.re(r"還要補的狀況有「(?P<text>.+)」"))
-def _note_todo_has(page: Page, text):
-    expect(page.get_by_test_id("ux-note-todo")).to_contain_text(text)
+@then(parsers.re(r"檢查清單沒有「(?P<text>.+)」"))
+def _note_checks_lack(page: Page, text):
+    expect(page.get_by_test_id("ux-note-checks")).not_to_contain_text(text)
 
 
-@then(parsers.re(r"還要補的狀況沒有「(?P<text>.+)」"))
-def _note_todo_lacks(page: Page, text):
-    expect(page.get_by_test_id("ux-note-todo")).not_to_contain_text(text)
+@when(parsers.re(r"刪掉檢查「(?P<text>.+)」"))
+def _note_remove_check(page: Page, text):
+    page.get_by_test_id("ux-note-checks").get_by_role("button", name=f"刪除檢查「{text}」").click()
 
 
-def _todo_row(page: Page, text):
-    return page.get_by_test_id("ux-note-todo").locator(".ux-n-todo").filter(has_text=text)
+@then(parsers.re(r"拿掉的狀況有「(?P<text>.+)」"))
+def _note_removed_has(page: Page, text):
+    expect(page.get_by_test_id("ux-note-removed")).to_contain_text(text)
 
 
-@when(parsers.re(r"把「(?P<text>.+)」加進檢查"))
-def _note_take(page: Page, text):
-    _todo_row(page, text).get_by_role("button", name="加進檢查").click()
+@when(parsers.re(r"把「(?P<text>.+)」放回檢查"))
+def _note_restore(page: Page, text):
+    page.get_by_test_id("ux-note-removed").get_by_role("button", name=f"放回檢查：{text}").click()
 
 
-@when(parsers.re(r"把「(?P<text>.+)」標成不需要"))
-def _note_dismiss(page: Page, text):
-    _todo_row(page, text).get_by_role("button", name="不需要").click()
+@when(parsers.re(r"自己加一個狀況：欄位「(?P<field>.*)」、狀況「(?P<name>.+)」、輸入「(?P<bad>.*)」、提示「(?P<msg>.+)」"))
+def _note_add_own(page: Page, field, name, bad, msg):
+    note = page.locator(NOTE)
+    note.get_by_label("新狀況的欄位").select_option(field)
+    note.get_by_label("新狀況的名稱").fill(name)
+    note.get_by_label("會踩到的輸入").fill(bad)
+    note.get_by_label("要給使用者的提示").fill(msg)
+    note.get_by_role("button", name="加入狀況").click()
 
 
 @when(parsers.re(r"把檢查「(?P<text>.+)」上移到第 1 項"))
