@@ -75,6 +75,7 @@
       | echo x > SPECS/A.FEATURE                                               |
       | cd .claude && echo x > settings.json                                   |
       | cd practice/tools && sed -i s/a/b/ report.py                           |
+      | cd practice/tools && sed -i s/a/b/ spec_mutation.py                    |
       | cat specs/a.feature && python fix.py                                   |
       | bash -c "echo x > specs/a.feature"                                     |
 
@@ -173,6 +174,7 @@
       | cd practice && uv run --group dev pytest --cov-report=json:pyproject.toml |
       | uv run --group dev pytest --cucumberjson=CLAUDE.md                        |
       | python3 -m pytest --junitxml=.github/workflows/ci.yml                     |
+      | cd practice && uv run --group dev python tools/spec_mutation.py --out tools/report.py |
       | cd practice && uv run --group dev pytest --basetemp=specs                 |
 
   場景大綱: AI 要自己合併 PR，要先問人
@@ -194,6 +196,7 @@
       | cd practice && uv run --group dev --group mutation mutmut run                                                                    |
       | cd practice && uv run --group e2e pytest e2e                                                                                     |
       | cd practice && uv run --no-project python tools/report.py report.json --junit report.xml --coverage-json coverage.json            |
+      | cd practice && uv run --group dev python tools/spec_mutation.py --out spec-mutation.json                                         |
       | cat practice/specs/新增一筆支出.feature                                                                                          |
       | grep -rn 場景 practice/specs                                                                                                     |
       | ls practice/specs                                                                                                                |
