@@ -131,6 +131,8 @@ tr.pick td { background: var(--green-soft); }
   background: #3a4152; color: #fff; border: 0; border-radius: 6px; padding: 3px 10px; opacity: .8;
 }
 .copy:hover { opacity: 1; }
+/* 有複製按鈕的區塊，程式碼從按鈕下面開始，不會被蓋住 */
+.code.has-copy pre { padding-top: 40px; }
 pre.gwt { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
 .kw { color: #7fb4ff; font-weight: 700; }
 pre.gwt .kw { color: var(--accent); }

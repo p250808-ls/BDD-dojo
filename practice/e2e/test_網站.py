@@ -274,11 +274,12 @@ def _phone_all(page: Page, site_url, overflow, width):
     for name in PAGES:
         page.goto(f"{site_url}/{name}.html")
         overflow[name] = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        overflow.setdefault("copy", {})[name] = page.evaluate(COPY_OVERLAP)
 
 
 @then("每一頁的內容都沒有超出螢幕")
 def _no_overflow(overflow):
-    wide = {name: px for name, px in overflow.items() if px > 0}
+    wide = {name: px for name, px in overflow.items() if name != "copy" and px > 0}
     assert not wide, f"這些頁面比手機螢幕寬（多出的 px）：{wide}"
 
 
@@ -621,3 +622,48 @@ def _clear_and_type(page: Page, text):
 @then(parsers.re(r"第 (?P<n>\d+) 個元件的文字是「(?P<text>.+)」"))
 def _part_text_is(page: Page, n, text):
     expect(page.locator(".ux-guide [data-g-text]").nth(int(n) - 1)).to_have_value(text)
+
+
+# 複製按鈕的下緣，比程式碼文字開始的位置（區塊上緣＋上方留白）還低多少 px；0 代表沒有蓋到
+COPY_OVERLAP = """[...document.querySelectorAll('.code')].map((box) => {
+  const btn = box.querySelector('.copy'), pre = box.querySelector('pre');
+  if (!btn || !pre) return 0;
+  const textTop = pre.getBoundingClientRect().top + parseFloat(getComputedStyle(pre).paddingTop);
+  return Math.max(0, Math.ceil(btn.getBoundingClientRect().bottom - textTop));
+}).filter((px) => px > 0)"""
+
+
+@then("每一頁的複製按鈕都不會蓋住程式碼")
+def _copy_clear(overflow):
+    covered = {name: px for name, px in overflow["copy"].items() if px}
+    assert not covered, f"這些頁面的複製按鈕蓋住了程式碼（蓋住的 px）：{covered}"
+
+
+@when("勾一個這一章的檢查清單")
+def _check_one(page: Page):
+    page.locator(".checklist[data-key] input[type=checkbox]").first.check()
+
+
+@then("目錄按鈕標示為打開")
+def _menu_open(page: Page):
+    expect(page.locator(".sidebar nav")).to_be_visible()
+    expect(page.get_by_role("button", name="目錄")).to_have_attribute("aria-expanded", "true")
+
+
+@given("這個瀏覽器不能用剪貼簿")
+def _no_clipboard(page: Page):
+    page.add_init_script(
+        "Object.defineProperty(navigator, 'clipboard', {value: {writeText: () => Promise.reject(new Error('不允許'))}})"
+    )
+
+
+@when(parsers.re(r"按第一個程式碼區塊的「(?P<name>.+)」"))
+def _press_copy(page: Page, name):
+    page.locator(".code").first.get_by_role("button", name=name).click()
+
+
+@then("那段程式碼已經被選取")
+def _code_selected(page: Page):
+    code = page.locator(".code pre").first.inner_text()
+    page.wait_for_function("window.getSelection().toString().length > 0")
+    assert page.evaluate("window.getSelection().toString()").strip() == code.strip()
