@@ -123,6 +123,7 @@ def _miss_at_most(limit):
 
 @then(parsers.re(r"準確率至少 (?P<limit>-?\\d+(\\.\\d+)?)%"))
 def _accuracy_at_least(limit):
+    {accuracy_range}
     {at_least_check}
 
 
@@ -135,11 +136,33 @@ def _accuracy_or_more(limit):
 def _waiting(limit):
     if int(limit) < 0:
         raise ValueError("人數不可以是負的")
-    assert 2 <= int(limit)
+    {waiting_check}
+
+
+@then(parsers.re(r"漏抓率未滿 (?P<limit>-?\\d+(\\.\\d+)?)%"))
+def _miss_under(limit):
+    {below_check}
+
+
+@then(parsers.re(r"漏抓率最多 (?P<limit>-?\\d+(\\.\\d+)?)%"))
+def _miss_at_most_2(limit):
+    {at_most_check}
+
+
+@then(parsers.re(r"費用 (?P<limit>-?\\d+) 元以下"))
+def _fee(limit):
+    {at_most_check}
+
+
+@then(parsers.re(r"考試 (?P<limit>-?\\d+) 分以上"))
+def _exam(limit):
+    {at_least_check}
 '''
-# 門檻步驟：漏抓率實際是 2%，準確率實際是 98%
+# 門檻步驟：漏抓率實際是 2%，準確率實際是 98%，等候人數實際是 2 人，費用實際是 2 元，考試實際是 98 分
 LIMIT_CHECKS = {"below_check": "assert 2 < float(limit)", "at_most_check": "assert 2 <= float(limit)",
-                "at_least_check": "assert 98 >= float(limit)"}
+                "at_least_check": "assert 98 >= float(limit)", "waiting_check": "assert 2 <= int(limit)"}
+# 步驟只接受 0～100（超出就報錯）
+ACCURACY_RANGE = 'if not 0 <= float(limit) <= 100:\n        raise ValueError("準確率要在 0～100 之間")'
 CELLS = {"金額": ["120", "60"], "分類": ["餐飲"], "類別": ["餐飲"]}   # 例子表格每一列輪流填（沒列到的欄位填「已記錄」）
 AMOUNT_CHECK = 'assert amount == ctx.get("in", "午餐 120").split()[-1]'   # 金額要跟輸入的一樣
 DECISIONS = ("要求確認", "放行", "不能合併", "可以合併")
@@ -151,7 +174,7 @@ def project(tmp_path):
 
 
 def _make(project, lines: list[str], checks: bool, rows: int = 0, amount: bool = True, polarity: bool = False,
-          limits: bool = True, kind_check: str = 'assert kind == ctx["kind"]'):
+          limits: bool = True, kind_check: str = 'assert kind == ctx["kind"]', accuracy_range: str = "pass"):
     """做出假專案：規格只有一個場景（有例子表格時是場景大綱），步驟檔照「有沒有檢查」產生。
     amount：記錄支出的步驟有沒有比對金額；polarity：結論的步驟只看有沒有「不能」（不比對整句）。"""
     root = project["dir"]
@@ -173,7 +196,8 @@ def _make(project, lines: list[str], checks: bool, rows: int = 0, amount: bool =
     verdict = ('assert ("不能" in text) == ("不能" in ctx["decision"])' if polarity
                else 'assert text == ctx["decision"]')
     (root / "tests" / "test_示範.py").write_text(
-        STEPS.format(check=check, out=out, decision=decision, verdict_check=verdict, kind_check=kind_check,
+        STEPS.format(check=check, accuracy_range=accuracy_range, out=out,
+                     decision=decision, verdict_check=verdict, kind_check=kind_check,
                      amount_check=AMOUNT_CHECK if amount else "del amount  # 沒有比對金額",
                      **(LIMIT_CHECKS if limits else dict.fromkeys(LIMIT_CHECKS, "del limit  # 沒有比對門檻"))),
         encoding="utf-8")
@@ -255,9 +279,14 @@ def _one_scenario(project, lines):
         'def test_示範():\n    pass'), encoding="utf-8")
 
 
-@given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟看到負數就報錯"))
-def _limit_rejects(project, lines):
-    _make(project, lines.split("」和「"), True)
+@given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟看到負數就報錯，(?P<c>有|沒有)比對門檻"))
+def _limit_rejects(project, lines, c):
+    _make(project, lines.split("」和「"), True, limits=c == "有")
+
+
+@given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟只接受 0～100，(?P<c>有|沒有)比對門檻"))
+def _limit_range(project, lines, c):
+    _make(project, lines.split("」和「"), True, limits=c == "有", accuracy_range=ACCURACY_RANGE)
 
 
 @given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟有檢查結論"))

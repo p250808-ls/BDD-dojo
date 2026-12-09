@@ -11,8 +11,11 @@
    - 「」外面的數字：加 1（例如「支出 120 元」改成「支出 121 元」）。
    - 「」外面固定的結論：改成相反的說法（放行 ↔ 要求確認、可以合併 ↔ 不能合併）。
    - 門檻句（「低於 5%」「至少 95%」）：加 1 只是放寬，本來就會通過，改成不可能達到的值：
-     低於／少於／小於 → 0；不超過／以下 → -1；至少／高於／以上 → 達不到的大數字。
-     改了以後步驟是報錯（例如不接受負數）或對不上，不是比對沒過，不算抓到，列為沒辦法檢查。
+     低於／少於／小於／未滿 → 0；不超過／以下／最多 → -1；至少／高於／以上 → 達不到的大數字
+     （數字和以下／以上中間可以夾著單位，例如「100 元以下」）。
+     改了以後步驟報錯或對不上（例如不接受負數），不算抓到：改用步驟接受、但比原本更嚴的值再試。
+     比對沒過算抓到；一路試到步驟接受的最嚴的值都照樣通過，代表步驟沒有比對門檻，算沒抓到。
+     找不到更嚴、步驟又接受的值，才列為沒辦法檢查。
    - 場景大綱的欄位（例如 <金額>、「<回覆>」）：例子表格每一列的那一格各改一次。
      這一欄在「假設」「當」裡也用到時，表格不動（改了等於連前提一起改），改成只把「那麼」句裡的 <欄位>
      換成改過的值，輸入不動。
@@ -32,6 +35,7 @@
 """
 import argparse
 import json
+import math
 import os
 import queue
 import re
@@ -56,14 +60,17 @@ NUMBER = re.compile(r"\d+")
 OPPOSITE = {"放行": "要求確認", "要求確認": "放行", "可以合併": "不能合併", "不能合併": "可以合併"}
 OPPOSITE_WORDS = re.compile("|".join(sorted(OPPOSITE, key=len, reverse=True)))
 # 門檻句：「低於 5%」改成「低於 6%」只是放寬，本來就會通過。依方向改成不可能達到的值：
-# 低於／少於／小於 → 0；不超過／以下 → -1；至少／高於／以上（和意思一樣的超過、不低於、不少於）→ 達不到的大數字
+# 低於／少於／小於／未滿 → 0；不超過／以下／最多 → -1；
+# 至少／高於／以上（和意思一樣的超過、不低於、不少於）→ 達不到的大數字。
+# 步驟不接受這個值（報錯）時，再找步驟接受、但比原本更嚴的值試（見 tighter）
 IMPOSSIBLE = "999999999"
-LIMIT_VALUE = {"低於": "0", "少於": "0", "小於": "0", "不超過": "-1", "以下": "-1",
+LIMIT_VALUE = {"低於": "0", "少於": "0", "小於": "0", "未滿": "0", "不超過": "-1", "以下": "-1", "最多": "-1",
                "至少": IMPOSSIBLE, "高於": IMPOSSIBLE, "以上": IMPOSSIBLE, "超過": IMPOSSIBLE,
                "不低於": IMPOSSIBLE, "不少於": IMPOSSIBLE}
 _VALUE = r"-?\d+(?:\.\d+)?|<[^<>]+>"
-LIMIT = re.compile(r"(?P<before>不超過|不低於|不少於|低於|少於|小於|至少|高於|超過)\s*(?P<n>" + _VALUE + r")"
-                   r"|(?P<n2>" + _VALUE + r")\s*%?\s*(?P<after>以下|以上)")
+# 數字和以下／以上中間可以夾著單位（「100 元以下」「3 天以上」「95% 以上」）
+LIMIT = re.compile(r"(?P<before>不超過|不低於|不少於|低於|少於|小於|未滿|最多|至少|高於|超過)\s*(?P<n>" + _VALUE + r")"
+                   r"|(?P<n2>" + _VALUE + r")\s*(?:%|[^\W\d_]{1,3})?\s*(?P<after>以下|以上)")
 SKIP = {".venv", "mutants", "spec-mutants", "e2e", "__pycache__", ".pytest_cache", "htmlcov", ".git",
         "node_modules", "test-results"}
 
@@ -286,6 +293,30 @@ def run_one(copy: Path, feature: Path, test: Path, text: str) -> str:
         target.write_text(original, encoding="utf-8")
 
 
+def tighter(run, original: str, rejected: str) -> tuple[str, str]:
+    """門檻改成不可能的值（rejected）以後步驟報錯：步驟不接受這個值，不代表有比對門檻。
+    在原本的門檻和 rejected 之間，找步驟接受、但比原本更嚴的整數再試（每次取中間）：
+    比對沒過（failed）→ 步驟有比對門檻；一路試到步驟接受的最嚴的值都照樣通過（passed）→ 步驟沒有比對門檻。
+    回傳（結果, 最後試的值）；找不到更嚴、步驟又接受的值，回傳（"error", rejected）。"""
+    try:
+        ok, bad = float(original), float(rejected)
+    except ValueError:
+        return "error", rejected
+    tried = None
+    for _ in range(64):
+        c = math.floor((ok + bad) / 2) if bad > ok else math.ceil((ok + bad) / 2)
+        if not min(ok, bad) < c < max(ok, bad):
+            break
+        status = run(str(c))
+        if status == "failed":
+            return "failed", str(c)
+        if status == "passed":
+            ok, tried = c, str(c)
+        else:
+            bad = c
+    return ("passed", tried) if tried else ("error", rejected)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--project", default=".")
@@ -345,6 +376,17 @@ def main(argv: list[str] | None = None) -> int:
                     cannot += [{k: item[k] for k in ("file", "line", "text")}
                                | {"reason": "單獨跑這個場景本來就不會過，沒辦法比較"} for item in job["todo"]]
             results = list(pool.map(lambda pair: task(pair[0], pair[1]), runnable))
+            # 門檻改成不可能的值以後步驟報錯或對不上：改用步驟接受、但更嚴的值再試（見 tighter）
+            retry = [n for n, ((_j, item), st) in enumerate(zip(runnable, results, strict=True))
+                     if item.get("limit") and st in ("error", "no_step")]
+
+            def narrow(n: int) -> tuple[str, str]:
+                job, item = runnable[n]
+                return tighter(lambda v: task(job, {**item, "new": v}), item["value"], item["new"])
+            for n, (status, value) in zip(retry, pool.map(narrow, retry), strict=True):
+                if status != "error":
+                    results[n] = status
+                    runnable[n] = (runnable[n][0], {**runnable[n][1], "new": value})
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
