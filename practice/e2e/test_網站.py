@@ -490,6 +490,7 @@ def _open_numbered(page: Page, site_url, page_texts):
         page_texts["pages"][f"{name}.html"] = {
             "title": page.title(),
             "eyebrow": eyebrow.first.inner_text() if eyebrow.count() else "",
+            "h1": page.locator("main h1, h1").first.inner_text().strip(),
             "pager": [(a.get_attribute("href"), a.inner_text()) for a in page.locator("nav.pager a").all()],
         }
 
@@ -503,6 +504,8 @@ def _numbers_agree(page_texts):
             problems.append(f"{href} 的分頁標題是「{info['title']}」，應該是「第 {n} 章：{title}」")
         if not info["eyebrow"].startswith(f"第 {n} 章"):
             problems.append(f"{href} 的頁首是「{info['eyebrow']}」，應該從「第 {n} 章」開始")
+        if not info["h1"].startswith(title):
+            problems.append(f"{href} 的大標題是「{info['h1']}」，應該從「{title}」開始")
     by_href = {href: (n, title) for n, title, href in page_texts["numbered"]}
     for page_name, info in page_texts["pages"].items():
         for href, text in info["pager"]:
@@ -544,6 +547,14 @@ def _deck_chapter_slides(page: Page, page_texts):
         if m and by_n.get(m[1]) != m[2].strip():
             problems.append(f"簡報寫「{text.strip()}」，網站第 {m[1]} 章是「{by_n.get(m[1])}」")
     assert not problems, "\n" + "\n".join(problems)
+
+
+@then("學習路線的每張卡片，章號、名稱和連結都跟側欄有章號的章一樣")
+def _route_cards(page: Page):
+    cards = [(c.locator("h3").inner_text().strip(), c.get_attribute("href"))
+             for c in page.locator("a.stage-card").all()]
+    expected = [(f"{n}. {title}", href) for n, title, href in _numbered(page)]
+    assert cards == expected, f"\n總覽卡片：{cards}\n側欄：{expected}"
 
 
 @then("側欄有章號的每一章，簡報裡都有一張介紹頁")
