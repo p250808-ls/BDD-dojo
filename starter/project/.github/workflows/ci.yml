@@ -53,18 +53,18 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          files=""
           if [ -n "$BASE" ] && git cat-file -e "$BASE" 2>/dev/null; then
             # 改到的所有檔案都交給報表，不在這裡篩選：哪些是規格（.feature、ux/ 設計檔）、
-            # 哪些是自動關卡，由報表用和守門員一模一樣的規則判斷
-            files=$(git -c core.quotepath=false diff --name-only "$BASE" HEAD | tr '\n' ' ')
+            # 哪些是自動關卡、哪些步驟變了，由報表判斷（規則和守門員一模一樣）。
+            # 一行一個檔名寫進檔案，不用空格串起來：檔名有空格（例如 ux/記帳 v2/設計.json）才不會被拆開
+            git -c core.quotepath=false diff --name-only "$BASE" HEAD > changed.txt
+            echo "base=$BASE" >> "$GITHUB_OUTPUT"
           fi
-          echo "files=$files" >> "$GITHUB_OUTPUT"
 
       - name: 中文報表
         id: report
         env:
-          CHANGED: ${{ steps.specs.outputs.files }}
+          BASE: ${{ steps.specs.outputs.base }}
           LINT: ${{ steps.lint.outcome }}
           TESTS: ${{ steps.tests.outcome }}
         run: |
@@ -74,9 +74,9 @@ jobs:
           args+=(--mutation mutants/mutmut-cicd-stats.json)
           # 覆蓋率：交給報表讀實際的數字，門檻照 pyproject.toml（只在那裡設定）
           [ -f coverage.json ] && args+=(--coverage-json coverage.json)
-          if [ -n "$CHANGED" ]; then
-            read -ra changed <<< "$CHANGED"
-            args+=(--changed "${changed[@]}")
+          if [ -n "$BASE" ] && [ -f changed.txt ]; then
+            mapfile -t changed < changed.txt
+            args+=(--changed "${changed[@]}" --base "$BASE")
           fi
           set +e
           uv run --no-project python tools/report.py "${args[@]}" > report.md

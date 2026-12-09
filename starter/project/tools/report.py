@@ -3,7 +3,7 @@
 用法：
     python tools/report.py 測試結果.json --junit 測試結果.xml [--mutation 變異統計.json]
                            [--coverage-json coverage.json] [--pyproject pyproject.toml]
-                           [--changed 檔名 ...] [--title 標題]
+                           [--changed 檔名 ...] [--base 比較的版本] [--title 標題]
 
 - 測試結果.json：pytest --cucumberjson 產生的檔案（每一句規格的結果）
 - 測試結果.xml：pytest --junitxml 產生的檔案（每個場景最後算不算通過；規格裡有句子
@@ -15,14 +15,19 @@
 - --changed：這次修改動到的所有檔案（CI 用 git diff 找出來，不先篩選）。報表自己挑出規格
   （.feature、ux/ 底下的 .json 設計檔）和自動關卡（CI 設定、pyproject、報表程式、守門員、測試設定……），
   判斷規則和守門員（.claude/hooks/guard.py）一模一樣
+- --base：這次修改是跟哪個版本比（git 的版本代號）。有給的話，報表會比對改到的步驟檔：
+  新增的句型列出來；改掉或刪掉已經存在的句型（包括它用到的共用程式被改了）特別標出來，
+  並列出用到這個句型的規格句子。兩種都只標出來，不會擋下合併
 
 結果印在畫面上；在 GitHub Actions 裡會另外寫進該次執行的摘要頁。
 """
 import argparse
+import ast
 import json
 import math
 import os
 import re
+import subprocess
 import sys
 import tomllib
 import xml.etree.ElementTree as ET
@@ -44,6 +49,133 @@ def kind(path: str) -> str:
     if GATES.search(p):
         return "關卡"
     return ""
+
+
+# ---- 步驟有變動時：比對這次修改前後的步驟檔 ----
+STEP_WORDS = {"given", "when", "then", "step"}
+KEYWORDS = re.compile(r"^\s*(假設|當|那麼|而且|並且|但是|Given|When|Then|And|But|\*)\s+(.+?)\s*$")
+
+
+def _git(root: str, *args: str) -> str | None:
+    done = subprocess.run(["git", "-c", "core.quotepath=false", *args], cwd=root, capture_output=True, text=True)
+    return done.stdout if done.returncode == 0 else None
+
+
+def _pattern(decorator: ast.expr) -> tuple[str, str] | None:
+    """@given("句型") 或 @then(parsers.re(r"句型"))：回傳（寫法, 句型）；不是步驟就回傳 None。"""
+    if not isinstance(decorator, ast.Call) or not decorator.args:
+        return None
+    func = decorator.func
+    if (func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")) not in STEP_WORDS:
+        return None
+    arg, style = decorator.args[0], "string"
+    if isinstance(arg, ast.Call) and arg.args:
+        style = arg.func.id if isinstance(arg.func, ast.Name) else getattr(arg.func, "attr", "")
+        arg = arg.args[0]
+    if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+        return style, arg.value
+    return None
+
+
+def _content(node: ast.AST) -> str:
+    """只比內容：不看名稱、註解、空白、說明文字（docstring）。"""
+    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+        body = node.body
+        if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
+                and isinstance(body[0].value.value, str):
+            body = body[1:]
+        parts = [ast.dump(d) for d in node.decorator_list] + [ast.dump(s) for s in body]
+        if not isinstance(node, ast.ClassDef):
+            parts.append(ast.dump(node.args))
+        return "\n".join(parts)
+    return ast.dump(node)
+
+
+def _names(node: ast.AST) -> set[str]:
+    """這段程式用到的名字（包括參數名稱，pytest 的 fixture 是用參數名稱接上的）。"""
+    used = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+    return used | {a.arg for a in ast.walk(node) if isinstance(a, ast.arg)}
+
+
+def _steps(source: str | None) -> tuple[dict, dict]:
+    """（步驟：{句型: (寫法, 節點)}，共用的程式：{名字: 節點}）。"""
+    steps, shared = {}, {}
+    if source is None:
+        return steps, shared
+    for node in ast.parse(source).body:
+        found = [p for d in getattr(node, "decorator_list", []) if (p := _pattern(d))]
+        for style, pattern in found:
+            steps[pattern] = (style, node)
+        if not found and isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            shared[node.name] = node
+        elif not found and isinstance(node, ast.Assign | ast.AnnAssign):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            shared.update({t.id: node for t in targets if isinstance(t, ast.Name)})
+    return steps, shared
+
+
+def _show(pattern: str) -> str:
+    """給人看的句型：會換的部分寫成「…」。"""
+    shown = re.sub(r"\(\?P<\w+>(?:[^()]|\([^()]*\))*\)|\{\w*(?::[^}]*)?\}", "…", pattern)
+    return re.sub(r"\\(.)", r"\1", shown)
+
+
+def _regex(style: str, pattern: str) -> re.Pattern:
+    if style == "re":
+        return re.compile(pattern)
+    parts = re.split(r"\{\w*(?::[^}]*)?\}", pattern) if style in ("parse", "cfparse") else [pattern]
+    return re.compile("(.+)".join(re.escape(p) for p in parts))
+
+
+def _users(root: str, style: str, pattern: str) -> list[str]:
+    """規格裡用到這個句型的句子：「`檔名` 第 N 行：那麼 ……」。"""
+    regex, rows = _regex(style, pattern), []
+    for path in (_git(root, "ls-files", "*.feature") or "").splitlines():
+        lines = (Path(root) / path).read_text(encoding="utf-8").splitlines()
+        for number, line in enumerate(lines, 1):
+            m = KEYWORDS.match(line)
+            if m and regex.fullmatch(m[2]):
+                rows.append(f"`{path}` 第 {number} 行：{line.strip()}")
+    return rows
+
+
+def step_changes(changed: list[str], base: str) -> tuple[list[str], list[str]]:
+    """（新增的句型，改掉或刪掉的句型）各自整理成報表的列。"""
+    root = (_git(".", "rev-parse", "--show-toplevel") or "").strip()
+    added: list[str] = []
+    altered: list[str] = []
+    for path in changed:
+        if not root or not path.endswith(".py"):
+            continue
+        new_file = Path(root) / path
+        old = _git(root, "show", f"{base}:{path}")
+        new = new_file.read_text(encoding="utf-8") if new_file.is_file() else None
+        if "pytest_bdd" not in (old or "") + (new or ""):
+            continue
+        (old_steps, old_shared), (new_steps, new_shared) = _steps(old), _steps(new)
+        added += [f"- 『{_show(p)}』（`{path}`）" for p in new_steps if p not in old_steps]
+        touched = {name for name, node in old_shared.items()
+                   if name not in new_shared or _content(node) != _content(new_shared[name])}
+        for pattern, (style, node) in old_steps.items():
+            if pattern not in new_steps:
+                why = "檢查被刪掉了"
+            elif _content(node) != _content(new_steps[pattern][1]):
+                why = "檢查方式被改了"
+            else:
+                used, todo = set(), _names(node)
+                while todo:
+                    name = todo.pop()
+                    if name in old_shared and name not in used:
+                        used.add(name)
+                        todo |= _names(old_shared[name])
+                hit = sorted(used & touched)
+                if not hit:
+                    continue
+                why = "、".join(f"共用的「{name}」被改了" for name in hit)
+            users = _users(root, style, pattern)
+            altered.append(f"- 『{_show(pattern)}』：{why}（`{path}`）")
+            altered += [f"  - 用到它的規格：{u}" for u in users] or ["  - 規格裡目前沒有句子用到它"]
+    return added, altered
 
 
 def explain(error: str) -> str:
@@ -114,6 +246,7 @@ def build(
     skipped: list[str] | None = None,
     mutation_missing: bool = False,
     fail_under: float = 100,
+    steps: tuple[list[str], list[str]] = ([], []),
 ) -> tuple[str, bool]:
     skipped = skipped or []
     changed_specs = [p for p in changed if kind(p) == "規格"]
@@ -219,6 +352,19 @@ def build(
         out += [f"- `{p}`" for p in changed_gates]
         out.append("")
 
+    added_steps, altered_steps = steps
+    if altered_steps:
+        out += ["### ⚠️ 這次修改改到了已經存在的步驟", "",
+                "步驟決定規格裡的一句話要怎麼檢查。下面這些句型的檢查方式變了，等於改了這些規格句子的檢查方式。"
+                "請打開「Files changed」確認是你同意的（只標出來，不會擋下合併）：", ""]
+        out += altered_steps
+        out.append("")
+
+    if added_steps:
+        out += ["### 📝 這次修改新增了步驟", "", "新增的句型（列出來給你看，不用特別處理）：", ""]
+        out += added_steps
+        out.append("")
+
     out += sections
     if guard_lines:
         out += ["### 防止「改 A 壞 B」的自動檢查", "", "| 檢查 | 結果 |", "|---|---|", *guard_lines, ""]
@@ -243,6 +389,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--coverage-json")
     ap.add_argument("--pyproject", default="pyproject.toml")
     ap.add_argument("--changed", nargs="*", default=[])
+    ap.add_argument("--base")
     ap.add_argument("--title", default="測試報表")
     args = ap.parse_args(argv)
 
@@ -253,12 +400,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.mutation and not mutation_missing:
         mutation = json.loads(Path(args.mutation).read_text(encoding="utf-8"))
     failures = junit_failures(args.junit)
+    changed = [p for p in args.changed if p]
     coverage = args.coverage
     if args.coverage_json:
         coverage = json.loads(Path(args.coverage_json).read_text(encoding="utf-8"))["totals"]["percent_covered"]
-    text, ok = build(results, failures, mutation, coverage, [p for p in args.changed if p], args.title,
+    text, ok = build(results, failures, mutation, coverage, changed, args.title,
                      skipped=junit_skipped(args.junit), mutation_missing=mutation_missing,
-                     fail_under=read_fail_under(args.pyproject))
+                     fail_under=read_fail_under(args.pyproject),
+                     steps=step_changes(changed, args.base) if args.base else ([], []))
 
     print(text)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
