@@ -118,3 +118,62 @@ def _ci_passes_all(ci):
     assert "--changed-specs" not in text and "--changed-gates" not in text, "CI 還在自己分規格和關卡"
     assert re.search(r"args\+=\(--changed ", text), "CI 沒有把改到的檔案交給報表（--changed）"
 
+
+@when(parsers.re(r"數出「(?P<folder>[^」]+)」裡一共有幾個場景"))
+def _scenarios_in_one(found, folder):
+    files = sorted((ROOT / folder).rglob("*.feature"))
+    found["scenarios"] = sum(_count_scenarios(f.read_text(encoding="utf-8")) for f in files)
+
+
+@then("簡報每一處提到 E2E 場景數的地方都跟它一樣")
+def _deck_e2e(found):
+    deck = (ROOT / "site" / "deck" / "index.html").read_text(encoding="utf-8")
+    said = [n for line in deck.splitlines() if "E2E" in line for n in re.findall(r"(\d+) 個[^，。<]{0,8}場景", line)]
+    assert said, "簡報裡找不到 E2E 的場景數"
+    real = found["scenarios"]
+    assert all(int(n) == real for n in said), f"簡報寫 {said} 個，E2E 規格裡實際有 {real} 個"
+
+
+def _verdicts() -> set[str]:
+    """中文報表實際會寫的兩種結論（拿掉粗體記號）。"""
+    report = _load("report", ROOT / "practice" / "tools" / "report.py")
+    ok = {"name": "f", "uri": "f.feature", "elements": [
+        {"id": "a", "name": "a", "steps": [{"name": "x", "keyword": "當", "result": {"status": "passed"}}]}]}
+    bad = {"name": "f", "uri": "f.feature", "elements": [
+        {"id": "a", "name": "a", "steps": [{"name": "x", "keyword": "當", "result": {"status": "failed",
+                                                                                   "error_message": "E x"}}]}]}
+    out = set()
+    for results in ([ok], [bad]):
+        text, _ = report.build(results, {}, None, None, [], "t")
+        out.add(next(line for line in text.splitlines() if line.startswith(("✅", "❌"))).replace("**", ""))
+    return out
+
+
+@then(parsers.re(r"「(?P<path>.+)」裡每一句「能不能合併」的結論，都是中文報表實際會寫的結論"))
+def _same_verdicts(path):
+    verdicts = _verdicts()
+    # 範例報表寫在反引號裡（run: `✅ ……`），取反引號後面的文字
+    lines = [ln.split("`")[-1].strip() for ln in (ROOT / path).read_text(encoding="utf-8").splitlines()]
+    said = [ln for ln in lines if ln.startswith(("✅", "❌")) and "合併" in ln]
+    assert said, f"{path} 裡找不到結論"
+    wrong = [ln for ln in said if ln not in verdicts]
+    assert not wrong, f"這些結論跟報表寫的不一樣：{wrong}；報表實際寫的是：{sorted(verdicts)}"
+
+
+@when(parsers.re(r"讀出第 4 章教的分支保護「Required approvals」要設幾個"))
+def _approvals(found):
+    page = (ROOT / "site" / "stage3.html").read_text(encoding="utf-8")
+    m = re.search(r"Required approvals 設 (\d+)", page)
+    assert m, "第 4 章找不到 Required approvals 的設定"
+    found["approvals"] = int(m[1])
+
+
+@then("設的是 0 個時，網站每一頁都沒有說合併前要有人核准")
+def _no_approval_claim(found):
+    if found["approvals"]:
+        return
+    pages = sorted((ROOT / "site").rglob("*.html")) + sorted((ROOT / "site").rglob("*.js"))
+    wrong = [f"{p.relative_to(ROOT)}：{m[0]}" for p in pages
+             for m in re.finditer(r"[^。<>]*核准[^。<>]*合併[^。<>]*", p.read_text(encoding="utf-8"))]
+    assert not wrong, "第 4 章教的是 Required approvals 設 0，這些地方卻說合併要有人核准：" + str(wrong)
+
