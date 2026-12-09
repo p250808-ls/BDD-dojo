@@ -45,6 +45,8 @@
 4. 測試不可以連真的外部服務（資料庫、LINE、網路、電腦時鐘）：用假的物件，日期由規格的「假設 今天是……」決定。
 5. 每次改完跑全部檢查，並把中文報表貼給使用者（見下方指令）。只說「測試通過了」不夠，要給報表。
 6. 推上 GitHub、開 PR；PR 說明用白話寫「這次新增或改變了哪些行為、對應哪些場景」。
+7. **合併由使用者決定**：使用者說要合併才合併，不要自己決定合併。
+8. 合併後確認 main 上的「部署網站」和「上線後冒煙測試」都綠了，再跟使用者回報。
 
 ## 指令（都在 `practice/` 底下執行）
 
@@ -69,7 +71,15 @@ uv run --group dev pytest exercises                                 # 練習題�
 - `practice/ledger/`：記帳範例程式（你的）
 - `practice/tools/report.py`：中文報表（關卡的一部分）
 - `.github/workflows/ci.yml`：全部檢查通過、而且是 main，才部署；部署後冒煙測試
-- `starter/`：新專案起手包（`global/` 給使用者電腦、`project/` 給新專案）。改了守門員、報表或 CI 時，記得同步這裡的副本；CI 的 starter 工作會檢查它能跑。
+- `starter/`：新專案起手包（`global/` 給使用者電腦、`project/` 給新專案）。改了守門員、報表或 CI 時，記得同步這裡的副本；
+  CI 的 starter 工作會檢查它能跑，`practice/specs/專案一致.feature` 會檢查守門員和報表的副本跟主程式一模一樣。
 - `site/ux.html`＋`site/assets/ux-designer.js`：拖拉式設計工作台（第 1 章）；改了它要跑 E2E。
 - `site/`：純靜態網站（HTML／CSS／原生 JS 模組），不引入外部 CDN 或套件。改了檢查器或步驟元件，要跑 E2E。
 - 使用者還沒做完練習前，不要主動引用 `practice/solutions/` 的內容。
+
+## 踩過的坑
+
+- CI 裡用 git 列出中文檔名時要加 `-c core.quotepath=false`，否則路徑會變成 `\346\226...` 這種跳脫字元，比對不到檔案。
+- repo 是私人的：CI 的部署工作要有 `permissions: contents: read` 才下載得到程式碼，不要拿掉。
+- 設計工作台預設是引導模式；拖拉、點畫布上的元件只有自由模式才有，E2E 步驟要先切到自由模式（`practice/e2e/test_網站.py` 的 `_free_mode`）。
+- 網站內建簡報 `site/deck/index.html` 是使用者放在 claude.ai 上的面試簡報（Slides）的複本：改了這裡，要提醒使用者同步那一份。
