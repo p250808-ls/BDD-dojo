@@ -17,7 +17,7 @@ scenarios("網站.feature")
 
 CHAPTERS = {
     "作品簡介": "intro.html", "總覽": "index.html", "寫規格": "stage1.html", "設計使用體驗": "ux.html",
-    "對 AI 說什麼": "claude.html", "部署與上線後檢查": "stage4.html",
+    "對 AI 說什麼": "claude.html", "練習素材": "practice.html", "部署與上線後檢查": "stage4.html",
 }
 PAGES = [
     "intro", "deck/index", "index", "ux", "stage1", "stage2", "stage3", "stage4",
