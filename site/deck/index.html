@@ -413,7 +413,10 @@ const slides=[...document.querySelectorAll('#canvas>section')];
 const canvas=document.getElementById('canvas');
 const count=document.getElementById('count');
 const prev=document.getElementById('prev'),next=document.getElementById('next');
-let i=Math.min(Math.max(parseInt(location.hash.slice(1),10)-1||0,0),slides.length-1);
+// 嵌在作品簡介裡時，網址沒有頁數；改把翻到第幾頁記在這個分頁（重新整理還在，關掉分頁就忘記）
+const embedded=window.top!==window.self,SLIDE_KEY='bdd-dojo:deck-slide';
+const remembered=()=>{try{return embedded?sessionStorage.getItem(SLIDE_KEY):null}catch{return null}};
+let i=Math.min(Math.max(parseInt(location.hash.slice(1)||remembered(),10)-1||0,0),slides.length-1);
 function fit(){
   const box=document.querySelector('.viewer').getBoundingClientRect();
   const s=Math.min(box.width/1920,box.height/1080);
@@ -426,6 +429,7 @@ function show(n){
   count.textContent=`${i+1} / ${slides.length}`;
   prev.disabled=i===0;next.disabled=i===slides.length-1;
   history.replaceState(null,'','#'+(i+1));
+  if(embedded)try{sessionStorage.setItem(SLIDE_KEY,String(i+1))}catch{}
 }
 prev.addEventListener('click',()=>show(i-1));
 next.addEventListener('click',()=>show(i+1));
