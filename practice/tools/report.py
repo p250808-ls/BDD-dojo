@@ -3,7 +3,7 @@
 用法：
     python tools/report.py 測試結果.json --junit 測試結果.xml [--mutation 變異統計.json]
                            [--coverage-json coverage.json] [--pyproject pyproject.toml]
-                           [--changed-specs 檔名 ...] [--changed-gates 檔名 ...] [--title 標題]
+                           [--changed 檔名 ...] [--title 標題]
 
 - 測試結果.json：pytest --cucumberjson 產生的檔案（每一句規格的結果）
 - 測試結果.xml：pytest --junitxml 產生的檔案（每個場景最後算不算通過；規格裡有句子
@@ -12,8 +12,9 @@
 - --coverage-json：pytest --cov-report=json:coverage.json 產生的檔案（這次實際量到的覆蓋率）
 - --pyproject：覆蓋率門檻（[tool.coverage.report] fail_under）從這裡讀，只在一個地方設定
 - --coverage：直接給覆蓋率數字（舊用法，門檻一樣從 pyproject.toml 讀）
-- --changed-specs：這次修改動到的 .feature 檔（由 CI 用 git diff 找出來）
-- --changed-gates：這次修改動到的自動關卡檔案（CI 設定、pyproject、報表程式、守門員、測試設定……）
+- --changed：這次修改動到的所有檔案（CI 用 git diff 找出來，不先篩選）。報表自己挑出規格
+  （.feature、ux/ 底下的 .json 設計檔）和自動關卡（CI 設定、pyproject、報表程式、守門員、測試設定……），
+  判斷規則和守門員（.claude/hooks/guard.py）一模一樣
 
 結果印在畫面上；在 GitHub Actions 裡會另外寫進該次執行的摘要頁。
 """
@@ -26,6 +27,23 @@ import sys
 import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+# ---- 哪些檔案是規格或關卡：和守門員（.claude/hooks/guard.py）一模一樣，路徑先轉小寫、反斜線換成 / ----
+SPEC = re.compile(r"(\.feature$|(^|/)ux/.+\.json$)")
+TEST_CONFIG = r"\.coveragerc|\.?pytest\.ini|setup\.cfg|tox\.ini|conftest\.py"
+GATES = re.compile(
+    r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|claude\.md$|(" + TEST_CONFIG + r")$)"
+)
+
+
+def kind(path: str) -> str:
+    """這個檔案是「規格」、「關卡」，還是一般檔案（空字串）。"""
+    p = path.replace("\\", "/").lower()
+    if SPEC.search(p):
+        return "規格"
+    if GATES.search(p):
+        return "關卡"
+    return ""
 
 
 def explain(error: str) -> str:
@@ -91,15 +109,15 @@ def build(
     failures: dict[str, str],
     mutation: dict | None,
     coverage: float | None,
-    changed_specs: list[str],
+    changed: list[str],
     title: str,
     skipped: list[str] | None = None,
     mutation_missing: bool = False,
     fail_under: float = 100,
-    changed_gates: list[str] | None = None,
 ) -> tuple[str, bool]:
     skipped = skipped or []
-    changed_gates = changed_gates or []
+    changed_specs = [p for p in changed if kind(p) == "規格"]
+    changed_gates = [p for p in changed if kind(p) == "關卡"]
     out: list[str] = []
     failed_total = 0
     passed_total = 0
@@ -146,6 +164,11 @@ def build(
         guards_ok = False
         guard_lines.append("| ❌ 變異測試 | **變異測試沒有跑完**（中途出錯，沒有產生完整的統計）："
                            "不知道改壞程式時測試抓不抓得到 |")
+    elif mutation is not None and total == 0:
+        # 一次都沒改壞（例如統計檔是空的、或沒有程式可以改）：沒有真的檢查到，不能算通過
+        guards_ok = False
+        guard_lines.append("| ❌ 變異測試 | **變異測試一次都沒有把程式改壞**：沒有真的檢查到"
+                           "「改壞程式時測試抓不抓得到」，請 AI 查明原因 |")
     elif mutation is not None:
         ok = survived == 0 and no_tests == 0
         guards_ok &= ok
@@ -219,8 +242,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--coverage", type=float)
     ap.add_argument("--coverage-json")
     ap.add_argument("--pyproject", default="pyproject.toml")
-    ap.add_argument("--changed-specs", nargs="*", default=[])
-    ap.add_argument("--changed-gates", nargs="*", default=[])
+    ap.add_argument("--changed", nargs="*", default=[])
     ap.add_argument("--title", default="測試報表")
     args = ap.parse_args(argv)
 
@@ -234,10 +256,9 @@ def main(argv: list[str] | None = None) -> int:
     coverage = args.coverage
     if args.coverage_json:
         coverage = json.loads(Path(args.coverage_json).read_text(encoding="utf-8"))["totals"]["percent_covered"]
-    text, ok = build(results, failures, mutation, coverage, [p for p in args.changed_specs if p], args.title,
+    text, ok = build(results, failures, mutation, coverage, [p for p in args.changed if p], args.title,
                      skipped=junit_skipped(args.junit), mutation_missing=mutation_missing,
-                     fail_under=read_fail_under(args.pyproject),
-                     changed_gates=[p for p in args.changed_gates if p])
+                     fail_under=read_fail_under(args.pyproject))
 
     print(text)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")

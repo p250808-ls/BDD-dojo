@@ -48,28 +48,23 @@ jobs:
           uv run --group dev --group mutation mutmut run
           uv run --group mutation mutmut export-cicd-stats
 
-      - name: 找出這次改到的規格
+      - name: 找出這次改到的檔案
         id: specs
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           files=""
-          gates=""
           if [ -n "$BASE" ] && git cat-file -e "$BASE" 2>/dev/null; then
-            files=$(git -c core.quotepath=false diff --name-only "$BASE" HEAD -- '*.feature' | tr '\n' ' ')
-            # 自動關卡：決定「什麼才算通過」的檔案（和守門員保護的範圍一樣）
-            gates=$(git -c core.quotepath=false diff --name-only "$BASE" HEAD \
-              | grep -iE '(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|claude\.md$|\.coveragerc$|\.?pytest\.ini$|setup\.cfg$|tox\.ini$|conftest\.py$)' \
-              | tr '\n' ' ' || true)
+            # 改到的所有檔案都交給報表，不在這裡篩選：哪些是規格（.feature、ux/ 設計檔）、
+            # 哪些是自動關卡，由報表用和守門員一模一樣的規則判斷
+            files=$(git -c core.quotepath=false diff --name-only "$BASE" HEAD | tr '\n' ' ')
           fi
           echo "files=$files" >> "$GITHUB_OUTPUT"
-          echo "gates=$gates" >> "$GITHUB_OUTPUT"
 
       - name: 中文報表
         id: report
         env:
           CHANGED: ${{ steps.specs.outputs.files }}
-          GATES: ${{ steps.specs.outputs.gates }}
           LINT: ${{ steps.lint.outcome }}
           TESTS: ${{ steps.tests.outcome }}
         run: |
@@ -81,11 +76,7 @@ jobs:
           [ -f coverage.json ] && args+=(--coverage-json coverage.json)
           if [ -n "$CHANGED" ]; then
             read -ra changed <<< "$CHANGED"
-            args+=(--changed-specs "${changed[@]}")
-          fi
-          if [ -n "$GATES" ]; then
-            read -ra gates <<< "$GATES"
-            args+=(--changed-gates "${gates[@]}")
+            args+=(--changed "${changed[@]}")
           fi
           set +e
           uv run --no-project python tools/report.py "${args[@]}" > report.md
