@@ -2,7 +2,7 @@
 // 把元件拖進手機畫面、為每個畫面設計五種狀態、把按鈕拉到目的地串起流程；
 // 自動產生文案表、UX 檢查與中文畫面規格（Gherkin 草稿）。內容只存在這台電腦的瀏覽器裡。
 
-import { TYPES, TAGS, guessType, kindsOf, key, tagOf, noteOf as situationNote, checkName, checkMessage, badExample, defaultChecks, ownCheck, checkSentences, EXAMPLES, placeholderOf, trialValue, runTrial } from "./ux-situations.js";
+import { TYPES, TAGS, guessType, kindsOf, key, tagOf, noteOf as situationNote, checkName, checkMessage, badExample, defaultChecks, ownCheck, checkSentences, EXAMPLES, placeholderOf, trialValue, runTrial, decisionOf, choiceOf } from "./ux-situations.js";
 
 const STORE = "bdd-dojo:ux-design";
 const MODE_STORE = "bdd-dojo:ux-mode";
@@ -239,6 +239,7 @@ export function normalizeNote(n) {
         if (name && String(c.msg || "").trim()) x = ownCheck(field, name, String(c.bad || ""), String(c.msg));
       } else if (fields.some((f) => f.name === c.field && kindsOf(f.type).includes(c.kind))) {
         x = { field: c.field, kind: c.kind };
+        if (decisionOf(x) && c.choice) { x.choice = String(c.choice); x.choice = choiceOf(x); }
       }
       if (x && !seen.has(key(x))) { seen.add(key(x)); out.push(x); }
     }
@@ -794,6 +795,18 @@ export function mount(root) {
     refreshLive();
   }
 
+  // 須決定的狀況：選一個答案，名稱、提示、規格和試跑都會照它走
+  function decideView(c, name) {
+    const d = decisionOf(c);
+    if (!d) return null;
+    return h("label", { class: "ux-n-decide" },
+      h("span", { text: "你的決定：" }),
+      h("select", {
+        "aria-label": `「${name}」的決定`,
+        onchange: (e) => { c.choice = e.target.value; commit(`「${name}」決定：${e.target.selectedOptions[0].textContent}`); },
+      }, d.options.map(([v, label]) => h("option", { value: v, selected: choiceOf(c) === v, text: label }))));
+  }
+
   function renderNote() {
     const box = $(".ux-note");
     if (!box) return;
@@ -838,7 +851,7 @@ export function mount(root) {
       h("div", { class: "ux-n-checks", "data-testid": "ux-note-checks" }, checks.length ? checks.map((c, i) => {
         const name = checkName(c);
         return h("div", { class: "ux-n-check" },
-          h("div", { class: "ux-n-body" }, h("div", {}, tag(c), h("span", { class: "ux-n-name", text: `${i + 1}. ${name}` })), ...detail(c)),
+          h("div", { class: "ux-n-body" }, h("div", {}, tag(c), h("span", { class: "ux-n-name", text: `${i + 1}. ${name}` })), ...detail(c), decideView(c, name)),
           mini("↑", `上移檢查「${name}」`, () => { if (moveItem(checks, i, i - 1)) commit("已調整檢查順序"); }, { disabled: i === 0 }),
           mini("↓", `下移檢查「${name}」`, () => { if (moveItem(checks, i, i + 1)) commit("已調整檢查順序"); }, { disabled: i === checks.length - 1 }),
           h("button", {

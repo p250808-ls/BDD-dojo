@@ -37,7 +37,7 @@ export const KINDS = {
     (f) => `${f}請照「2026/12/09」的格式填`),
   noday: kind("是不存在的日子", "miss", "格式對了，但沒有這一天。", "2026/02/30",
     (f) => `${f}沒有這一天，請再確認`),
-  future: kind("是未來的日子", "decide", "記帳不能是未來，預約不能是過去：要依用途決定。", "2099/01/01",
+  future: kind("是未來的日子", "decide", "要依用途決定：記帳選「不能是未來」，預約選「不能是過去」。", "2099/01/01",
     (f) => `${f}不能是未來的日子`),
   badtime: kind("格式不對", "common", "下午 2 點、2:30pm 都不收，只收 24 小時制。", "下午2點",
     (f) => `${f}請照「14:30」的格式填`),
@@ -48,6 +48,26 @@ export const KINDS = {
   nopick: kind("沒選", "common", "下拉選單還停在「請選擇」。", "請選擇",
     (f) => `請選擇${f}`, (f) => `「${f}」沒有選`),
 };
+
+// 須決定的狀況：設計者自己選答案，名稱、提示、規格和試跑都照選的答案
+export const DECISIONS = {
+  long: {
+    def: "50",
+    options: [["20", "最多 20 個字"], ["50", "最多 50 個字"], ["100", "最多 100 個字"], ["200", "最多 200 個字"]],
+  },
+  future: {
+    def: "future",
+    options: [["future", "不能是未來"], ["past", "不能是過去"]],
+  },
+};
+export const decisionOf = (c) => DECISIONS[c.kind];
+export function choiceOf(c) {
+  const d = DECISIONS[c.kind];
+  if (!d) return null;
+  return d.options.some(([v]) => v === c.choice) ? c.choice : d.def;
+}
+const longLimit = (c) => Number(choiceOf(c));
+const isPast = (c) => c.kind === "future" && choiceOf(c) === "past";
 
 const BY_TYPE = {
   text: ["empty", "blank", "long"],
@@ -85,9 +105,23 @@ const isOwn = (c) => c.kind === "own";
 export const key = (c) => `${c.field}|${c.kind}${isOwn(c) ? `|${c.name}` : ""}`;
 export const tagOf = (c) => (isOwn(c) ? "own" : KINDS[c.kind].tag);
 export const noteOf = (c) => (isOwn(c) ? "清單裡沒有、你自己想到的狀況。" : KINDS[c.kind].note);
-export const checkName = (c) => (isOwn(c) ? `${c.field}${c.name}` : `${c.field}${KINDS[c.kind].name}`);
-export const checkMessage = (c) => (isOwn(c) ? c.msg : KINDS[c.kind].msg(c.field));
-export const badExample = (c) => (isOwn(c) ? c.bad : KINDS[c.kind].bad);
+export function checkName(c) {
+  if (isOwn(c)) return `${c.field}${c.name}`;
+  if (isPast(c)) return `${c.field}是過去的日子`;
+  return `${c.field}${KINDS[c.kind].name}`;
+}
+export function checkMessage(c) {
+  if (isOwn(c)) return c.msg;
+  if (c.kind === "long") return `${c.field}最多 ${longLimit(c)} 個字`;
+  if (isPast(c)) return `${c.field}不能是過去的日子`;
+  return KINDS[c.kind].msg(c.field);
+}
+export function badExample(c) {
+  if (isOwn(c)) return c.bad;
+  if (c.kind === "long") return `（${longLimit(c) + 1} 個字）`;
+  if (isPast(c)) return "2000/01/01";
+  return KINDS[c.kind].bad;
+}
 
 // 加欄位時預設要檢查的狀況：這個類型常見的全部都要，不需要的再拿掉
 export function defaultChecks(field) {
@@ -98,7 +132,8 @@ export function defaultChecks(field) {
 export function checkSentences(c, where) {
   let when;
   if (isOwn(c)) when = c.bad ? (c.field ? `在「${c.field}」輸入「${c.bad}」` : `輸入「${c.bad}」`) : `發生「${checkName(c)}」`;
-  else when = KINDS[c.kind].when ? KINDS[c.kind].when(c.field) : `在「${c.field}」輸入「${KINDS[c.kind].bad}」`;
+  else if (c.kind === "long") when = `在「${c.field}」輸入 ${longLimit(c) + 1} 個字`;
+  else when = KINDS[c.kind].when ? KINDS[c.kind].when(c.field) : `在「${c.field}」輸入「${badExample(c)}」`;
   return [
     where,
     ["而且", "其他欄位都照正常填好"],
@@ -121,6 +156,8 @@ export const placeholderOf = (type) => `例如：${EXAMPLES[type] || ""}`;
 const TRIAL = { empty: "", nopick: "", blank: "   ", long: "字".repeat(60) };
 export function trialValue(c) {
   if (c.kind === "own") return c.bad;
+  if (c.kind === "long") return "字".repeat(longLimit(c) + 1);
+  if (isPast(c)) return "2000/01/01";
   return c.kind in TRIAL ? TRIAL[c.kind] : KINDS[c.kind].bad;
 }
 
@@ -140,7 +177,7 @@ export function hits(c, raw, today = new Date()) {
   switch (c.kind) {
     case "empty": case "nopick": return v === "";
     case "blank": return v !== "" && t === "";
-    case "long": return t.length > 50;
+    case "long": return [...t].length > longLimit(c);
     case "nan": return t !== "" && num === null;
     case "neg": return num !== null && num <= 0;
     case "big": return num !== null && num >= 100000;
@@ -149,8 +186,9 @@ export function hits(c, raw, today = new Date()) {
     case "noday": return /^\d{4}\/\d{1,2}\/\d{1,2}$/.test(t) && !realDate(t);
     case "future": {
       const d = realDate(t);
-      const end = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59);
-      return !!d && d > end;
+      if (!d) return false;
+      if (isPast(c)) return d < new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      return d > new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59);
     }
     case "badtime": return t !== "" && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(t);
     case "digits": return t !== "" && t.replace(/[-\s]/g, "").length !== 10;
