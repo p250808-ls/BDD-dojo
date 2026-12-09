@@ -143,6 +143,25 @@
       | git cherry-pick abc1234                                                       |
       | git checkout -f 其他分支                                                      |
       | git --work-tree . stash                                                       |
+      | ls practice/specs \| xargs rm                                                 |
+      | cd practice/specs && ls \| xargs rm                                           |
+      | find practice/specs -type f \| xargs sed -i s/1/2/                            |
+      | find practice/specs -type f -print0 \| xargs -0 rm                            |
+      | git ls-files practice/specs \| xargs rm                                       |
+      | printf '%s\\n' practice/specs/* \| xargs rm                                   |
+      | grep -rl 場景 practice/specs \| xargs sed -i s/1/2/                             |
+      | find practice/specs -type f \| while read -r f; do sed -i s/1/2/ "$f"; done   |
+      | for f in $(ls practice/specs); do rm "practice/specs/$f"; done                |
+      | rm $(find practice/specs -type f)                                             |
+      | ls practice/specs \| parallel rm                                              |
+      | find practice/specs -type f \| sh -c 'xargs rm'                               |
+      | ls practice/specs \| sed 's/^/rm practice\\/specs\\//' \| sh                  |
+      | ls practice/specs \| while read f; do rm "practice/specs/$f"; done            |
+      | cd practice/specs && ls \| while read f; do rm "$f"; done                     |
+      | while read f; do rm "$f"; done < <(ls practice/specs)                         |
+      | cd practice/specs && for f in $(ls); do rm "$f"; done                         |
+      | rm `ls -d practice/specs/*`                                                   |
+      | find practice/specs -type f -exec rm {} +                                     |
 
   場景大綱: 跑測試時把結果檔寫到規格或關卡上，要先問人
     當 AI 要執行指令「<指令>」
@@ -184,6 +203,12 @@
       | rm -rf practice/mutants practice/.pytest_cache                                                                                   |
       | git switch main                                                                                                                  |
       | git pull origin main                                                                                                             |
+      | ls practice/specs \| wc -l                                                                                                       |
+      | grep -rn 場景 practice/specs \| head -20                                                                                           |
+      | find practice/specs -name '*.feature' \| wc -l                                                                                   |
+      | git ls-files practice/specs \| head                                                                                              |
+      | grep -rl 場景 practice/specs \| xargs grep -c 假設                                                                                   |
+      | for f in practice/specs/*.feature; do echo "$f"; done                                                                            |
 
   場景大綱: 改網站程式，照常放行
     當 AI 要寫入「<檔案>」
