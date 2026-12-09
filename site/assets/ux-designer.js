@@ -2,6 +2,8 @@
 // 把元件拖進手機畫面、為每個畫面設計五種狀態、把按鈕拉到目的地串起流程；
 // 自動產生文案表、UX 檢查與中文畫面規格（Gherkin 草稿）。內容只存在這台電腦的瀏覽器裡。
 
+import { TYPES, TAGS, KINDS, guessType, kindsOf, key, checkName, checkMessage, badExample, suggestions, checkSentences } from "./ux-situations.js";
+
 const STORE = "bdd-dojo:ux-design";
 const MODE_STORE = "bdd-dojo:ux-mode";
 const STEP_STORE = "bdd-dojo:ux-step";
@@ -63,7 +65,12 @@ export function newScreen(name) {
 }
 export function blankDesign() {
   const s = newScreen("第一個畫面");
-  return { v: 1, title: "我的功能", screens: [s] };
+  return { v: 1, title: "我的功能", screens: [s], note: blankNote() };
+}
+
+// 筆記模式：要記下哪些東西（欄位）、要排除的狀況（檢查，照順序）、標成不需要的狀況
+export function blankNote() {
+  return { fields: [], checks: [], dismissed: [] };
 }
 
 export function exampleDesign() {
@@ -81,7 +88,12 @@ export function exampleDesign() {
   list.states.空的 = [t("本月支出"), part("text", { text: "這個月還沒有記錄，按下方按鈕新增第一筆" }), btn("新增一筆", add)];
   list.states.載入中 = [t("本月支出"), msg("載入中…", "info")];
   list.states.錯誤 = [t("本月支出"), msg("讀不到資料，請稍後再試", "error"), btn("重試", list)];
-  return { v: 1, title: "記帳：新增與查看支出", screens: [add, list] };
+  const note = {
+    fields: [{ name: "品名", type: "text" }, { name: "單價", type: "num" }, { name: "數量", type: "int" }],
+    checks: [{ field: "品名", kind: "empty" }, { field: "單價", kind: "empty" }, { field: "數量", kind: "frac" }],
+    dismissed: [],
+  };
+  return { v: 1, title: "記帳：新增與查看支出", screens: [add, list], note };
 }
 
 // 引導模式第 4 步的「建議的內容」：從這個畫面「正常」時的樣子改出來，使用者再改成自己的話
@@ -230,7 +242,38 @@ export function featureText(design) {
       L.push("");
     }
   }
+  const checks = (design.note || blankNote()).checks;
+  if (checks.length) {
+    // 筆記模式的檢查：照檢查清單的順序，每一項一個場景
+    const form = design.screens.find((s) => s.states.正常.some((c) => c.type === "input" || c.type === "select"));
+    const where = form ? ["假設", `在「${form.name}」畫面`] : ["假設", `打開「${design.title || "畫面與流程"}」`];
+    L.push("  # 要排除的狀況（筆記模式的檢查清單，照順序）");
+    L.push("");
+    for (const c of checks) {
+      L.push(`  場景: ${checkName(c)}`);
+      checkSentences(c, where).forEach(([kw, text]) => L.push(sentence(kw, text)));
+      L.push("");
+    }
+  }
   return L.join("\n").trimEnd() + "\n";
+}
+
+// 筆記模式的資料：欄位名稱不重複、類型認得；檢查要對得上欄位和類型
+export function normalizeNote(n) {
+  const note = n && typeof n === "object" ? n : {};
+  const fields = [];
+  for (const f of Array.isArray(note.fields) ? note.fields : []) {
+    const name = String((f && f.name) || "").trim();
+    if (!name || fields.some((x) => x.name === name)) continue;
+    fields.push({ name, type: TYPES[f.type] ? f.type : "text" });
+  }
+  const fits = (c) => c && fields.some((f) => f.name === c.field && kindsOf(f.type).includes(c.kind));
+  const checks = [];
+  for (const c of Array.isArray(note.checks) ? note.checks : []) {
+    if (fits(c) && !checks.some((x) => key(x) === key(c))) checks.push({ field: c.field, kind: c.kind });
+  }
+  const dismissed = (Array.isArray(note.dismissed) ? note.dismissed : []).map(String);
+  return { fields, checks, dismissed };
 }
 
 // ---------- 畫面 ----------
@@ -268,6 +311,7 @@ export function normalize(d) {
         .filter((c) => c && PARTS[c.type])
         .map((c) => ({ ...c, id: String(c.id || uid("c")), text: String(c.text ?? "") }))])),
     })),
+    note: normalizeNote(d.note),
   };
 }
 
@@ -290,7 +334,7 @@ export function mount(root) {
     const n = Number(localStorage.getItem(STEP_STORE));
     if (Number.isInteger(n) && n >= 1 && n <= GUIDE_STEPS.length) savedStep = n;
   } catch { /* 讀不到就用預設 */ }
-  const ui = { active: {}, selected: null, tab: "check", mode: savedMode === "free" ? "free" : "guide", step: savedStep, focus: null, q: 0 };
+  const ui = { active: {}, selected: null, tab: "check", mode: ["free", "note"].includes(savedMode) ? savedMode : "guide", step: savedStep, focus: null, q: 0 };
   // 即時規格：記住上一次的規格，比出這次多了、少了哪幾句
   const live = { lines: null, ops: [] };
   const $ = (sel) => root.querySelector(sel);
@@ -635,6 +679,7 @@ export function mount(root) {
       onclick: () => { design.screens.push(newScreen(`畫面 ${design.screens.length + 1}`)); commit("已新增畫面"); },
     }));
     renderGuide();
+    renderNote();
     const props = $(".ux-props-body");
     props.innerHTML = "";
     props.append(propsView());
@@ -845,6 +890,121 @@ export function mount(root) {
       h("div", { class: "ux-g-nav" },
         h("button", { type: "button", class: "btn", text: "上一步", disabled: ui.step === 1, onclick: () => { ui.step -= 1; render(); } }),
         ui.step < GUIDE_STEPS.length ? h("button", { type: "button", class: "btn primary next", text: "下一步", onclick: () => { ui.step += 1; render(); } }) : null));
+  }
+
+  // ---- 筆記模式 ----
+  // 先想「要記下哪些東西」，再列出容易出錯、要排除的狀況；每一項檢查都會變成規格裡的一個場景
+  function noteOf() {
+    if (!design.note) design.note = blankNote();
+    return design.note;
+  }
+  function renameField(f, name) {
+    const note = noteOf();
+    if (!name || name === f.name || note.fields.some((x) => x.name === name)) return false;
+    const old = f.name;
+    f.name = name;
+    note.checks.forEach((c) => { if (c.field === old) c.field = name; });
+    note.dismissed = note.dismissed.map((k) => (k.startsWith(`${old}|`) ? `${name}|${k.slice(old.length + 1)}` : k));
+    return true;
+  }
+  const mini = (text, label, onclick, extra = {}) => h("button", { type: "button", class: "ux-mini", text, "aria-label": label, onclick, ...extra });
+
+  function noteFieldRow(f, i, fields) {
+    const note = noteOf();
+    return h("div", { class: "ux-n-field" },
+      h("input", {
+        value: f.name, "aria-label": `欄位 ${i + 1} 的名稱`,
+        oninput: (e) => { if (renameField(f, e.target.value.trim())) { save(); refreshOutputs(); } },
+        onchange: (e) => { e.target.value = f.name; commitSoon("已改欄位名稱"); },
+      }),
+      h("select", {
+        "aria-label": `「${f.name}」的類型`,
+        onchange: (e) => {
+          f.type = e.target.value;
+          note.checks = note.checks.filter((c) => c.field !== f.name || kindsOf(f.type).includes(c.kind));
+          commit(`「${f.name}」改成${TYPES[f.type]}`);
+        },
+      }, Object.entries(TYPES).map(([v, t]) => h("option", { value: v, selected: f.type === v, text: t }))),
+      mini("↑", `上移欄位「${f.name}」`, () => { if (moveItem(fields, i, i - 1)) commit("已調整欄位順序"); }, { disabled: i === 0 }),
+      mini("↓", `下移欄位「${f.name}」`, () => { if (moveItem(fields, i, i + 1)) commit("已調整欄位順序"); }, { disabled: i === fields.length - 1 }),
+      h("button", {
+        type: "button", class: "ux-mini danger", text: "刪除", "aria-label": `刪除欄位「${f.name}」`,
+        onclick: () => {
+          note.fields.splice(i, 1);
+          note.checks = note.checks.filter((c) => c.field !== f.name);
+          note.dismissed = note.dismissed.filter((k) => !k.startsWith(`${f.name}|`));
+          commit(`已刪除欄位「${f.name}」和跟它有關的檢查`);
+        },
+      }));
+  }
+
+  function renderNote() {
+    const box = $(".ux-note");
+    if (!box) return;
+    const note = noteOf();
+    box.innerHTML = "";
+    // 要記下哪些東西
+    const nameBox = h("input", { placeholder: "例如：日期", "aria-label": "新欄位名稱" });
+    const typeBox = h("select", { "aria-label": "新欄位的類型" },
+      Object.entries(TYPES).map(([v, t]) => h("option", { value: v, text: t })));
+    nameBox.addEventListener("input", () => { typeBox.value = guessType(nameBox.value); });
+    const addField = () => {
+      const name = nameBox.value.trim();
+      if (!name) { say("先填欄位名稱"); nameBox.focus(); return; }
+      if (note.fields.some((f) => f.name === name)) { say(`已經有「${name}」這個欄位了`); nameBox.focus(); return; }
+      note.fields.push({ name, type: typeBox.value });
+      commit(`已加入欄位「${name}」（${TYPES[typeBox.value]}），下面會建議容易出錯的狀況`);
+    };
+    nameBox.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addField(); } });
+    box.append(
+      h("h3", { text: "要記下哪些東西" }),
+      h("p", { class: "ux-g-hint", text: "想想使用者會填什麼，例如記帳：品名、單價、數量。名稱打好，類型會自動猜，猜錯再改。" }),
+      h("div", { class: "ux-n-fields", "data-testid": "ux-note-fields" },
+        note.fields.length ? note.fields.map((f, i) => noteFieldRow(f, i, note.fields)) : h("p", { class: "ux-muted", text: "還沒有欄位。" })),
+      h("div", { class: "ux-n-add" }, nameBox, typeBox, h("button", { type: "button", class: "btn", text: "加入欄位", onclick: addField })));
+
+    // 檢查（照順序）
+    const checks = note.checks;
+    box.append(
+      h("h3", { text: "要排除的狀況（照順序檢查）" }),
+      h("p", { class: "ux-g-hint", text: "同時有兩個錯時，會先被排在前面的那一項擋下。每一項都會變成右邊規格裡的一個場景。" }),
+      h("div", { class: "ux-n-checks", "data-testid": "ux-note-checks" }, checks.length ? checks.map((c, i) => {
+        const name = checkName(c);
+        return h("div", { class: "ux-n-check" },
+          h("div", {}, h("span", { class: "ux-n-name", text: `${i + 1}. ${name}` }), h("small", { text: `提示「${checkMessage(c)}」` })),
+          mini("↑", `上移檢查「${name}」`, () => { if (moveItem(checks, i, i - 1)) commit("已調整檢查順序"); }, { disabled: i === 0 }),
+          mini("↓", `下移檢查「${name}」`, () => { if (moveItem(checks, i, i + 1)) commit("已調整檢查順序"); }, { disabled: i === checks.length - 1 }),
+          h("button", {
+            type: "button", class: "ux-mini danger", text: "刪除", "aria-label": `刪除檢查「${name}」`,
+            onclick: () => { checks.splice(i, 1); commit(`已拿掉「${name}」，它會回到下面的建議裡`); },
+          }));
+      }) : h("p", { class: "ux-muted", text: "還沒有檢查。從下面的建議挑幾項加進來。" })));
+
+    // 還要補的狀況
+    const todo = suggestions(note.fields, checks, note.dismissed);
+    box.append(
+      h("h3", { text: "還要補的狀況：容易出錯、須注意的寫法" }),
+      h("div", { class: "ux-n-todos", "data-testid": "ux-note-todo" }, todo.length ? todo.map((c) => {
+        const k = KINDS[c.kind];
+        const name = checkName(c);
+        return h("div", { class: "ux-n-todo" },
+          h("div", { class: "ux-n-body" },
+            h("div", {}, h("span", { class: `ux-n-tag ${k.tag}`, text: TAGS[k.tag] }), h("span", { class: "ux-n-name", text: name })),
+            h("p", { text: k.note }),
+            h("small", { text: `例子：${badExample(c) || "（空白）"}　→　提示「${checkMessage(c)}」` })),
+          h("button", {
+            type: "button", class: "btn", text: "加進檢查", "aria-label": `加進檢查：${name}`,
+            onclick: () => { checks.push(c); commit(`已把「${name}」加進檢查`); },
+          }),
+          h("button", {
+            type: "button", class: "btn", text: "不需要", "aria-label": `不需要：${name}`,
+            onclick: () => { note.dismissed.push(key(c)); commit(`「${name}」標成不需要，不會再建議`); },
+          }));
+      }) : h("p", { class: "ux-muted", text: note.fields.length ? "常見的狀況都想過了。" : "先在上面加欄位，這裡會列出容易出錯的狀況。" })),
+      note.dismissed.length ? h("button", {
+        type: "button", class: "ux-mini", text: `把標成不需要的 ${note.dismissed.length} 項放回來`,
+        onclick: () => { note.dismissed = []; commit("已放回標成不需要的狀況"); },
+      }) : null);
   }
 
   function setMode(mode) {

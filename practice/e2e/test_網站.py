@@ -692,3 +692,87 @@ def _code_selected(page: Page):
     code = page.locator(".code pre").first.inner_text()
     page.wait_for_function("window.getSelection().toString().length > 0")
     assert page.evaluate("window.getSelection().toString()").strip() == code.strip()
+
+
+# ---------- 設計工作台：筆記模式 ----------
+NOTE = ".ux-note"
+
+
+@given(parsers.re(r"切到「(?P<mode>.+)」"))
+def _switch_mode(page: Page, mode):
+    page.locator(".ux-mode").get_by_role("button", name=mode).click()
+
+
+@when(parsers.re(r"加一個欄位「(?P<name>.+)」"))
+def _note_add_field(page: Page, name):
+    page.locator(NOTE).get_by_label("新欄位名稱").fill(name)
+    page.locator(NOTE).get_by_role("button", name="加入欄位").click()
+
+
+@then(parsers.re(r"欄位「(?P<name>.+)」的類型是「(?P<kind>.+)」"))
+def _note_field_kind(page: Page, name, kind):
+    expect(page.locator(NOTE).get_by_label(f"「{name}」的類型").locator("option:checked")).to_have_text(kind)
+
+
+@then(parsers.re(r"還要補的狀況有「(?P<text>.+)」"))
+def _note_todo_has(page: Page, text):
+    expect(page.get_by_test_id("ux-note-todo")).to_contain_text(text)
+
+
+@then(parsers.re(r"還要補的狀況沒有「(?P<text>.+)」"))
+def _note_todo_lacks(page: Page, text):
+    expect(page.get_by_test_id("ux-note-todo")).not_to_contain_text(text)
+
+
+def _todo_row(page: Page, text):
+    return page.get_by_test_id("ux-note-todo").locator(".ux-n-todo").filter(has_text=text)
+
+
+@when(parsers.re(r"把「(?P<text>.+)」加進檢查"))
+def _note_take(page: Page, text):
+    _todo_row(page, text).get_by_role("button", name="加進檢查").click()
+
+
+@when(parsers.re(r"把「(?P<text>.+)」標成不需要"))
+def _note_dismiss(page: Page, text):
+    _todo_row(page, text).get_by_role("button", name="不需要").click()
+
+
+@when(parsers.re(r"把檢查「(?P<text>.+)」上移到第 1 項"))
+def _note_check_to_top(page: Page, text):
+    checks = page.get_by_test_id("ux-note-checks")
+    up = checks.get_by_role("button", name=f"上移檢查「{text}」")
+    while not up.is_disabled():
+        up.click()
+    expect(checks.locator(".ux-n-check").first).to_contain_text(text)
+
+
+@when(parsers.re(r"刪掉欄位「(?P<name>.+)」"))
+def _note_delete_field(page: Page, name):
+    page.locator(NOTE).get_by_role("button", name=f"刪除欄位「{name}」").click()
+
+
+@then(parsers.re(r"即時規格不包含「(?P<text>.+)」"))
+def _live_lacks(page: Page, text):
+    expect(page.locator("[data-testid=ux-live] > span:not(.removed)").filter(has_text=text)).to_have_count(0)
+
+
+@when("下載設計檔後按「清空」，再匯入剛剛的設計檔")
+def _download_clear_import(page: Page, tmp_path):
+    with page.expect_download() as info:
+        page.get_by_role("button", name="下載設計檔", exact=True).first.click()
+    saved = tmp_path / "設計.json"
+    info.value.save_as(saved)
+    page.once("dialog", lambda d: d.accept())
+    page.get_by_role("button", name="清空", exact=True).click()
+    page.locator(".ux-root input[type=file]").set_input_files(saved)
+
+
+@then(parsers.re(r"還有欄位「(?P<name>.+)」"))
+def _note_has_field(page: Page, name):
+    expect(page.locator(NOTE).get_by_label(f"「{name}」的類型")).to_have_count(1)
+
+
+@then(parsers.re(r"檢查清單有「(?P<text>.+)」"))
+def _note_checks_has(page: Page, text):
+    expect(page.get_by_test_id("ux-note-checks")).to_contain_text(text)

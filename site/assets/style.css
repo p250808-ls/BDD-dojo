@@ -212,6 +212,27 @@ main.wide { max-width: 1440px; }
 .ux-mode .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .ux-root[data-mode="guide"] .ux-palette, .ux-root[data-mode="guide"] .ux-board, .ux-root[data-mode="guide"] .ux-props { display: none; }
 .ux-root[data-mode="free"] .ux-guide { display: none; }
+.ux-root[data-mode="note"] .ux-guide, .ux-root[data-mode="note"] .ux-palette, .ux-root[data-mode="note"] .ux-board, .ux-root[data-mode="note"] .ux-props { display: none; }
+.ux-root:not([data-mode="note"]) .ux-note { display: none; }
+/* 筆記模式 */
+.ux-note { grid-column: 1 / 3; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.ux-panel.ux-note h3 { margin: 10px 0 0; font-size: 18px; color: var(--ink); }
+.ux-panel.ux-note h3:first-child { margin-top: 0; }
+.ux-note .ux-g-hint { font-size: 14px; }
+.ux-note input, .ux-note select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; min-width: 0; }
+.ux-n-fields, .ux-n-checks, .ux-n-todos { display: grid; gap: 6px; max-width: 760px; }
+.ux-n-field { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto auto auto; gap: 6px; align-items: center; }
+.ux-n-add { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto; gap: 6px; max-width: 760px; }
+.ux-n-check { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; align-items: center; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.ux-n-check small, .ux-n-todo small { display: block; color: var(--muted); font-size: 13px; }
+.ux-n-name { font-weight: 700; }
+.ux-n-todo { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.ux-n-todo p { margin: 4px 0 2px; color: var(--ink); font-size: 14px; line-height: 1.6; }
+.ux-n-tag { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 4px; margin-right: 6px; }
+.ux-n-tag.common { background: #f6e1df; color: #8a1f17; }
+.ux-n-tag.miss { background: #fbecd0; color: #7a4a00; }
+.ux-n-tag.decide { background: #e3ebf5; color: #1f4a7a; }
+@media (max-width: 700px) { .ux-n-field, .ux-n-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .ux-n-todo { grid-template-columns: minmax(0, 1fr); } }
 .ux-guide { grid-column: 1 / 3; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
 .ux-steps { display: flex; flex-wrap: wrap; gap: 6px; }
 .ux-steps button { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); cursor: pointer; }
@@ -333,8 +354,8 @@ main.wide { max-width: 1440px; }
 @media (max-width: 1500px) {
   .ux { grid-template-columns: 140px minmax(0, 1fr); align-items: stretch; }
   .ux-side { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
-  .ux-guide { grid-column: 1 / -1; }
-  .ux-root[data-mode="guide"] .ux-side { grid-template-columns: minmax(0, 1fr); }
+  .ux-guide, .ux-note { grid-column: 1 / -1; }
+  .ux-root[data-mode="guide"] .ux-side, .ux-root[data-mode="note"] .ux-side { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 900px) { .ux-side { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .ux { grid-template-columns: 1fr; } }
