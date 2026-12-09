@@ -26,7 +26,7 @@ scenarios("../specs/示範.feature")
 
 @pytest.fixture
 def ctx():
-    return {{"out": "{out}"}}
+    return {{"out": "{out}", "kind": "餐飲", "amount": "120", "decision": "{decision}"}}
 
 
 @when(parsers.re(r"輸入「(?P<text>.+)」"))
@@ -62,7 +62,35 @@ def _reply_without(ctx, text):
 @then(parsers.re(r"回覆不是「(?P<text>.+)」"))
 def _reply_not(ctx, text):
     assert text != ctx["out"]
+
+
+@then("回覆成功")
+def _reply_ok(ctx):
+    assert ctx["out"]
+
+
+@then(parsers.re(r"記錄一筆「(?P<kind>.+)」支出 (?P<amount>\\d+) 元"))
+def _record(ctx, kind, amount):
+    assert kind == ctx["kind"]
+    {amount_check}
+
+
+@then("守門員放行")
+def _allow(ctx):
+    assert ctx["decision"] == "放行"
+
+
+@then("守門員要求確認")
+def _ask(ctx):
+    assert ctx["decision"] == "要求確認"
+
+
+@then(parsers.re(r"結論是「(?P<text>.+)」"))
+def _verdict(ctx, text):
+    {verdict_check}
 '''
+CELLS = {"金額": "120", "分類": "餐飲", "類別": "餐飲"}     # 例子表格每一格的值（沒列到的欄位填「已記錄」）
+DECISIONS = ("要求確認", "放行", "不能合併", "可以合併")
 
 
 @pytest.fixture
@@ -70,8 +98,9 @@ def project(tmp_path):
     return {"dir": tmp_path / "示範專案"}
 
 
-def _make(project, lines: list[str], checks: bool, rows: int = 0):
-    """做出假專案：規格只有一個場景（有例子表格時是場景大綱），步驟檔照「有沒有檢查」產生。"""
+def _make(project, lines: list[str], checks: bool, rows: int = 0, amount: bool = True, polarity: bool = False):
+    """做出假專案：規格只有一個場景（有例子表格時是場景大綱），步驟檔照「有沒有檢查」產生。
+    amount：記錄支出的步驟有沒有比對金額；polarity：結論的步驟只看有沒有「不能」（不比對整句）。"""
     root = project["dir"]
     (root / "specs").mkdir(parents=True)
     (root / "tests").mkdir()
@@ -80,13 +109,19 @@ def _make(project, lines: list[str], checks: bool, rows: int = 0):
     if rows:
         columns = sorted(set(re.findall(r"<([^<>]+)>", "".join(lines))))
         body += ["", "    例子:", "      | " + " | ".join(columns) + " |"]
-        body += ["      | " + " | ".join("已記錄" for _ in columns) + " |" for _ in range(rows)]
+        body += ["      | " + " | ".join(CELLS.get(col, "已記錄") for col in columns) + " |" for _ in range(rows)]
     feature = ["# language: zh-TW", "功能: 示範", "", f"  {head}: 示範", *body, ""]
     (root / "specs" / "示範.feature").write_text("\n".join(feature), encoding="utf-8")
     check = 'assert text == ctx["out"]' if checks else "del text  # 沒有檢查"
     # 回覆的內容就是規格「那麼 回覆「…」」寫的值（一般場景裡的 <回覆> 也照字面當成值）
     out = "已記錄" if rows else next((v for v in re.findall(r"回覆「(.+?)」", "".join(lines))), "已記錄")
-    (root / "tests" / "test_示範.py").write_text(STEPS.format(check=check, out=out), encoding="utf-8")
+    decision = next((d for d in DECISIONS if d in "".join(lines)), "")
+    verdict = ('assert ("不能" in text) == ("不能" in ctx["decision"])' if polarity
+               else 'assert text == ctx["decision"]')
+    (root / "tests" / "test_示範.py").write_text(
+        STEPS.format(check=check, out=out, decision=decision, verdict_check=verdict,
+                     amount_check='assert amount == ctx["amount"]' if amount else "del amount  # 沒有比對金額"),
+        encoding="utf-8")
 
 
 @given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟(?P<c>有|沒有)檢查回覆的內容"))
@@ -97,6 +132,26 @@ def _scenario(project, lines, c):
 @given(parsers.re(r"場景大綱寫「(?P<lines>.+)」，例子表格有 (?P<n>\d+) 列，步驟(?P<c>有|沒有)檢查回覆的內容"))
 def _outline(project, lines, n, c):
     _make(project, lines.split("」和「"), c == "有", rows=int(n))
+
+
+@given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟有檢查類別、(?P<a>有|沒有)檢查金額"))
+def _record_scenario(project, lines, a):
+    _make(project, lines.split("」和「"), True, amount=a == "有")
+
+
+@given(parsers.re(r"場景大綱寫「(?P<lines>.+)」，例子表格有 (?P<n>\d+) 列，步驟有檢查類別、(?P<a>有|沒有)檢查金額"))
+def _record_outline(project, lines, n, a):
+    _make(project, lines.split("」和「"), True, rows=int(n), amount=a == "有")
+
+
+@given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟有檢查結論"))
+def _verdict_scenario(project, lines):
+    _make(project, lines.split("」和「"), True)
+
+
+@given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟只看結論有沒有「不能」"))
+def _polarity_scenario(project, lines):
+    _make(project, lines.split("」和「"), True, polarity=True)
 
 
 @when("跑規格變異測試")
@@ -120,3 +175,15 @@ def _survived(project, line):
 @then(parsers.re(r"沒辦法用這招檢查的句子有「(?P<line>.+)」"))
 def _cannot(project, line):
     assert any(s["text"] == line for s in project["result"]["cannot"]), project["result"]
+
+
+@then(parsers.re(r"沒抓到的值是「(?P<value>.+)」"))
+def _survived_value(project, value):
+    assert any(s["value"] == value for s in project["result"]["survived"]), project["result"]
+
+
+@then(parsers.re(r"「那麼」句共 (?P<n>\d+) 句，其中 (?P<m>\d+) 句有被檢查"))
+def _then_counts(project, n, m):
+    result = project["result"]
+    assert (result.get("then_total"), result.get("then_checked")) == (int(n), int(m)), result
+

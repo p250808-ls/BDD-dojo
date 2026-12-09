@@ -175,6 +175,11 @@ def _spec_mutation(run, n, m, line):
     run["spec"] = {"total": int(n), "killed": int(m), "survived": survived, "cannot": []}
 
 
+@given(parsers.re(r"規格變異測試的「那麼」句共 (?P<n>\d+) 句，其中 (?P<m>\d+) 句有被檢查"))
+def _spec_then(run, n, m):
+    run["spec"] |= {"then_total": int(n), "then_checked": int(m)}
+
+
 @given(parsers.re(r"規格變異測試有 (?P<n>\d+) 句沒辦法用這招檢查"))
 def _spec_cannot(run, n):
     run["spec"]["cannot"] = [{"file": "specs/示範.feature", "line": 10 + i, "text": f"那麼 報表沒有寫「X{i}」",
