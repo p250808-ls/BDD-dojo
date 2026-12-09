@@ -34,11 +34,12 @@ from pathlib import Path
 SPEC = re.compile(r"(\.feature$|(^|/)ux/.+\.json$)")
 TEST_CONFIG = r"\.coveragerc|\.?pytest\.ini|setup\.cfg|tox\.ini|conftest\.py"
 GATES = re.compile(
-    r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|claude\.md$|(" + TEST_CONFIG + r")$)"
+    r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|tools/spec_mutation\.py$|claude\.md$|"
+    r"(" + TEST_CONFIG + r")$)"
 )
 # 指令裡提到這些字，就當成「可能動到規格或關卡」
 MENTION = re.compile(
-    r"\.feature|ux/|\.github|\.claude|pyproject\.toml|report\.py|guard\.py|settings(\.local)?\.json|claude\.md|"
+    r"\.feature|ux/|\.github|\.claude|pyproject\.toml|report\.py|spec_mutation\.py|guard\.py|settings(\.local)?\.json|claude\.md|"
     + TEST_CONFIG
 )
 
@@ -176,6 +177,13 @@ def pytest_safe(args: list[str], cwd: Path, protected: set[str], project: Path) 
     return not any(hits_for(v, cwd, protected, project) for v in option_values(args))
 
 
+def spec_mutation_safe(args: list[str], cwd: Path, protected: set[str], project: Path) -> bool:
+    """跑規格變異測試是安全的（只在 spec-mutants/ 底下的複本裡改），除非結果檔（--out）或專案資料夾指到規格或關卡上。
+    --out X 和 --out=X 兩種寫法都要看；不是選項的字一律當成路徑檢查。"""
+    values = [a.split("=", 1)[1] if a.startswith("-") else a for a in args if not a.startswith("-") or "=" in a]
+    return not any(is_protected(v) or hits_for(v, cwd, protected, project) for v in values)
+
+
 def read_only(tokens: list[str], cwd: Path = Path("."), protected: frozenset | set = frozenset(),
               project: Path = Path(".")) -> bool:
     """這一段確定不會改檔案嗎？不確定就回傳 False。"""
@@ -207,6 +215,8 @@ def read_only(tokens: list[str], cwd: Path = Path("."), protected: frozenset | s
         rest = [a for a in args if a not in ("-B", "-I", "-u")]
         if rest[:2] == ["-m", "pytest"]:
             return pytest_safe(rest[2:], cwd, protected, project)
+        if rest and norm(rest[0]).endswith("tools/spec_mutation.py"):
+            return spec_mutation_safe(rest[1:], cwd, protected, project)
         return bool(rest) and norm(rest[0]).endswith("tools/report.py")
     if name == "uv":
         if not args or args[0] != "run":
@@ -421,8 +431,8 @@ def decide(event: dict, project: Path | None = None, protected: set[str] | None 
 
 
 # ---- 事後檢查：記下動作前規格和關卡檔案的內容，動作後比對 ----
-SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "mutants", "__pycache__", ".pytest_cache", ".ruff_cache",
-             ".mypy_cache", ".hypothesis"}
+SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "mutants", "spec-mutants", "__pycache__", ".pytest_cache",
+             ".ruff_cache", ".mypy_cache", ".hypothesis"}
 
 
 def snapshot(project: Path) -> dict[str, str]:

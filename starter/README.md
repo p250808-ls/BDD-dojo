@@ -6,7 +6,7 @@
 |---|---|---|
 | `global/CLAUDE.md` | 自己電腦的 `~/.claude/CLAUDE.md` | 所有專案共用的合作原則（只要放一次） |
 | `global/skills/apply-gatekeeper/` | 自己電腦的 `~/.claude/skills/apply-gatekeeper/` | 技能：在任何專案說「幫這個專案套上守門員」就會自動套用 |
-| `project/` | 每個新專案的根目錄 | 專案 CLAUDE.md、規格鎖、守門員、自動關卡、中文報表、範例規格 |
+| `project/` | 每個新專案的根目錄 | 專案 CLAUDE.md、規格鎖、守門員、自動關卡（含變異測試、規格變異測試）、中文報表、範例規格 |
 
 ## 三種用法
 

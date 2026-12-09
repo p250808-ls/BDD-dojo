@@ -3,6 +3,8 @@ __pycache__/
 .venv/
 *.pyc
 mutants/
+spec-mutants/
+spec-mutation.json
 .coverage
 coverage.json
 report.json

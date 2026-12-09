@@ -53,6 +53,7 @@ uv run --group e2e pytest e2e             # E2E：用瀏覽器測這個網站
 | `practice/exercises/` | 練習題：民國生日解析（取自我的長照專案） | 你 |
 | `practice/solutions/` | 參考解答（做完再看） | — |
 | `practice/tools/report.py` | 中文報表 | 關卡 |
+| `practice/tools/spec_mutation.py` | 規格變異測試：故意改掉規格裡的預期值，看測試會不會變紅 | 關卡 |
 | `.github/workflows/ci.yml` | 自動關卡、部署、上線後冒煙測試 | 改動要你同意 |
 | `.claude/` | Claude Code 守門員設定（權限 ask 規則＋Hook） | 改動要你同意 |
 | `starter/` | 新專案起手包：全域 CLAUDE.md、apply-gatekeeper 技能、專案範本 | 帶到你自己的專案 |

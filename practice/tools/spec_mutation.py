@@ -24,6 +24,7 @@
 結果寫成 JSON：{"total": 改掉幾個, "killed": 抓到幾個, "survived": [沒抓到的值],
               "unchecked": [沒被檢查的「那麼」句和原因], "fixed": [句型固定的字（改了只會對不上步驟）],
               "then_total": 「那麼」句幾句, "then_checked": 其中幾句有被檢查}
+專案裡還沒有任何規格檔時，另外加上 "no_specs": true（報表會寫「還沒有規格可以檢查」）。
 """
 import argparse
 import json
@@ -198,6 +199,15 @@ def bound_features(project: Path) -> dict[Path, Path]:
     return found
 
 
+def has_specs(project: Path) -> bool:
+    """專案裡有沒有任何規格檔（.feature），略過虛擬環境、暫存資料夾這些不是專案自己的檔案。"""
+    for _folder, dirs, files in os.walk(project):
+        dirs[:] = [d for d in dirs if d not in SKIP]
+        if any(f.endswith(".feature") for f in files):
+            return True
+    return False
+
+
 def run_one(copy: Path, feature: Path, test: Path, text: str) -> str:
     """在複本裡把規格換成 text，跑接上它的測試檔。
     回傳 "passed"（通過）、"failed"（變紅）或 "no_step"（改了以後句子對不上任何步驟：
@@ -305,6 +315,9 @@ def main(argv: list[str] | None = None) -> int:
         unchecked.append({**s, "reason": reason})
     result = {"total": total, "killed": killed, "survived": survived, "unchecked": unchecked, "fixed": fixed,
               "then_total": len(sentences), "then_checked": len(sentences) - len(unchecked)}
+    if not has_specs(project):
+        # 新專案還沒寫規格：不是工具出錯。有規格卻一個值都沒改到，報表會當成出問題擋下
+        result["no_specs"] = True
     Path(args.out).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"規格預期值：改掉 {total} 個，抓到 {killed} 個；「那麼」句共 {len(sentences)} 句，"
           f"其中 {len(sentences) - len(unchecked)} 句有被檢查")

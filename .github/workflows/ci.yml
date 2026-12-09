@@ -146,6 +146,10 @@ jobs:
           uv run --group dev --group mutation mutmut run
           uv run --group mutation mutmut export-cicd-stats
           python3 -c "import json,sys;d=json.load(open('mutants/mutmut-cicd-stats.json'));print(d);sys.exit(1 if d['survived'] or d['no_tests'] else 0)"
+      - name: 規格變異測試（範例規格的預期值改掉，每一個都要抓到）
+        run: |
+          uv run --group dev python tools/spec_mutation.py --out spec-mutation.json
+          python3 -c "import json,sys;d=json.load(open('spec-mutation.json'));print({k: d[k] for k in ('total', 'killed')});sys.exit(1 if d['survived'] or not d['total'] else 0)"
 
   deploy:
     name: 部署網站（只有全部通過才會跑）
