@@ -39,8 +39,10 @@ function renderSidebar() {
   }).join("");
   const keys = PAGES.filter((x) => x.key).map((x) => x.key);
   const doneCount = keys.filter((k) => pageDone(p, k)).length;
+  // 勾檢查清單時側欄會重畫；目錄如果正開著，按鈕也要標示「打開」
+  const open = side.classList.contains("open");
   side.innerHTML = `
-    <button class="menu-toggle" type="button" aria-expanded="false">目錄</button>
+    <button class="menu-toggle" type="button" aria-expanded="${open}">目錄</button>
     <a class="brand" href="index.html">AI 開發守門員</a>
     <p class="brand-sub">不寫程式，也能讓 AI 開發不出錯</p>
     <p class="brand-author">AI程式設計者 張司憲</p>
@@ -85,11 +87,15 @@ function setupCopy() {
       try {
         await navigator.clipboard.writeText(pre.innerText);
         btn.textContent = "已複製";
+        setTimeout(() => (btn.textContent = "複製"), 1500);
       } catch {
-        btn.textContent = "請手動選取";
+        // 不能用剪貼簿（瀏覽器不允許）：先幫忙選好整段，讓人自己按複製
+        window.getSelection().selectAllChildren(pre);
+        btn.textContent = "已選好，請自己複製";
+        setTimeout(() => (btn.textContent = "複製"), 5000);
       }
-      setTimeout(() => (btn.textContent = "複製"), 1500);
     });
+    pre.parentElement.classList.add("has-copy");
     pre.parentElement.appendChild(btn);
   });
 }

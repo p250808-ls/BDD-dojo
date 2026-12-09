@@ -148,3 +148,15 @@ def _long_bash(run, path):
 def _reason_says(run, text):
     reason = json.loads(run["out"])["hookSpecificOutput"]["permissionDecisionReason"]
     assert text in reason, reason
+
+
+
+@then(parsers.re(r"「(?P<folder>.+)」裡的「(?P<name>.+)」會被 git 忽略"))
+def _git_ignores(folder, name):
+    # --no-index：就算這個檔案已經被提交過，也只看 .gitignore 有沒有寫
+    result = subprocess.run(
+        ["git", "check-ignore", "--no-index", "-q", f"{folder}/{name}"],
+        cwd=ROOT,
+        capture_output=True,
+    )
+    assert result.returncode == 0, f"{folder}/.gitignore 沒有排除 {name}"

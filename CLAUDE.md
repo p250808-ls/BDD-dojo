@@ -16,8 +16,9 @@
 
 ## 畫面與使用體驗（避免之後大改）
 
-- 畫面照 `ux/設計.json`（使用者用網站的設計工作台做的）和 `specs/畫面.feature` 做。設計檔由使用者決定，跟規格一樣不能自己改；
-  覺得設計有問題（例如少了錯誤狀態），停下來用白話說明，由使用者回到工作台修改。
+- 這個 repo 的學習網站（`site/`）沒有設計檔，畫面規格就是 `practice/e2e/網站.feature`。
+  用起手包做的新專案，才會有使用者用設計工作台做的設計檔和畫面規格（放法見 `starter/project/CLAUDE.md`）；
+  設計檔由使用者決定，跟規格一樣不能自己改。覺得設計有問題（例如少了錯誤狀態），停下來用白話說明，由使用者回到工作台修改。
 - **規則程式和畫面程式分開**：金額檢查、日期解析這類規則不准寫在畫面裡，畫面只負責呼叫規則、顯示結果。
 - **畫面上給使用者看的文字集中在一個文案檔**，不要散在程式各處。
 - 設計檔裡每個畫面有幾種狀態（正常、空的、載入中、錯誤、成功），就要做出幾種，不可以省略。
@@ -49,10 +50,11 @@
 
 ```bash
 uv run --group dev ruff check .                                     # 靜態檢查
-uv run --group dev pytest --cov --cucumberjson=report.json --junitxml=report.xml   # 全部規格＋覆蓋率（迴歸）
+uv run --group dev pytest --cov --cov-report=term --cov-report=json:coverage.json \
+    --cucumberjson=report.json --junitxml=report.xml                # 全部規格＋覆蓋率（迴歸）
 uv run --group dev --group mutation mutmut run && uv run --group mutation mutmut export-cicd-stats   # 變異測試
 uv run --no-project python tools/report.py report.json --junit report.xml \
-    --mutation mutants/mutmut-cicd-stats.json --coverage 100        # 中文報表
+    --mutation mutants/mutmut-cicd-stats.json --coverage-json coverage.json   # 中文報表（覆蓋率門檻照 pyproject.toml）
 uv run --group e2e pytest e2e                                       # E2E（要先 playwright install chromium）
 uv run --group dev pytest exercises                                 # 練習題（一開始是紅的）
 ```

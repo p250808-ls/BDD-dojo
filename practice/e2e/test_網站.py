@@ -274,11 +274,12 @@ def _phone_all(page: Page, site_url, overflow, width):
     for name in PAGES:
         page.goto(f"{site_url}/{name}.html")
         overflow[name] = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        overflow.setdefault("copy", {})[name] = page.evaluate(COPY_OVERLAP)
 
 
 @then("每一頁的內容都沒有超出螢幕")
 def _no_overflow(overflow):
-    wide = {name: px for name, px in overflow.items() if px > 0}
+    wide = {name: px for name, px in overflow.items() if name != "copy" and px > 0}
     assert not wide, f"這些頁面比手機螢幕寬（多出的 px）：{wide}"
 
 
@@ -490,6 +491,7 @@ def _open_numbered(page: Page, site_url, page_texts):
         page_texts["pages"][f"{name}.html"] = {
             "title": page.title(),
             "eyebrow": eyebrow.first.inner_text() if eyebrow.count() else "",
+            "h1": page.locator("main h1, h1").first.inner_text().strip(),
             "pager": [(a.get_attribute("href"), a.inner_text()) for a in page.locator("nav.pager a").all()],
         }
 
@@ -503,6 +505,8 @@ def _numbers_agree(page_texts):
             problems.append(f"{href} 的分頁標題是「{info['title']}」，應該是「第 {n} 章：{title}」")
         if not info["eyebrow"].startswith(f"第 {n} 章"):
             problems.append(f"{href} 的頁首是「{info['eyebrow']}」，應該從「第 {n} 章」開始")
+        if not info["h1"].startswith(title):
+            problems.append(f"{href} 的大標題是「{info['h1']}」，應該從「{title}」開始")
     by_href = {href: (n, title) for n, title, href in page_texts["numbered"]}
     for page_name, info in page_texts["pages"].items():
         for href, text in info["pager"]:
@@ -544,6 +548,14 @@ def _deck_chapter_slides(page: Page, page_texts):
         if m and by_n.get(m[1]) != m[2].strip():
             problems.append(f"簡報寫「{text.strip()}」，網站第 {m[1]} 章是「{by_n.get(m[1])}」")
     assert not problems, "\n" + "\n".join(problems)
+
+
+@then("學習路線的每張卡片，章號、名稱和連結都跟側欄有章號的章一樣")
+def _route_cards(page: Page):
+    cards = [(c.locator("h3").inner_text().strip(), c.get_attribute("href"))
+             for c in page.locator("a.stage-card").all()]
+    expected = [(f"{n}. {title}", href) for n, title, href in _numbered(page)]
+    assert cards == expected, f"\n總覽卡片：{cards}\n側欄：{expected}"
 
 
 @then("側欄有章號的每一章，簡報裡都有一張介紹頁")
@@ -610,3 +622,48 @@ def _clear_and_type(page: Page, text):
 @then(parsers.re(r"第 (?P<n>\d+) 個元件的文字是「(?P<text>.+)」"))
 def _part_text_is(page: Page, n, text):
     expect(page.locator(".ux-guide [data-g-text]").nth(int(n) - 1)).to_have_value(text)
+
+
+# 複製按鈕的下緣，比程式碼文字開始的位置（區塊上緣＋上方留白）還低多少 px；0 代表沒有蓋到
+COPY_OVERLAP = """[...document.querySelectorAll('.code')].map((box) => {
+  const btn = box.querySelector('.copy'), pre = box.querySelector('pre');
+  if (!btn || !pre) return 0;
+  const textTop = pre.getBoundingClientRect().top + parseFloat(getComputedStyle(pre).paddingTop);
+  return Math.max(0, Math.ceil(btn.getBoundingClientRect().bottom - textTop));
+}).filter((px) => px > 0)"""
+
+
+@then("每一頁的複製按鈕都不會蓋住程式碼")
+def _copy_clear(overflow):
+    covered = {name: px for name, px in overflow["copy"].items() if px}
+    assert not covered, f"這些頁面的複製按鈕蓋住了程式碼（蓋住的 px）：{covered}"
+
+
+@when("勾一個這一章的檢查清單")
+def _check_one(page: Page):
+    page.locator(".checklist[data-key] input[type=checkbox]").first.check()
+
+
+@then("目錄按鈕標示為打開")
+def _menu_open(page: Page):
+    expect(page.locator(".sidebar nav")).to_be_visible()
+    expect(page.get_by_role("button", name="目錄")).to_have_attribute("aria-expanded", "true")
+
+
+@given("這個瀏覽器不能用剪貼簿")
+def _no_clipboard(page: Page):
+    page.add_init_script(
+        "Object.defineProperty(navigator, 'clipboard', {value: {writeText: () => Promise.reject(new Error('不允許'))}})"
+    )
+
+
+@when(parsers.re(r"按第一個程式碼區塊的「(?P<name>.+)」"))
+def _press_copy(page: Page, name):
+    page.locator(".code").first.get_by_role("button", name=name).click()
+
+
+@then("那段程式碼已經被選取")
+def _code_selected(page: Page):
+    code = page.locator(".code pre").first.inner_text()
+    page.wait_for_function("window.getSelection().toString().length > 0")
+    assert page.evaluate("window.getSelection().toString()").strip() == code.strip()

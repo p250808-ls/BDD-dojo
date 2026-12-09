@@ -2,21 +2,28 @@
 
 用法：
     python tools/report.py 測試結果.json --junit 測試結果.xml [--mutation 變異統計.json]
-                           [--coverage 數字] [--changed-specs 檔名 ...] [--title 標題]
+                           [--coverage-json coverage.json] [--pyproject pyproject.toml]
+                           [--changed-specs 檔名 ...] [--changed-gates 檔名 ...] [--title 標題]
 
 - 測試結果.json：pytest --cucumberjson 產生的檔案（每一句規格的結果）
 - 測試結果.xml：pytest --junitxml 產生的檔案（每個場景最後算不算通過；規格裡有句子
   還沒有對應程式時，只有這裡看得到）
 - 變異統計.json：mutmut export-cicd-stats 產生的 mutants/mutmut-cicd-stats.json
+- --coverage-json：pytest --cov-report=json:coverage.json 產生的檔案（這次實際量到的覆蓋率）
+- --pyproject：覆蓋率門檻（[tool.coverage.report] fail_under）從這裡讀，只在一個地方設定
+- --coverage：直接給覆蓋率數字（舊用法，門檻一樣從 pyproject.toml 讀）
 - --changed-specs：這次修改動到的 .feature 檔（由 CI 用 git diff 找出來）
+- --changed-gates：這次修改動到的自動關卡檔案（CI 設定、pyproject、報表程式、守門員、測試設定……）
 
 結果印在畫面上；在 GitHub Actions 裡會另外寫進該次執行的摘要頁。
 """
 import argparse
 import json
+import math
 import os
 import re
 import sys
+import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -88,8 +95,11 @@ def build(
     title: str,
     skipped: list[str] | None = None,
     mutation_missing: bool = False,
+    fail_under: float = 100,
+    changed_gates: list[str] | None = None,
 ) -> tuple[str, bool]:
     skipped = skipped or []
+    changed_gates = changed_gates or []
     out: list[str] = []
     failed_total = 0
     passed_total = 0
@@ -145,15 +155,16 @@ def build(
                              "請 AI 列出是哪裡、建議補哪個場景")
             + " |")
     if coverage is not None:
-        ok = coverage >= 100
+        ok = coverage >= fail_under
+        shown = math.floor(coverage * 10) / 10     # 只捨不入：99.96% 顯示 99.9%，不會看起來像過了
         guards_ok &= ok
-        guard_lines.append(f"| {'✅' if ok else '❌'} 覆蓋率 | 有 {coverage:g}% 的程式被測試跑到"
-                           + ("" if ok else "：沒跑到的程式碼沒人把關") + " |")
+        guard_lines.append(f"| {'✅' if ok else '❌'} 覆蓋率 | 有 {shown:g}% 的程式被測試跑到"
+                           + ("" if ok else f"（門檻 {fail_under:g}%）：沒跑到的程式碼沒人把關") + " |")
 
     nothing_ran = passed_total + failed_total == 0
     all_ok = failed_total == 0 and guards_ok and not skipped and not nothing_ran and not others
     if all_ok:
-        verdict = "✅ **全部通過，可以合併、可以上線。**"
+        verdict = "✅ **這一關全部通過。** 還要等 GitHub 上其他的檢查也全綠（例如 E2E），才可以合併、上線。"
     else:
         verdict = "❌ **有問題，不能合併，也不會上線。** 把下面的內容貼給 AI，請它修正。"
     out += [f"## {title}", "", verdict, "",
@@ -178,10 +189,26 @@ def build(
         out += [f"- `{p}`" for p in changed_specs]
         out.append("")
 
+    if changed_gates:
+        out += ["### ⚠️ 這次修改動到了自動關卡", "",
+                "這些檔案決定「什麼才算通過」。請打開「Files changed」確認改動是你同意的，"
+                "特別是有沒有放寬門檻、跳過檢查：", ""]
+        out += [f"- `{p}`" for p in changed_gates]
+        out.append("")
+
     out += sections
     if guard_lines:
         out += ["### 防止「改 A 壞 B」的自動檢查", "", "| 檢查 | 結果 |", "|---|---|", *guard_lines, ""]
     return "\n".join(out), all_ok
+
+
+def read_fail_under(pyproject: str) -> float:
+    """覆蓋率門檻只在 pyproject.toml 設定一次；讀不到就用最嚴格的 100%。"""
+    path = Path(pyproject)
+    if not path.is_file():
+        return 100
+    config = tomllib.loads(path.read_text(encoding="utf-8"))
+    return float(config.get("tool", {}).get("coverage", {}).get("report", {}).get("fail_under", 100))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -190,7 +217,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--junit")
     ap.add_argument("--mutation")
     ap.add_argument("--coverage", type=float)
+    ap.add_argument("--coverage-json")
+    ap.add_argument("--pyproject", default="pyproject.toml")
     ap.add_argument("--changed-specs", nargs="*", default=[])
+    ap.add_argument("--changed-gates", nargs="*", default=[])
     ap.add_argument("--title", default="測試報表")
     args = ap.parse_args(argv)
 
@@ -201,8 +231,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.mutation and not mutation_missing:
         mutation = json.loads(Path(args.mutation).read_text(encoding="utf-8"))
     failures = junit_failures(args.junit)
-    text, ok = build(results, failures, mutation, args.coverage, [p for p in args.changed_specs if p], args.title,
-                     skipped=junit_skipped(args.junit), mutation_missing=mutation_missing)
+    coverage = args.coverage
+    if args.coverage_json:
+        coverage = json.loads(Path(args.coverage_json).read_text(encoding="utf-8"))["totals"]["percent_covered"]
+    text, ok = build(results, failures, mutation, coverage, [p for p in args.changed_specs if p], args.title,
+                     skipped=junit_skipped(args.junit), mutation_missing=mutation_missing,
+                     fail_under=read_fail_under(args.pyproject),
+                     changed_gates=[p for p in args.changed_gates if p])
 
     print(text)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
