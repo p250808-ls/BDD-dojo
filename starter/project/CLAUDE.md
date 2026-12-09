@@ -44,10 +44,11 @@
 
 ```bash
 uv run --group dev ruff check .
-uv run --group dev pytest --cov --cucumberjson=report.json --junitxml=report.xml
+uv run --group dev pytest --cov --cov-report=term --cov-report=json:coverage.json \
+    --cucumberjson=report.json --junitxml=report.xml
 uv run --group dev --group mutation mutmut run && uv run --group mutation mutmut export-cicd-stats
 uv run --no-project python tools/report.py report.json --junit report.xml \
-    --mutation mutants/mutmut-cicd-stats.json --coverage 100
+    --mutation mutants/mutmut-cicd-stats.json --coverage-json coverage.json
 ```
 
 變異測試有「沒抓到」的時候：先用白話告訴使用者「哪個行為改壞了也沒人發現」，建議補哪一句規格，由使用者決定。

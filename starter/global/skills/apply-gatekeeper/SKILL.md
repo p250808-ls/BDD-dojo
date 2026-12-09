@@ -19,8 +19,8 @@ description: 幫目前的專案套上「AI 開發守門員」起手包：中文�
 6. **改專案名稱**：請使用者用一兩句話說明專案在做什麼，填進 `CLAUDE.md` 的 [ ] 處（改這個檔案會跳確認視窗，這是正常的）。
 7. **跑一次確認會動**（需要先裝 uv）：
    ```bash
-   uv run --group dev pytest --cov --cucumberjson=report.json --junitxml=report.xml
-   uv run --no-project python tools/report.py report.json --junit report.xml --coverage 100
+   uv run --group dev pytest --cov --cov-report=json:coverage.json --cucumberjson=report.json --junitxml=report.xml
+   uv run --no-project python tools/report.py report.json --junit report.xml --coverage-json coverage.json
    ```
    把中文報表貼給使用者，應該是全綠（範例規格「成績等第」15 個檢查）。
 8. **說明接下來**：
