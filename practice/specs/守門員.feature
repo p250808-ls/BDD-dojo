@@ -120,6 +120,14 @@
       | uv run --no-project python tools/report.py report.json --junit report.xml --coverage 100 |
       | uv run --group dev pytest tests/test_規格_守門員.py                          |
 
+  場景大綱: 每個人自己放寬的權限設定，不會被提交到 git
+    那麼 「<資料夾>」裡的「.claude/settings.local.json」會被 git 忽略
+
+    例子:
+      | 資料夾          |
+      | .               |
+      | starter/project |
+
   # ---- 事後：每個動作做完，檢查規格和關卡檔案有沒有被改過 ----
 
   場景: 指令偷偷改了規格，做完馬上提醒
