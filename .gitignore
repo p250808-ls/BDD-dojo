@@ -10,3 +10,4 @@ htmlcov/
 report.xml
 report.md
 coverage.json
+.claude/settings.local.json

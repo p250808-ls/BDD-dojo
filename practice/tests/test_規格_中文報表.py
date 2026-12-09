@@ -21,7 +21,7 @@ _spec.loader.exec_module(report)
 @pytest.fixture
 def run():
     return {"passed": [], "skipped": [], "unit_failed": [], "collect_errors": [], "mutation": None,
-            "mutation_missing": False}
+            "mutation_missing": False, "fail_under": None, "covered": None, "changed_gates": []}
 
 
 @given(parsers.re(r"跑了 (?P<n>\d+) 個場景，全部通過"))
@@ -37,6 +37,21 @@ def _nothing(run):
 @given(parsers.re(r"「(?P<name>.+)」這個場景被跳過"))
 def _skipped(run, name):
     run["skipped"].append(name)
+
+
+@given(parsers.re(r"專案設定的覆蓋率門檻是 (?P<n>[\d.]+)%"))
+def _fail_under(run, n):
+    run["fail_under"] = n
+
+
+@given(parsers.re(r"這次實際量到的覆蓋率是 (?P<n>[\d.]+)%"))
+def _covered(run, n):
+    run["covered"] = float(n)
+
+
+@given(parsers.re(r"這次修改動到了「(?P<path>.+)」"))
+def _changed_gate(run, path):
+    run["changed_gates"].append(path)
 
 
 @given(parsers.re(r"單元測試「(?P<name>.+)」沒通過"))
@@ -91,8 +106,18 @@ def _make_report(run, tmp_path, capsys):
     stats = tmp_path / "mutmut-cicd-stats.json"
     if run["mutation"] is not None and not run["mutation_missing"]:
         stats.write_text(json.dumps(run["mutation"]), encoding="utf-8")
-    run["code"] = report.main([str(tmp_path / "report.json"), "--junit", str(tmp_path / "report.xml"),
-                               "--mutation", str(stats), "--coverage", "100"])
+    args = [str(tmp_path / "report.json"), "--junit", str(tmp_path / "report.xml"), "--mutation", str(stats)]
+    if run["covered"] is None:
+        args += ["--coverage", "100"]
+    else:   # 照 CI 的用法：pytest 產生的 coverage.json，門檻寫在 pyproject.toml
+        (tmp_path / "coverage.json").write_text(json.dumps({"totals": {"percent_covered": run["covered"]}}),
+                                                encoding="utf-8")
+        (tmp_path / "pyproject.toml").write_text(f"[tool.coverage.report]\nfail_under = {run['fail_under']}\n",
+                                                 encoding="utf-8")
+        args += ["--coverage-json", str(tmp_path / "coverage.json"), "--pyproject", str(tmp_path / "pyproject.toml")]
+    if run["changed_gates"]:
+        args += ["--changed-gates", *run["changed_gates"]]
+    run["code"] = report.main(args)
     run["text"] = capsys.readouterr().out
 
 
