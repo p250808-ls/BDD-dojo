@@ -59,9 +59,9 @@
     例子:
       | 資料夾          | 檔案                     |
       | .               | spec-mutation.json       |
-      | .               | spec-mutants/w0/a.py     |
+      | .               | spec-mutants/            |
       | starter/project | spec-mutation.json       |
-      | starter/project | spec-mutants/w0/a.py     |
+      | starter/project | spec-mutants/            |
 
   場景: 簡報提到 E2E 有幾個場景時，跟 E2E 規格裡實際的場景數一樣
     當 數出「practice/e2e」裡一共有幾個場景
