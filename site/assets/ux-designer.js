@@ -2,7 +2,7 @@
 // 把元件拖進手機畫面、為每個畫面設計五種狀態、把按鈕拉到目的地串起流程；
 // 自動產生文案表、UX 檢查與中文畫面規格（Gherkin 草稿）。內容只存在這台電腦的瀏覽器裡。
 
-import { TYPES, TAGS, guessType, kindsOf, key, tagOf, noteOf as situationNote, checkName, checkMessage, badExample, defaultChecks, ownCheck, checkSentences } from "./ux-situations.js";
+import { TYPES, TAGS, guessType, kindsOf, key, tagOf, noteOf as situationNote, checkName, checkMessage, badExample, defaultChecks, ownCheck, checkSentences, EXAMPLES, placeholderOf, trialValue, runTrial } from "./ux-situations.js";
 
 const STORE = "bdd-dojo:ux-design";
 const MODE_STORE = "bdd-dojo:ux-mode";
@@ -346,7 +346,7 @@ export function mount(root) {
     const n = Number(localStorage.getItem(STEP_STORE));
     if (Number.isInteger(n) && n >= 1 && n <= GUIDE_STEPS.length) savedStep = n;
   } catch { /* 讀不到就用預設 */ }
-  const ui = { active: {}, selected: null, tab: "check", mode: ["free", "note"].includes(savedMode) ? savedMode : "guide", step: savedStep, focus: null, q: 0 };
+  const ui = { trial: { values: {}, ran: false, scene: "" }, active: {}, selected: null, tab: "check", mode: ["free", "note"].includes(savedMode) ? savedMode : "guide", step: savedStep, focus: null, q: 0 };
   // 即時規格：記住上一次的規格，比出這次多了、少了哪幾句
   const live = { lines: null, ops: [] };
   const $ = (sel) => root.querySelector(sel);
@@ -647,13 +647,17 @@ export function mount(root) {
     const mark = sel && sel.part.text ? `「${sel.part.text}」` : null;
     const pre = $(".ux-live-body");
     pre.innerHTML = "";
+    // 試跑走到的場景：從「場景: 名稱」那一行，標到下一個空行
+    const trialHead = ui.trial.scene ? `  場景: ${ui.trial.scene}` : null;
+    let inTrial = false;
     for (const o of live.ops) {
       if (o.op === "removed" && !o.text.trim()) continue; // 被刪掉的空行不用顯示，不然會多出一行空白
+      if (o.op !== "removed") inTrial = trialHead && (o.text === trialHead || (inTrial && o.text.trim() !== ""));
       const changed = o.op !== "same" && o.text.trim();
-      const cls = [changed ? o.op : "", o.op !== "removed" && mark && o.text.includes(mark) ? "related" : ""].filter(Boolean).join(" ");
+      const cls = [changed ? o.op : "", o.op !== "removed" && mark && o.text.includes(mark) ? "related" : "", inTrial && o.op !== "removed" ? "trial" : ""].filter(Boolean).join(" ");
       pre.append(h("span", cls ? { class: cls, text: o.text || " " } : { text: o.text || " " }));
     }
-    const first = pre.querySelector(".removed, .added") || pre.querySelector(".related");
+    const first = pre.querySelector(".removed, .added") || pre.querySelector(".related") || pre.querySelector(".trial");
     if (first) pre.scrollTop = Math.max(0, first.offsetTop - pre.clientHeight / 3);
   }
 
@@ -954,11 +958,80 @@ export function mount(root) {
       }));
   }
 
+  // ---- 試跑與流程圖 ----
+  function trialValues(note) {
+    return Object.fromEntries(note.fields.map((f) => [f.name, ui.trial.values[f.name] ?? EXAMPLES[f.type] ?? ""]));
+  }
+  function startTrial(values) {
+    ui.trial.values = values;
+    ui.trial.ran = true;
+    render();
+  }
+  function trialView(note) {
+    const values = trialValues(note);
+    const inputs = note.fields.map((f) => h("label", { class: "ux-n-tfield" },
+      h("span", { text: f.name }),
+      h("input", {
+        value: values[f.name], placeholder: placeholderOf(f.type), "aria-label": `試跑：${f.name}`,
+        oninput: (e) => { ui.trial.values[f.name] = e.target.value; if (ui.trial.ran) renderFlow(); },
+      })));
+    const examples = () => Object.fromEntries(note.fields.map((f) => [f.name, EXAMPLES[f.type] ?? ""]));
+    const presets = [
+      h("button", { type: "button", class: "btn primary", text: "跑一遍", onclick: () => startTrial({ ...trialValues(note) }) }),
+      h("button", { type: "button", class: "ux-mini", text: "正常一筆", onclick: () => startTrial(examples()) }),
+      ...note.checks.map((c) => h("button", {
+        type: "button", class: "ux-mini", text: `試：${checkName(c)}`,
+        onclick: () => { const v = examples(); if (c.field) v[c.field] = trialValue(c); else if (note.fields[0]) v[note.fields[0].name] = trialValue(c); startTrial(v); },
+      }))];
+    const flow = h("div", { class: "ux-flow-box" });
+    const view = [
+      h("h3", { text: "試跑：假裝你是使用者，填一筆看看會走哪條路" }),
+      h("p", { class: "ux-g-hint", text: "空格裡的淡字是格式範例。自己填值後按「跑一遍」，或直接按「試：某一項」，自動填入會踩到的值。" }),
+      h("div", { class: "ux-n-trial" }, inputs),
+      h("div", { class: "ux-n-presets" }, presets),
+      flow];
+    flowBox = flow;
+    renderFlow();
+    return view;
+  }
+  let flowBox = null;
+  function renderFlow() {
+    const note = noteOf();
+    if (!flowBox) return;
+    flowBox.innerHTML = "";
+    if (!ui.trial.ran) {
+      ui.trial.scene = "";
+      flowBox.append(h("p", { class: "ux-muted", text: "按「跑一遍」，這裡會畫出這筆資料走的路線。" }));
+      refreshLive();
+      return;
+    }
+    const values = trialValues(note);
+    const r = runTrial(note, values);
+    ui.trial.scene = r.scenario;
+    const ICON = { ok: "✓", bad: "✗", skip: "⊘" };
+    const row = (state, text, extra = {}) => h("div", { class: "ux-f-row", "data-state": state, ...extra }, h("span", { class: "ux-f-icon", "aria-hidden": "true", text: ICON[state] }), h("span", { text }));
+    const card = (title, state, rows, extra = {}) => h("div", { class: `ux-f-card ${state}`, ...extra }, h("p", { class: "ux-f-title", text: title }), ...rows);
+    flowBox.append(h("div", { class: "ux-flow", role: "group", "aria-label": "試跑的流程圖" },
+      card("1 填寫欄位", "ok", note.fields.map((f) => row("ok", `${f.name}：${values[f.name] === "" ? "（空白）" : values[f.name]}`))),
+      h("span", { class: "ux-f-arrow", "aria-hidden": "true", text: "→" }),
+      card("2 檢查（照順序）", r.saved ? "ok" : "bad", r.checks.length ? r.checks.map((c) => row(c.state, c.name)) : [h("p", { class: "ux-muted", text: "沒有檢查" })], { "data-testid": "ux-flow-checks" }),
+      h("span", { class: "ux-f-branch", "aria-hidden": "true" }, h("span", { class: r.saved ? "on" : "", text: "↗" }), h("span", { class: r.saved ? "" : "on", text: "↘" })),
+      h("div", { class: "ux-f-ends" },
+        card("3a 全部通過", r.saved ? "ok" : "skip", [row(r.saved ? "ok" : "skip", "存下這筆", { "data-testid": "ux-flow-saved" })]),
+        card("3b 被擋下", r.saved ? "skip" : "bad", [row(r.saved ? "skip" : "bad", r.saved ? "提示並不存檔" : `提示「${r.message}」，不存檔`, { "data-testid": "ux-flow-blocked" })]))));
+    flowBox.append(h("p", { class: "ux-f-path", "data-testid": "ux-flow-path", text: r.saved
+      ? "走的路線：填寫 → 檢查全部通過 → 存檔"
+      : `走的路線：填寫 → 檢查到第 ${r.stop + 1} 項「${r.scenario}」被擋下 → 提示「${r.message}」，沒有存檔（右邊規格用黃底標出「場景: ${r.scenario}」）` }));
+    refreshLive();
+  }
+
   function renderNote() {
     const box = $(".ux-note");
     if (!box) return;
     const note = noteOf();
     box.innerHTML = "";
+    if (note.fields.length) box.append(...trialView(note));
+    else ui.trial.scene = "";
     // 要記下哪些東西
     const nameBox = h("input", { placeholder: "例如：日期", "aria-label": "新欄位名稱" });
     const typeBox = h("select", { "aria-label": "新欄位的類型" },

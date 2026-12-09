@@ -782,3 +782,46 @@ def _note_has_field(page: Page, name):
 @then(parsers.re(r"檢查清單有「(?P<text>.+)」"))
 def _note_checks_has(page: Page, text):
     expect(page.get_by_test_id("ux-note-checks")).to_contain_text(text)
+
+
+# ---------- 筆記模式：試跑與流程圖 ----------
+@when(parsers.re(r"試跑時在「(?P<field>.+)」填「(?P<value>.*)」"))
+def _trial_fill(page: Page, field, value):
+    page.locator(NOTE).get_by_label(f"試跑：{field}").fill(value)
+
+
+@then(parsers.re(r"試跑的「(?P<field>.+)」空格顯示範例「(?P<text>.+)」"))
+def _trial_placeholder(page: Page, field, text):
+    expect(page.locator(NOTE).get_by_label(f"試跑：{field}")).to_have_attribute("placeholder", text)
+
+
+@then(parsers.re(r"流程停在「(?P<text>.+)」"))
+def _flow_stopped(page: Page, text):
+    stopped = page.get_by_test_id("ux-flow-checks").locator("[data-state=bad]")
+    expect(stopped).to_have_count(1)
+    expect(stopped).to_contain_text(text)
+
+
+@then(parsers.re(r"被擋下的提示是「(?P<text>.+)」"))
+def _flow_blocked(page: Page, text):
+    expect(page.get_by_test_id("ux-flow-blocked")).to_contain_text(f"「{text}」")
+
+
+@then("這筆沒有存檔")
+def _flow_not_saved(page: Page):
+    expect(page.get_by_test_id("ux-flow-saved")).to_have_attribute("data-state", "skip")
+
+
+@then("這筆有存檔")
+def _flow_saved(page: Page):
+    expect(page.get_by_test_id("ux-flow-saved")).to_have_attribute("data-state", "ok")
+
+
+@then(parsers.re(r"走的路線顯示「(?P<text>.+)」"))
+def _flow_path(page: Page, text):
+    expect(page.get_by_test_id("ux-flow-path")).to_contain_text(text)
+
+
+@then(parsers.re(r"即時規格標出「(?P<text>.+)」"))
+def _live_trial(page: Page, text):
+    expect(page.locator("[data-testid=ux-live] .trial").first).to_have_text(re.compile(re.escape(text)))

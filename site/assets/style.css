@@ -236,6 +236,28 @@ main.wide { max-width: 1440px; }
 .ux-n-tag.miss { background: #fbecd0; color: #7a4a00; }
 .ux-n-tag.decide { background: #e3ebf5; color: #1f4a7a; }
 .ux-n-tag.own { background: #dcefe0; color: #1f5a35; }
+/* 筆記模式：試跑與流程圖 */
+.ux-n-trial { display: flex; flex-wrap: wrap; gap: 8px; }
+.ux-n-tfield { display: grid; gap: 2px; font-size: 13px; color: var(--muted); }
+.ux-n-tfield input { width: 150px; }
+.ux-n-presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ux-flow { display: grid; grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1.2fr) 30px minmax(0, 1fr); align-items: center; gap: 4px; }
+.ux-f-card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; }
+.ux-f-card.ok { border-color: var(--green); }
+.ux-f-card.bad { border-color: var(--red); }
+.ux-f-card.skip { opacity: .55; }
+.ux-f-title { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
+.ux-f-row { display: flex; gap: 6px; font-size: 14px; padding: 2px 0; overflow-wrap: anywhere; }
+.ux-f-row[data-state="ok"] .ux-f-icon { color: var(--green); }
+.ux-f-row[data-state="bad"] .ux-f-icon, .ux-f-row[data-state="bad"] { color: var(--red); }
+.ux-f-row[data-state="skip"] { color: var(--muted); }
+.ux-f-arrow { text-align: center; color: var(--green); font-size: 18px; }
+.ux-f-branch { display: grid; gap: 30px; text-align: center; font-size: 18px; color: var(--line); }
+.ux-f-branch .on { color: var(--ink); font-weight: 700; }
+.ux-f-ends { display: grid; gap: 12px; }
+.ux-f-path { margin: 4px 0 0; font-size: 14px; color: var(--ink); }
+.ux-live-body .trial, .ux-live-legend .trial { background: #fbecd0; }
+@media (max-width: 700px) { .ux-flow { grid-template-columns: minmax(0, 1fr); } .ux-f-arrow, .ux-f-branch { display: none; } }
 @media (max-width: 700px) { .ux-n-own { grid-template-columns: minmax(0, 1fr); } .ux-n-own input[aria-label="要給使用者的提示"] { grid-column: auto; } .ux-n-field, .ux-n-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .ux-n-todo { grid-template-columns: minmax(0, 1fr); } }
 .ux-guide { grid-column: 1 / 3; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
 .ux-steps { display: flex; flex-wrap: wrap; gap: 6px; }
