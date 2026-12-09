@@ -169,16 +169,34 @@ def read_only(tokens: list[str]) -> bool:
     return False
 
 
+SHOWN_LENGTH = 300
+
+
+def shown(cmd: str) -> str:
+    """確認說明裡的指令：太長就截斷，並且明講後面還有，不可以讓人以為看到的就是全部。"""
+    if len(cmd) <= SHOWN_LENGTH:
+        return cmd
+    rest = len(cmd) - SHOWN_LENGTH
+    return cmd[:SHOWN_LENGTH] + f"……\n（指令太長，後面還有 {rest} 個字沒顯示，請看確認視窗裡的完整指令）"
+
+
+def mentioned(cmd: str) -> list[str]:
+    """指令裡提到規格或關卡的字（不管在指令的哪個位置），讓藏在後面的也看得到。"""
+    words = re.split(r"[\s\"'<>|;&()=]+", cmd)
+    return list(dict.fromkeys(w for w in words if MENTION.search(norm(w))))
+
+
 def reason_for_command(cmd: str, shell: str) -> str | None:
     parts = None if shell == "PowerShell" else segments(cmd)
     if parts is not None and any(os.path.basename(p[0]) == "git" and git_is_dangerous(p) for p in parts):
-        return ("AI 想執行會一次改掉整個資料夾的 git 指令：\n" + cmd[:300] +
+        return ("AI 想執行會一次改掉整個資料夾的 git 指令：\n" + shown(cmd) +
                 "\n這可能把規格或關卡改回舊的版本，請確認 AI 的理由再同意。")
     if not MENTION.search(norm(cmd)):
         return None
     if parts is not None and "$(" not in cmd and "`" not in cmd and all(read_only(p) for p in parts):
         return None
-    return "AI 想用指令改動規格或自動檢查的設定：\n" + cmd[:300] + "\n請確認 AI 的理由再同意。"
+    return ("AI 想用指令改動規格或自動檢查的設定：\n" + shown(cmd) +
+            "\n指令提到：" + "、".join(mentioned(cmd)) + "\n請確認 AI 的理由再同意。")
 
 
 def decide(event: dict) -> str | None:

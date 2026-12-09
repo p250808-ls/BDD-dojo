@@ -138,6 +138,19 @@ def _quiet(run):
     assert run["code"] == 0 and run["out"].strip() == "", run
 
 
+@when(parsers.re(r"AI 要執行一個很長的指令，最後才寫入「(?P<path>.+)」"))
+def _long_bash(run, path):
+    cmd = "echo " + "x" * 400 + " && printf ok > " + path
+    _bash(run, cmd)
+
+
+@then(parsers.re(r"確認說明寫出「(?P<text>.+)」"))
+def _reason_says(run, text):
+    reason = json.loads(run["out"])["hookSpecificOutput"]["permissionDecisionReason"]
+    assert text in reason, reason
+
+
+
 @then(parsers.re(r"「(?P<folder>.+)」裡的「(?P<name>.+)」會被 git 忽略"))
 def _git_ignores(folder, name):
     # --no-index：就算這個檔案已經被提交過，也只看 .gitignore 有沒有寫

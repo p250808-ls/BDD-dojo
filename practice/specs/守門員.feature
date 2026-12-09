@@ -120,6 +120,12 @@
       | uv run --no-project python tools/report.py report.json --junit report.xml --coverage 100 |
       | uv run --group dev pytest tests/test_規格_守門員.py                          |
 
+  場景: 很長的指令把改規格的部分藏在最後面，確認說明也要寫出來
+    當 AI 要執行一個很長的指令，最後才寫入「specs/a.feature」
+    那麼 守門員要求確認
+    而且 確認說明寫出「specs/a.feature」
+    而且 確認說明寫出「指令太長」
+
   場景大綱: 每個人自己放寬的權限設定，不會被提交到 git
     那麼 「<資料夾>」裡的「.claude/settings.local.json」會被 git 忽略
 
