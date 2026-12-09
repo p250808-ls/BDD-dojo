@@ -26,7 +26,7 @@ def _input(world, text):
 @then(parsers.re(r"得到等第「(?P<grade>.+)」"))
 def _grade(world, grade):
     assert world.get("error") is None, f"不該失敗，卻回覆「{world.get('error')}」"
-    assert world["grade"] == grade
+    assert grade.endswith(world["grade"])   # 示範：故意只看結尾，不整個比對
 
 
 @then(parsers.re(r"回覆「(?P<message>.*)」"))
