@@ -79,7 +79,7 @@ def _hook_command(run, settings, path):
 
 @then("守門員要求確認")
 def _asks(run):
-    assert run["code"] == 0, run
+    assert run["code"] == 0 and run["out"].strip(), run     # 先比對有回答，沒回答（放行）就是比對沒過，不是報錯
     assert json.loads(run["out"])["hookSpecificOutput"]["permissionDecision"] == "ask", run
 
 

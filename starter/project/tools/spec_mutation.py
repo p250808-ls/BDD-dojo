@@ -38,16 +38,18 @@ import re
 import shutil
 import subprocess
 import sys
-import tomllib
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 STEP = re.compile(r"^\s*(假設|當|那麼|而且|並且|但是)\s+(.*?)\s*$")
 SCENARIO = re.compile(r"^\s*(場景|場景大綱|背景|劇本|劇本大綱)\s*:")
 EXAMPLES = re.compile(r"^\s*例子\s*:")
-# 否定：「」前面緊接著否定的字（中間最多隔 3 個字），例如「沒有寫「」「不回覆「」「回覆不是「」。
-# 「沒抓到的句子有「」這種，「沒」離「」很遠、不是在否定「」裡的值，不算
-NEGATIVE = re.compile(r"(沒有|沒|不|無|未|別|非)[^「」，。、；]{0,3}$")
+# 否定：「」前面有完整的否定詞（沒有、不是、不會、沒、不、無、未），中間最多隔 3 個字，例如「沒有寫「」「回覆不是「」。
+# 「沒抓到的句子有「」這種，「沒」離「」很遠、不是在否定「」裡的值，不算。
+# 否定詞是另一個詞的一部分時也不算（例如「不只」「無論」；「類別」的「別」本來就不是否定詞）
+NEGATION = re.compile(r"沒有|不是|不會|沒|不|無|未")
+NOT_NEGATION = ("不只", "不僅", "不但", "無論", "未來")
 COLUMN = re.compile(r"<([^<>]+)>")
 NUMBER = re.compile(r"\d+")
 # 固定的結論和它相反的說法
@@ -79,6 +81,15 @@ def quotes(text: str) -> list[tuple[int, int]]:
             if depth == 0:
                 spans.append((start, i))
     return spans
+
+
+def negated(before: str) -> bool:
+    """「」前面這段文字，是不是在否定「」裡的值。"""
+    for m in NEGATION.finditer(before):
+        rest = before[m.end():]
+        if len(rest) <= 3 and not re.search(r"[「」，。、；]", rest) and not before.startswith(NOT_NEGATION, m.start()):
+            return True
+    return False
 
 
 def mutate(value: str) -> str:
@@ -159,7 +170,7 @@ def candidates(path: str, lines: list[str], start: int, end: int) -> tuple[list[
         key = [(path, i + 1)]
         sentences.append(where)
         spans = quotes(line)
-        negative = [(a, b) for a, b in spans if NEGATIVE.search(line[:a - 1])]
+        negative = [(a, b) for a, b in spans if negated(line[:a - 1])]
         if negative:
             cannot.append({**where, "reason": "否定句：把預期值改掉本來就還會通過"})
         for a, b in spans:
@@ -207,24 +218,40 @@ def candidates(path: str, lines: list[str], start: int, end: int) -> tuple[list[
     return todo, cannot, sentences
 
 
-def bound_features(project: Path) -> dict[Path, Path]:
-    """{規格檔: 接上它的測試檔}，只看 testpaths 底下的測試檔。"""
-    paths = ["tests"]
-    config = project / "pyproject.toml"
-    if config.is_file():
-        options = tomllib.loads(config.read_text(encoding="utf-8")).get("tool", {}).get("pytest", {})
-        paths = options.get("ini_options", {}).get("testpaths", paths)
-    found = {}
-    for folder in paths:
-        for test in sorted((project / folder).rglob("test_*.py")):
-            for rel in re.findall(r"scenarios\(\s*[\"']([^\"']+)[\"']", test.read_text(encoding="utf-8")):
-                target = (test.parent / rel).resolve()
-                if target.is_dir():           # scenarios("../specs")：接上整個資料夾的規格
-                    for feature in sorted(target.rglob("*.feature")):
-                        found.setdefault(feature, test)
-                elif target.suffix == ".feature" and target.is_file():
-                    found[target] = test      # 測試程式裡當範本用的字串（不是真的規格檔）不算
-    return found
+# 收集測試時，問 pytest-bdd 每個測試接上了哪一份規格的哪一個場景（不跑測試，也不猜寫法）
+PROBE = '''import json, os
+from pytest_bdd.scenario import scenario_wrapper_template_registry as registry
+
+
+def pytest_collection_finish(session):
+    found = []
+    for item in session.items:
+        template = registry.get(getattr(item, "obj", None))
+        if template is not None:
+            found.append({"feature": template.feature.filename, "scenario": template.name, "test": str(item.path)})
+    with open(os.environ["SPEC_MUTATION_PROBE"], "w", encoding="utf-8") as out:
+        json.dump(found, out)
+'''
+
+
+def bound_features(project: Path) -> dict[Path, dict]:
+    """{規格檔: {"test": 接上它的測試檔, "scenarios": {接上的場景名稱}}}：照 pytest 實際收集到的，
+    scenarios("a.feature", "b.feature")、scenarios("資料夾")、@scenario 都算。問不到就出錯（報表會寫「沒跑完」）。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "_spec_mutation_probe.py").write_text(PROBE, encoding="utf-8")
+        out = Path(tmp) / "found.json"
+        env = {**os.environ, "SPEC_MUTATION_PROBE": str(out),
+               "PYTHONPATH": os.pathsep.join(filter(None, [tmp, os.environ.get("PYTHONPATH")]))}
+        command = [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
+                   "-p", "_spec_mutation_probe"]
+        subprocess.run(command, cwd=project, capture_output=True, text=True, env=env, timeout=600)
+        if not out.is_file():
+            raise RuntimeError("問不到 pytest 接上了哪些規格（收集測試失敗）")
+        found: dict[Path, dict] = {}
+        for row in json.loads(out.read_text(encoding="utf-8")):
+            entry = found.setdefault(Path(row["feature"]).resolve(), {"test": Path(row["test"]), "scenarios": set()})
+            entry["scenarios"].add(row["scenario"])
+        return found
 
 
 def has_specs(project: Path) -> bool:
@@ -269,11 +296,14 @@ def main(argv: list[str] | None = None) -> int:
 
     # 先整理出要跑的工作：每個場景單獨成一份規格（共同部分＋這個場景），先不改跑一次，再每個值改一次
     jobs, cannot, sentences = [], [], []
-    for feature, test in bound_features(project).items():
-        rel = feature.relative_to(project)
+    bound = bound_features(project)
+    for feature, entry in sorted(bound.items()):
+        rel, test = feature.relative_to(project), entry["test"]
         lines = feature.read_text(encoding="utf-8").splitlines()
         common, scenes = blocks(lines)
         for start, end in scenes:
+            if SCENARIO.sub("", lines[start], count=1).strip() not in entry["scenarios"]:
+                continue                       # 這個場景沒有接上任何測試（例如 @scenario 只接了別的場景）
             todo, skipped, said = candidates(rel.as_posix(), lines, start, end)
             cannot += skipped
             sentences += said
@@ -326,8 +356,12 @@ def main(argv: list[str] | None = None) -> int:
             cannot.append({k: item[k] for k in ("file", "line", "text")}
                           | {"reason": f"門檻改成「{item['new']}」以後步驟出錯或對不上，不是比對沒過，沒辦法判斷"})
             continue
-        if status == "error":     # 一般的值：變紅就算抓到（只有門檻句要分清楚是不是比對沒過）
-            status = "failed"
+        if status == "error":
+            # 值改掉以後步驟報錯（例如把「✗餐飲」轉成固定選項時轉不過去）：不是比對沒過，不能算抓到
+            cannot.append({k: item[k] for k in ("file", "line", "text")}
+                          | {"reason": f"「{item['value']}」改成「{item['new']}」以後步驟出錯，"
+                                       "不是比對沒過，沒辦法判斷"})
+            continue
         for key in item["keys"]:
             outcome.setdefault(key, set()).add(status)
         if status == "no_step":
@@ -353,7 +387,8 @@ def main(argv: list[str] | None = None) -> int:
                   or ("只有句型固定的字，沒有預期值" if "no_step" in seen else "句子裡沒有可以改的值"))
         unchecked.append({**s, "reason": reason})
     result = {"total": total, "killed": killed, "survived": survived, "unchecked": unchecked, "fixed": fixed,
-              "then_total": len(sentences), "then_checked": len(sentences) - len(unchecked)}
+              "then_total": len(sentences), "then_checked": len(sentences) - len(unchecked),
+              "features": sorted(f.relative_to(project).as_posix() for f in bound)}
     if not has_specs(project):
         # 新專案還沒寫規格：不是工具出錯。有規格卻一個值都沒改到，報表會當成出問題擋下
         result["no_specs"] = True

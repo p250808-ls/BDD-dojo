@@ -172,7 +172,8 @@ def _mutation_stopped(run, total, done):
 @given(parsers.re(r"規格變異測試改掉 (?P<n>\d+) 個預期值，抓到 (?P<m>\d+) 個(，沒抓到的是「(?P<line>.+)」)?"))
 def _spec_mutation(run, n, m, line):
     survived = [{"file": "specs/示範.feature", "line": 5, "text": line, "value": "✗"}] if line else []
-    run["spec"] = {"total": int(n), "killed": int(m), "survived": survived, "cannot": []}
+    run["spec"] = {"total": int(n), "killed": int(m), "survived": survived, "cannot": [],
+                   "features": ["specs/示範.feature"]}
 
 
 @given(parsers.re(r"規格變異測試的「那麼」句共 (?P<n>\d+) 句，其中 (?P<m>\d+) 句有被檢查"))
@@ -342,8 +343,8 @@ def _make_report(run, tmp_path, capsys, monkeypatch):
                                                     encoding="utf-8")
         if run["spec"] is None and not run["spec_missing"]:
             # 場景沒提到規格變異測試：照 CI 的實際情況，結果檔在、而且全部抓到
-            (tmp_path / "spec-mutation.json").write_text(json.dumps({"total": 1, "killed": 1, "survived": []}),
-                                                         encoding="utf-8")
+            done = {"total": 1, "killed": 1, "survived": [], "features": ["specs/示範.feature"]}
+            (tmp_path / "spec-mutation.json").write_text(json.dumps(done), encoding="utf-8")
         args = _ci_args(run, tmp_path, monkeypatch)
     run["code"] = report.main(args)
     run["text"] = capsys.readouterr().out

@@ -359,6 +359,20 @@ def build(
                        ""]
         spec_lines += [f"- `{s['file']}` 第 {s['line']} 行：{s['text']}（「{s.get('value', '')}」）" for s in fixed]
         spec_lines += ["", "</details>", ""]
+    if spec_mutation is not None and not spec_mutation_missing:
+        # 測試有跑到、規格變異測試卻沒看到的規格（例如測試的接法工具認不得）：那些預期值沒人檢查，不能合併
+        seen = [p.removeprefix("./") for p in spec_mutation.get("features", [])]
+        unseen = [u for u in dict.fromkeys(f.get("uri", "") for f in results)
+                  if u and not any(p == u or p.endswith("/" + u.lstrip("./")) or u.endswith("/" + p) for p in seen)]
+        if unseen:
+            guards_ok = False
+            guard_lines.append(f"| ❌ 規格預期值 | **有 {len(unseen)} 份規格測試有跑到、規格變異測試卻沒看到**："
+                               "那些規格的預期值沒有被檢查 |")
+            spec_lines += ["### ❌ 規格變異測試沒看到的規格", "",
+                           "這些規格測試有跑到，規格變異測試卻沒有看到，裡面的預期值改掉時測試抓不抓得到，沒人知道。"
+                           "請 AI 查明測試是怎麼接上這些規格的：", ""]
+            spec_lines += [f"- `{u}`" for u in unseen]
+            spec_lines.append("")
     if coverage is not None:
         ok = coverage >= fail_under
         shown = math.floor(coverage * 10) / 10     # 只捨不入：99.96% 顯示 99.9%，不會看起來像過了
