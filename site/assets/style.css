@@ -213,8 +213,7 @@ main.wide { max-width: 1440px; }
 .ux-mode .btn:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
 .ux-mode .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .ux-root[data-mode="guide"] .ux-palette, .ux-root[data-mode="guide"] .ux-board, .ux-root[data-mode="guide"] .ux-props { display: none; }
-.ux-root[data-mode="free"] .ux-guide { display: none; }
-.ux-root[data-mode="note"] .ux-guide, .ux-root[data-mode="note"] .ux-palette, .ux-root[data-mode="note"] .ux-board, .ux-root[data-mode="note"] .ux-props { display: none; }
+.ux-root[data-mode="note"] .ux-palette, .ux-root[data-mode="note"] .ux-board, .ux-root[data-mode="note"] .ux-props { display: none; }
 .ux-root:not([data-mode="note"]) .ux-note { display: none; }
 /* 筆記模式 */
 .ux-note { grid-column: 1 / 3; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
@@ -261,44 +260,8 @@ main.wide { max-width: 1440px; }
 .ux-live-body .trial, .ux-live-legend .trial { background: #fbecd0; }
 @media (max-width: 700px) { .ux-flow { grid-template-columns: minmax(0, 1fr); } .ux-f-arrow, .ux-f-branch { display: none; } }
 @media (max-width: 700px) { .ux-n-own { grid-template-columns: minmax(0, 1fr); } .ux-n-own input[aria-label="要給使用者的提示"] { grid-column: auto; } .ux-n-field, .ux-n-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .ux-n-todo { grid-template-columns: minmax(0, 1fr); } }
-.ux-guide { grid-column: 1 / 3; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
-.ux-steps { display: flex; flex-wrap: wrap; gap: 6px; }
-.ux-steps button { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); cursor: pointer; }
-.ux-steps button[aria-current="step"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
-.ux-steps button.done { color: var(--ink); border-color: var(--accent); }
-.ux-guide .ux-guide-body h3 { margin: 0; font-size: 22px; }
-.ux-guide-body { display: flex; flex-direction: column; gap: 12px; flex: 1; }
 .ux-g-hint { margin: 0; color: var(--muted); }
-.ux-g-question { margin: 0; font-size: 19px; font-weight: 700; color: var(--ink); line-height: 1.5; }
-.ux-g-count { margin: 0; font-size: 13px; color: var(--muted); }
-.ux-g-work { display: grid; grid-template-columns: 170px minmax(0, 420px); gap: 16px; align-items: start; }
-.ux-g-add { display: flex; flex-direction: column; gap: 4px; }
-.ux-g-add .ux-palette-item { padding: 5px 10px; }
-.ux-g-add .ux-palette-item { cursor: pointer; }
-.ux-guide .ux-phone { padding: 14px; }
-.ux-g-row { display: grid; gap: 4px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
-.ux-g-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; }
-.ux-g-row:last-child { border-bottom: none; }
-.ux-g-row .ux-g-kind { font-size: 12px; color: var(--muted); }
-.ux-g-row input, .ux-g-row select, .ux-g-list input, .ux-g-link select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; width: 100%; box-sizing: border-box; }
-.ux-g-tools { display: flex; gap: 4px; }
-.ux-g-list { display: grid; gap: 8px; max-width: 520px; }
-.ux-g-list .ux-g-item { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; }
-.ux-sortable { position: relative; }
-.ux-g-row.ux-sortable { grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: center; }
-.ux-g-fields { display: grid; gap: 4px; min-width: 0; }
-.ux-grip { cursor: grab; user-select: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 4px 2px; border-radius: 4px; }
-.ux-grip:hover { color: var(--ink); background: var(--code-bg); }
-.ux-grip:active { cursor: grabbing; }
-.ux-dragging { opacity: .45; }
-.ux-row-before { box-shadow: 0 -3px 0 var(--accent); }
-.ux-row-after { box-shadow: 0 3px 0 var(--accent); }
 .ux-mini:disabled { opacity: .4; cursor: default; }
-.ux-g-link { display: grid; gap: 4px; max-width: 520px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
-.ux-g-flow { margin: 0; padding-left: 20px; color: var(--ink); }
-.ux-g-nav { display: flex; gap: 8px; margin-top: auto; padding-top: 8px; }
-.ux-g-nav .next { margin-left: auto; }
-@media (max-width: 900px) { .ux-g-work { grid-template-columns: minmax(0, 1fr); } .ux-g-add { flex-direction: row; flex-wrap: wrap; } }
 .ux-live h3 small { font-family: var(--mono); font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 4px; }
 .ux-live-diff { margin: 0 0 6px; font-size: 13px; color: var(--muted); min-height: 1.4em; }
 .ux-live-body { position: relative; background: var(--code-bg); border-radius: 8px; padding: 10px 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; margin: 0; max-height: 560px; overflow: auto; }
@@ -388,8 +351,8 @@ main.wide { max-width: 1440px; }
 @media (max-width: 1500px) {
   .ux { grid-template-columns: 140px minmax(0, 1fr); align-items: stretch; }
   .ux-side { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
-  .ux-guide, .ux-note { grid-column: 1 / -1; }
-  .ux-root[data-mode="guide"] .ux-side, .ux-root[data-mode="note"] .ux-side { grid-template-columns: minmax(0, 1fr); }
+  .ux-note { grid-column: 1 / -1; }
+  .ux-root[data-mode="note"] .ux-side { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 900px) { .ux-side { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .ux { grid-template-columns: 1fr; } }

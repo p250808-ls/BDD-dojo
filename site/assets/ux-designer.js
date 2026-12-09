@@ -6,23 +6,6 @@ import { TYPES, TAGS, guessType, kindsOf, key, tagOf, noteOf as situationNote, c
 
 const STORE = "bdd-dojo:ux-design";
 const MODE_STORE = "bdd-dojo:ux-mode";
-const STEP_STORE = "bdd-dojo:ux-step";
-
-// 引導模式：一次只做一件事
-const GUIDE_STEPS = [
-  { name: "有哪些畫面", hint: "每個畫面是使用者會看到的一頁。先列出這個功能需要的 2～4 個畫面，例如「新增支出」「本月支出」。" },
-  { name: "每個畫面放什麼", hint: "一次看一個畫面，先放「一切順利時」會看到的東西：標題、輸入框、按鈕。按鈕要去哪裡，下一步再設定。" },
-  { name: "按鈕通到哪裡", hint: "每個按鈕按下去，會到哪個畫面？選好之後，下面的流程會跟著列出來。" },
-  { name: "出狀況時怎麼辦", hint: "真實使用時不會永遠順利。一次回答一個問題；這個畫面不會遇到的情況，可以直接跳過。" },
-  { name: "檢查與下載", hint: "看看還有沒有漏掉的地方，然後下載設計檔和畫面規格，交給 AI。" },
-];
-const GUIDE_STATES = ["空的", "載入中", "錯誤", "成功"];
-const GUIDE_QUESTION = {
-  空的: (n) => `「${n}」還沒有任何資料時（例如第一次使用），要給使用者看什麼？`,
-  載入中: (n) => `「${n}」正在讀取或儲存時，要怎麼讓使用者知道系統有在動？`,
-  錯誤: (n) => `「${n}」出錯時（輸入錯了、網路斷了），要怎麼說明原因、下一步怎麼做？`,
-  成功: (n) => `「${n}」完成之後，要怎麼讓使用者知道做好了、接下來可以做什麼？`,
-};
 export const STATES = ["正常", "空的", "載入中", "錯誤", "成功"];
 const STATE_HINT = {
   正常: "資料都在、一切順利時",
@@ -91,26 +74,6 @@ export function exampleDesign() {
   const fields = [{ name: "品名", type: "text" }, { name: "單價", type: "num" }, { name: "數量", type: "int" }];
   const note = { fields, checks: fields.flatMap(defaultChecks), removed: [] };
   return { v: 1, title: "記帳：新增與查看支出", screens: [add, list], note };
-}
-
-// 引導模式第 4 步的「建議的內容」：從這個畫面「正常」時的樣子改出來，使用者再改成自己的話
-export function suggestState(screen, state) {
-  const normal = screen.states.正常;
-  const copy = (c) => ({ ...c, id: uid("c") });
-  const titles = normal.filter((c) => c.type === "title").map(copy);
-  const firstButton = normal.filter((c) => c.type === "button").slice(0, 1).map(copy);
-  const msg = (text, tone) => part("message", { text, tone });
-  switch (state) {
-    case "空的": return [...titles, msg("這裡還沒有資料，按下方按鈕新增第一筆", "info"), ...firstButton];
-    case "載入中": return [...titles, msg("載入中…", "info")];
-    case "錯誤": {
-      const parts = normal.map(copy);
-      const at = parts.findIndex((c) => c.type === "button");
-      parts.splice(at < 0 ? parts.length : at, 0, msg("出了點問題，請檢查後再試一次", "error"));
-      return parts;
-    }
-    default: return [...titles, msg("已完成", "success"), ...firstButton];
-  }
 }
 
 // ---------- 由設計產生的東西（純函式，方便測試） ----------
@@ -204,7 +167,7 @@ export function featureText(design) {
       L.push("");
     } else {
       // 還沒放東西的畫面也列出來（註解，不是場景），改名、調順序時才看得到變化
-      L.push(`  # 「${s.name}」畫面還沒有內容：在「每個畫面放什麼」放了東西，這裡就會長出場景`);
+      L.push(`  # 「${s.name}」畫面還沒有內容：在自由模式的畫面裡放了東西，這裡就會長出場景`);
       L.push("");
     }
     // 按鈕帶到別的畫面
@@ -339,14 +302,9 @@ function download(name, text, type) {
 export function mount(root) {
   let design = load();
   let savedMode = null;
-  let savedStep = 1;
-  try {
-    savedMode = localStorage.getItem(MODE_STORE);
-    // 引導做到第幾步也記住，重新整理後接著做；存的值不對就從第 1 步開始
-    const n = Number(localStorage.getItem(STEP_STORE));
-    if (Number.isInteger(n) && n >= 1 && n <= GUIDE_STEPS.length) savedStep = n;
-  } catch { /* 讀不到就用預設 */ }
-  const ui = { trial: { values: {}, ran: false, scene: "" }, active: {}, selected: null, tab: "check", mode: ["free", "note"].includes(savedMode) ? savedMode : "guide", step: savedStep, focus: null, q: 0 };
+  try { savedMode = localStorage.getItem(MODE_STORE); } catch { /* 讀不到就用預設 */ }
+  // 預設是筆記模式；以前存的「引導模式」也換成筆記模式
+  const ui = { trial: { values: {}, ran: false, scene: "" }, active: {}, selected: null, tab: "check", mode: savedMode === "free" ? "free" : "note" };
   // 即時規格：記住上一次的規格，比出這次多了、少了哪幾句
   const live = { lines: null, ops: [] };
   const $ = (sel) => root.querySelector(sel);
@@ -532,6 +490,16 @@ export function mount(root) {
           },
         }),
         design.screens.length > 1 ? h("button", {
+          type: "button", class: "ux-mini", text: "↑", "aria-label": `上移畫面「${s.name}」`, title: "往前移",
+          disabled: design.screens.indexOf(s) === 0,
+          onclick: () => { const i = design.screens.indexOf(s); if (moveItem(design.screens, i, i - 1)) commit(`「${s.name}」往前移`); },
+        }) : null,
+        design.screens.length > 1 ? h("button", {
+          type: "button", class: "ux-mini", text: "↓", "aria-label": `下移畫面「${s.name}」`, title: "往後移",
+          disabled: design.screens.indexOf(s) === design.screens.length - 1,
+          onclick: () => { const i = design.screens.indexOf(s); if (moveItem(design.screens, i, i + 1)) commit(`「${s.name}」往後移`); },
+        }) : null,
+        design.screens.length > 1 ? h("button", {
           type: "button", class: "ux-mini danger", text: "刪除畫面",
           onclick: () => {
             if (!confirm(`刪除「${s.name}」？`)) return;
@@ -694,7 +662,6 @@ export function mount(root) {
       type: "button", class: "ux-add-screen", text: "＋ 新增畫面",
       onclick: () => { design.screens.push(newScreen(`畫面 ${design.screens.length + 1}`)); commit("已新增畫面"); },
     }));
-    renderGuide();
     renderNote();
     const props = $(".ux-props-body");
     props.innerHTML = "";
@@ -703,209 +670,11 @@ export function mount(root) {
     requestAnimationFrame(arrows);
   }
 
-  // ---- 引導模式 ----
-  // 拖拉改順序：抓住左邊的把手，放到同一份清單的另一列上半部（放前面）或下半部（放後面）。
-  // 手機和鍵盤用旁邊的 ↑ ↓ 按鈕。
-  let rowDrag = null;
   function moveItem(list, from, to) {
     if (to < 0 || to >= list.length || to === from) return false;
     const [item] = list.splice(from, 1);
     list.splice(to, 0, item);
     return true;
-  }
-  function clearRowMarks() {
-    root.querySelectorAll(".ux-row-before, .ux-row-after").forEach((el) => el.classList.remove("ux-row-before", "ux-row-after"));
-  }
-  function reorderable(row, list, index, msg) {
-    const below = (e) => { const r = row.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
-    const grip = h("span", {
-      class: "ux-grip", draggable: "true", title: "按住拖拉，改變順序", "aria-hidden": "true", text: "⠿",
-      ondragstart: (e) => {
-        rowDrag = { list, index };
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", "row");
-        e.dataTransfer.setDragImage(row, 16, 16);
-        row.classList.add("ux-dragging");
-      },
-      ondragend: () => { rowDrag = null; row.classList.remove("ux-dragging"); clearRowMarks(); },
-    });
-    row.addEventListener("dragover", (e) => {
-      if (!rowDrag || rowDrag.list !== list) return;
-      e.preventDefault();
-      clearRowMarks();
-      row.classList.add(below(e) ? "ux-row-after" : "ux-row-before");
-    });
-    row.addEventListener("drop", (e) => {
-      if (!rowDrag || rowDrag.list !== list) return;
-      e.preventDefault();
-      const from = rowDrag.index;
-      let to = below(e) ? index + 1 : index;
-      if (to > from) to -= 1;
-      rowDrag = null;
-      clearRowMarks();
-      if (moveItem(list, from, to)) commit(msg);
-    });
-    row.prepend(grip);
-    row.classList.add("ux-sortable");
-    return row;
-  }
-
-  function partEditor(screen, state, c, list, index) {
-    const label = PARTS[c.type].label;
-    const typed = (key) => (e) => { c[key] = e.target.value; save(); refreshOutputs(); };
-    const focus = () => { ui.selected = c.id; refreshLive(); };
-    const move = (d) => { if (moveItem(list, index, index + d)) commit("已調整順序"); };
-    const tools = h("div", { class: "ux-g-tools" },
-      h("button", { type: "button", class: "ux-mini", text: "↑", "aria-label": `上移「${c.text}」`, onclick: () => move(-1) }),
-      h("button", { type: "button", class: "ux-mini", text: "↓", "aria-label": `下移「${c.text}」`, onclick: () => move(1) }),
-      h("button", { type: "button", class: "ux-mini danger", text: "刪除", "aria-label": `刪除「${c.text}」`, onclick: () => { list.splice(index, 1); commit("已刪除元件"); } }));
-    const fields = [h("span", { class: "ux-g-kind", text: label }),
-      h("div", { class: "ux-g-line" }, h("input", {
-        value: c.text, "aria-label": `${label}的文字`, "data-g-text": "",
-        oninput: typed("text"), onfocus: focus, onchange: () => commitSoon(),
-      }), tools)];
-    if (c.type === "input") {
-      fields.push(h("input", {
-        value: c.example || "", placeholder: "範例輸入（例如 午餐）", "aria-label": `${c.text}的範例輸入`,
-        oninput: typed("example"), onfocus: focus, onchange: () => commitSoon(),
-      }));
-    }
-    if (c.type === "message") {
-      fields.push(h("select", { "aria-label": `${c.text}的提示類型`, onchange: (e) => { c.tone = e.target.value; commit(); } },
-        Object.entries(TONES).map(([v, t]) => h("option", { value: v, selected: (c.tone || "info") === v, text: `${t}提示` }))));
-    }
-    return reorderable(h("div", { class: "ux-g-row", "data-part": c.id }, h("div", { class: "ux-g-fields" }, fields)), list, index, "已調整順序");
-  }
-
-  function partsWork(screen, state) {
-    const list = screen.states[state];
-    const add = h("div", { class: "ux-g-add" }, h("span", { class: "ux-g-kind", text: "按一下就加入" }),
-      Object.entries(PARTS).map(([type, p]) => h("button", {
-        type: "button", class: "ux-palette-item", "aria-label": `加入${p.label}`, text: `＋ ${p.label}`,
-        onclick: () => { const c = part(type); list.push(c); ui.selected = c.id; commit(`已加入「${p.label}」`); },
-      })));
-    const phone = h("div", { class: "ux-phone", "aria-label": `${screen.name}（${state}）的內容` },
-      list.length ? list.map((c, i) => partEditor(screen, state, c, list, i))
-        : h("p", { class: "ux-empty", text: "還沒有東西。從左邊按一下要放的元件。" }));
-    return h("div", { class: "ux-g-work" }, add, phone);
-  }
-
-  function focusScreen() {
-    return screenById(design, ui.focus) || design.screens[0];
-  }
-
-  function guideQuestions() {
-    return design.screens.flatMap((s) => GUIDE_STATES.map((st) => ({ screen: s, state: st })));
-  }
-
-  function guideStep() {
-    const body = [];
-    if (ui.step === 1) {
-      const many = design.screens.length > 1;
-      const moveScreen = (i, d) => { if (moveItem(design.screens, i, i + d)) commit("已調整畫面順序"); };
-      body.push(h("div", { class: "ux-g-list" }, design.screens.map((s, i) => reorderable(h("div", { class: "ux-g-item" },
-        h("input", {
-          value: s.name, "aria-label": `畫面 ${i + 1} 的名稱`,
-          // 邊打邊更新右邊的規格；不重畫整頁，游標才不會跑掉
-          oninput: (e) => { const name = e.target.value.trim(); if (name) { s.name = name; save(); refreshOutputs(); } },
-          onchange: (e) => { e.target.value = s.name; commitSoon("已改名"); },
-        }),
-        many ? h("div", { class: "ux-g-tools" },
-          h("button", { type: "button", class: "ux-mini", text: "↑", disabled: i === 0, "aria-label": `上移畫面「${s.name}」`, onclick: () => moveScreen(i, -1) }),
-          h("button", { type: "button", class: "ux-mini", text: "↓", disabled: i === design.screens.length - 1, "aria-label": `下移畫面「${s.name}」`, onclick: () => moveScreen(i, 1) })) : null,
-        many ? h("button", {
-          type: "button", class: "ux-mini danger", text: "刪除", "aria-label": `刪除畫面「${s.name}」`,
-          onclick: () => {
-            if (STATES.some((st) => s.states[st].length) && !confirm(`「${s.name}」裡已經有東西，確定刪除？`)) return;
-            design.screens = design.screens.filter((x) => x !== s);
-            commit(`已刪除「${s.name}」`);
-          },
-        }) : null), design.screens, i, "已調整畫面順序")),
-      h("div", {}, h("button", {
-        type: "button", class: "btn", text: "＋ 新增畫面",
-        onclick: () => { design.screens.push(newScreen(`畫面 ${design.screens.length + 1}`)); commit("已新增畫面"); },
-      }))));
-    } else if (ui.step === 2) {
-      const s = focusScreen();
-      body.push(h("div", { class: "ux-steps", role: "group", "aria-label": "選擇畫面" }, design.screens.map((x) => h("button", {
-        type: "button", text: x.name, "aria-pressed": x === s ? "true" : "false", "aria-current": x === s ? "step" : null,
-        onclick: () => { ui.focus = x.id; render(); },
-      }))));
-      body.push(partsWork(s, "正常"));
-    } else if (ui.step === 3) {
-      const links = [];
-      const flow = [];
-      for (const s of design.screens) {
-        for (const c of s.states.正常) {
-          if (c.type !== "button") continue;
-          const value = c.to ? `${c.to.screen}|${c.to.state}` : "";
-          const opts = [h("option", { value: "", text: "（還沒設定）" })];
-          for (const t of design.screens) for (const st of STATES) {
-            if (st !== "正常" && t !== s && value !== `${t.id}|${st}`) continue;
-            opts.push(h("option", { value: `${t.id}|${st}`, selected: value === `${t.id}|${st}`, text: st === "正常" ? t.name : `${t.name}（${st}）` }));
-          }
-          links.push(h("label", { class: "ux-g-link" },
-            h("span", { text: `「${s.name}」的「${c.text}」按下去會到` }),
-            h("select", {
-              "aria-label": `「${s.name}」的「${c.text}」按下去會到`,
-              onchange: (e) => { const [screen, state] = e.target.value.split("|"); c.to = screen ? { screen, state } : undefined; commit("已設定按鈕去處"); },
-            }, opts)));
-          const target = c.to && screenById(design, c.to.screen);
-          if (target) flow.push(h("li", { text: `${s.name} ─「${c.text}」→ ${target.name}${c.to.state === "正常" ? "" : `（${c.to.state}）`}` }));
-        }
-      }
-      body.push(links.length ? h("div", {}, links) : h("p", { class: "ux-g-hint", text: "還沒有按鈕。回第 2 步，在畫面上加一個按鈕。" }));
-      if (flow.length) body.push(h("div", {}, h("p", { class: "ux-g-kind", text: "目前的流程" }), h("ul", { class: "ux-g-flow" }, flow)));
-    } else if (ui.step === 4) {
-      const qs = guideQuestions();
-      ui.q = Math.min(Math.max(ui.q, 0), qs.length - 1);
-      const { screen, state } = qs[ui.q];
-      body.push(h("p", { class: "ux-g-count", text: `第 ${ui.q + 1} / ${qs.length} 題` }));
-      body.push(h("p", { class: "ux-g-question", text: GUIDE_QUESTION[state](screen.name) }));
-      if (!screen.states[state].length) {
-        body.push(h("div", { class: "btn-row" },
-          h("button", {
-            type: "button", class: "btn primary", text: "用建議的內容",
-            onclick: () => { screen.states[state] = suggestState(screen, state); commit(`已加入「${screen.name}」${state}時的建議內容，改成你的說法`); },
-          }),
-          h("button", { type: "button", class: "btn", text: "這個畫面不會遇到，跳過", onclick: () => { ui.q += 1; render(); } })));
-      } else {
-        body.push(partsWork(screen, state));
-      }
-      body.push(h("div", { class: "btn-row" },
-        h("button", { type: "button", class: "btn", text: "上一題", disabled: ui.q === 0, onclick: () => { ui.q -= 1; render(); } }),
-        h("button", { type: "button", class: "btn", text: "下一題", disabled: ui.q === qs.length - 1, onclick: () => { ui.q += 1; render(); } })));
-    } else {
-      const issues = checkDesign(design);
-      body.push(h("ul", { class: "ux-g-flow" }, issues.length
-        ? issues.map((i) => h("li", { class: i.level, text: `${i.level === "fail" ? "✗" : "△"} ${i.msg}` }))
-        : h("li", { class: "pass", text: "✓ 每個畫面的狀態、按鈕的去處都想到了。接著找 3～5 個人試用看看。" })));
-      body.push(h("div", { class: "btn-row" },
-        h("button", { type: "button", class: "btn", text: "下載設計檔", onclick: () => download("設計.json", JSON.stringify(design, null, 2), "application/json") }),
-        h("button", { type: "button", class: "btn primary", text: "下載畫面規格", onclick: () => download("畫面.feature", featureText(design), "text/plain;charset=utf-8") })));
-    }
-    return body;
-  }
-
-  function renderGuide() {
-    const steps = $(".ux-steps");
-    steps.innerHTML = "";
-    GUIDE_STEPS.forEach((st, i) => steps.append(h("button", {
-      type: "button", text: `${i + 1}. ${st.name}`, class: i + 1 < ui.step ? "done" : null,
-      "aria-current": i + 1 === ui.step ? "step" : null,
-      onclick: () => { ui.step = i + 1; render(); },
-    })));
-    const step = GUIDE_STEPS[ui.step - 1];
-    try { localStorage.setItem(STEP_STORE, String(ui.step)); } catch { /* 存不了也能繼續用 */ }
-    const body = $(".ux-guide-body");
-    body.innerHTML = "";
-    body.append(
-      h("h3", { text: `第 ${ui.step} 步：${step.name}` }),
-      h("p", { class: "ux-g-hint", text: step.hint }),
-      ...guideStep(),
-      h("div", { class: "ux-g-nav" },
-        h("button", { type: "button", class: "btn", text: "上一步", disabled: ui.step === 1, onclick: () => { ui.step -= 1; render(); } }),
-        ui.step < GUIDE_STEPS.length ? h("button", { type: "button", class: "btn primary next", text: "下一步", onclick: () => { ui.step += 1; render(); } }) : null));
   }
 
   // ---- 筆記模式 ----
@@ -1152,7 +921,7 @@ export function mount(root) {
   // 換掉整份設計（範例、清空、匯入）：右邊的規格重新開始比對，不拿舊設計來劃線
   function replaceDesign(next, msg) {
     design = next;
-    ui.active = {}; ui.selected = null; ui.focus = null; ui.q = 0;
+    ui.active = {}; ui.selected = null;
     live.lines = null;
     live.note = `${msg}，右邊換成新的規格；接下來改了什麼，會在這裡標出來。`;
     commit(msg);

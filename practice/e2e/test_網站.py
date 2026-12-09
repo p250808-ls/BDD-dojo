@@ -73,6 +73,9 @@ def _write_vague(page: Page, then):
 
 @when(parsers.re(r"按「(?P<button>.+)」"))
 def _press(page: Page, button):
+    # 新增、調整畫面的按鈕在自由模式的畫布上；工作台預設是筆記模式，先切過去
+    if button == "＋ 新增畫面" or button.startswith(("上移畫面", "下移畫面")):
+        _free_mode(page)
     page.get_by_role("button", name=button).click()
 
 
@@ -122,75 +125,10 @@ def _sidebar_show(page: Page, text):
 
 # ---------- 設計使用體驗工作台 ----------
 def _free_mode(page: Page):
-    """拖拉、畫布上的元件只在「自由模式」出現；工作台預設是「引導模式」。"""
+    """拖拉、畫布上的畫面和元件只在「自由模式」出現；工作台預設是「筆記模式」。"""
     free = page.get_by_role("button", name="自由模式")
     if free.get_attribute("aria-pressed") != "true":
         free.click()
-
-
-@then(parsers.re(r"引導顯示第 (?P<n>\d+) 步「(?P<name>.+)」"))
-def _guide_step(page: Page, n, name):
-    expect(page.locator(".ux-guide h3")).to_have_text(f"第 {n} 步：{name}")
-
-
-@when(parsers.re(r"把第 (?P<n>\d+) 個畫面取名「(?P<name>.+)」"))
-def _guide_name(page: Page, n, name):
-    box = page.locator(".ux-guide").get_by_label(f"畫面 {n} 的名稱")
-    box.fill(name)
-    box.press("Tab")
-
-
-@when(parsers.re(r"在引導裡加入「(?P<part>.+)」"))
-def _guide_add(page: Page, part):
-    page.locator(".ux-guide").get_by_role("button", name=f"加入{part}").click()
-
-
-@when(parsers.re(r"把剛加入的元件文字改成「(?P<text>.+)」"))
-def _guide_rename_last(page: Page, text):
-    box = page.locator(".ux-guide [data-g-text]").last
-    box.fill(text)
-    box.press("Tab")
-
-
-@when(parsers.re(r"點進度列的「(?P<name>.+)」"))
-def _guide_jump(page: Page, name):
-    page.locator(".ux-steps").get_by_role("button", name=re.compile(name)).click()
-
-
-@then(parsers.re(r"引導問「(?P<text>.+)」"))
-def _guide_asks(page: Page, text):
-    expect(page.locator(".ux-g-question")).to_contain_text(text)
-def _drag_above(page: Page, rows, src, dst):
-    """抓住「src」那一列左邊的拖拉把手，放到「dst」那一列的上半部。"""
-    source = rows.filter(has=page.locator(f'input[value="{src}"]')).locator(".ux-grip")
-    target = rows.filter(has=page.locator(f'input[value="{dst}"]'))
-    source.drag_to(target, target_position={"x": 20, "y": 4})
-
-
-@when(parsers.re(r"在引導裡把畫面「(?P<src>.+)」拖到「(?P<dst>.+)」上面"))
-def _guide_drag_screen(page: Page, src, dst):
-    _drag_above(page, page.locator(".ux-guide .ux-g-item"), src, dst)
-
-
-@when(parsers.re(r"在引導裡把元件「(?P<src>.+)」拖到「(?P<dst>.+)」上面"))
-def _guide_drag_part(page: Page, src, dst):
-    _drag_above(page, page.locator(".ux-guide .ux-g-row"), src, dst)
-
-
-def _names(boxes):
-    return [boxes.nth(i).input_value() for i in range(boxes.count())]
-
-
-@then(parsers.re(r"引導的畫面順序是「(?P<order>.+)」"))
-def _guide_screen_order(page: Page, order):
-    expect(page.locator(".ux-guide .ux-g-item")).to_have_count(len(order.split("、")))
-    assert _names(page.locator(".ux-guide .ux-g-item input")) == order.split("、")
-
-
-@then(parsers.re(r"引導的元件順序是「(?P<order>.+)」"))
-def _guide_part_order(page: Page, order):
-    expect(page.locator(".ux-guide [data-g-text]")).to_have_count(len(order.split("、")))
-    assert _names(page.locator(".ux-guide [data-g-text]")) == order.split("、")
 
 
 @given(parsers.re(r"把「(?P<part>.+)」拖到「(?P<screen>.+)」"))
@@ -336,14 +274,6 @@ def _live_contains(page: Page, text):
     expect(page.get_by_test_id("ux-live")).to_contain_text(text)
 
 
-@when(parsers.re(r"把第 (?P<n>\d+) 個畫面的名稱打成「(?P<name>.+)」，還沒離開欄位"))
-def _guide_typing(page: Page, n, name):
-    box = page.locator(".ux-guide").get_by_label(f"畫面 {n} 的名稱")
-    box.fill("")
-    box.press_sequentially(name)
-    expect(box).to_be_focused()
-
-
 @then(parsers.re(r"即時規格裡「(?P<a>.+)」排在「(?P<b>.+)」前面"))
 def _live_order(page: Page, a, b):
     """只看現在的規格（不算被劃掉的舊句子）。"""
@@ -370,18 +300,6 @@ def _title_typing(page: Page, name):
 @then("即時規格沒有劃掉的舊句子")
 def _live_no_removed(page: Page):
     expect(page.locator("[data-testid=ux-live] .removed")).to_have_count(0)
-
-
-@when(parsers.re(r"把第 (?P<n>\d+) 個元件的文字改成「(?P<text>.+)」後，直接按「(?P<button>.+)」"))
-def _type_then_click(page: Page, n, text, button):
-    """不按 Tab、不點別的地方：打完字就直接用滑鼠按按鈕。"""
-    page.locator(".ux-guide [data-g-text]").nth(int(n) - 1).fill(text)
-    page.locator(".ux-guide").get_by_role("button", name=button).click()
-
-
-@then(parsers.re(r"引導顯示「(?P<text>.+)」"))
-def _guide_shows(page: Page, text):
-    expect(page.locator(".ux-guide")).to_contain_text(text)
 
 
 @when(parsers.re(r"在自由模式把第 (?P<n>\d+) 個畫面的名稱打成「(?P<name>.+)」，還沒離開欄位"))
@@ -615,17 +533,11 @@ def _type_like_a_person(page: Page, box, text):
     page.keyboard.type(text)
 
 
-@when(parsers.re(r"把第 (?P<n>\d+) 個元件的文字打成「(?P<text>.+)」後，直接點第 (?P<m>\d+) 個元件的文字欄"))
-def _part_then_part(page: Page, n, text, m):
-    fields = page.locator(".ux-guide [data-g-text]")
-    _type_like_a_person(page, fields.nth(int(n) - 1), text)
-    fields.nth(int(m) - 1).click()
-
-
 @when(parsers.re(r"把功能名稱打成「(?P<name>.+)」後，直接點第 (?P<n>\d+) 個畫面的名稱"))
 def _title_then_screen(page: Page, name, n):
+    _free_mode(page)
     _type_like_a_person(page, page.get_by_label("功能名稱"), name)
-    page.locator(".ux-guide").get_by_label(f"畫面 {n} 的名稱").click()
+    page.locator(".ux-screen").nth(int(n) - 1).get_by_label("畫面名稱").click()
 
 
 @when(parsers.re(r"在自由模式把第 (?P<n>\d+) 個畫面的名稱打成「(?P<name>.+)」後，直接點第 (?P<m>\d+) 個畫面的名稱"))
@@ -642,11 +554,6 @@ def _clear_and_type(page: Page, text):
     page.keyboard.press("ControlOrMeta+A")
     page.keyboard.press("Backspace")
     page.keyboard.type(text)
-
-
-@then(parsers.re(r"第 (?P<n>\d+) 個元件的文字是「(?P<text>.+)」"))
-def _part_text_is(page: Page, n, text):
-    expect(page.locator(".ux-guide [data-g-text]").nth(int(n) - 1)).to_have_value(text)
 
 
 # 複製按鈕的下緣，比程式碼文字開始的位置（區塊上緣＋上方留白）還低多少 px；0 代表沒有蓋到
@@ -699,6 +606,7 @@ NOTE = ".ux-note"
 
 
 @given(parsers.re(r"切到「(?P<mode>.+)」"))
+@when(parsers.re(r"切到「(?P<mode>.+)」"))
 def _switch_mode(page: Page, mode):
     page.locator(".ux-mode").get_by_role("button", name=mode).click()
 
@@ -888,3 +796,16 @@ def _width_is(page: Page, n):
     assert abs(_side_width(page) - int(n)) <= 1, f"即時規格的寬度是 {_side_width(page)}，應該是 {n}"
     handle = page.get_by_role("separator", name=RESIZER)
     assert handle.get_attribute("aria-valuenow") == n, "分隔線的 aria-valuenow 要跟寬度一樣，讀螢幕的人才知道"
+
+
+@then(parsers.re(r"工作台是「(?P<mode>.+)」"))
+def _mode_is(page: Page, mode):
+    expect(page.locator(".ux-mode [aria-pressed=true]")).to_have_text(mode)
+
+
+@when(parsers.re(r"在自由模式把第 (?P<n>\d+) 個畫面的名稱打成「(?P<name>[^」]+)」$"))
+def _free_rename(page: Page, n, name):
+    _free_mode(page)
+    box = page.locator(".ux-screen").nth(int(n) - 1).get_by_label("畫面名稱")
+    box.fill(name)
+    box.press("Tab")
