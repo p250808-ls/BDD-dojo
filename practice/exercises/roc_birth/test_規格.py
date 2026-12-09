@@ -34,7 +34,7 @@ def _parse(world, text):
 @then(parsers.parse("得到 {expected}"))
 def _got(world, expected):
     assert world.get("error") is None, f"不該失敗，卻回覆「{world.get('error')}」"
-    assert world["result"] == date.fromisoformat(expected)
+    assert world["result"].isoformat() == expected   # 用文字比對：預期值寫錯時是比對沒過，不是轉換報錯
 
 
 @then(parsers.re(r"回覆「(?P<message>.*)」"))

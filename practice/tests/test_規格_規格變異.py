@@ -60,6 +60,21 @@ def _fixed(ctx):
     assert ctx["out"]
 
 
+@then(parsers.re(r"回覆不會有「(?P<text>.+)」"))
+def _reply_never(ctx, text):
+    assert text not in ctx["out"]
+
+
+@then(parsers.re(r"類別是「(?P<kind>[^「」]+)」"))
+def _kind_is(ctx, kind):
+    assert kind == ctx["kind"]
+
+
+@then(parsers.re(r"不只回覆「(?P<text>[^「」]+)」"))
+def _reply_includes(ctx, text):
+    assert text in ctx["out"]
+
+
 @then(parsers.re(r"回覆沒有「(?P<text>.+)」"))
 def _reply_without(ctx, text):
     assert text not in ctx["out"]
@@ -77,7 +92,7 @@ def _reply_ok(ctx):
 
 @then(parsers.re(r"記錄一筆「(?P<kind>.+)」支出 (?P<amount>\\d+) 元"))
 def _record(ctx, kind, amount):
-    assert kind == ctx["kind"]
+    {kind_check}
     {amount_check}
 
 
@@ -136,7 +151,7 @@ def project(tmp_path):
 
 
 def _make(project, lines: list[str], checks: bool, rows: int = 0, amount: bool = True, polarity: bool = False,
-          limits: bool = True):
+          limits: bool = True, kind_check: str = 'assert kind == ctx["kind"]'):
     """做出假專案：規格只有一個場景（有例子表格時是場景大綱），步驟檔照「有沒有檢查」產生。
     amount：記錄支出的步驟有沒有比對金額；polarity：結論的步驟只看有沒有「不能」（不比對整句）。"""
     root = project["dir"]
@@ -158,7 +173,7 @@ def _make(project, lines: list[str], checks: bool, rows: int = 0, amount: bool =
     verdict = ('assert ("不能" in text) == ("不能" in ctx["decision"])' if polarity
                else 'assert text == ctx["decision"]')
     (root / "tests" / "test_示範.py").write_text(
-        STEPS.format(check=check, out=out, decision=decision, verdict_check=verdict,
+        STEPS.format(check=check, out=out, decision=decision, verdict_check=verdict, kind_check=kind_check,
                      amount_check=AMOUNT_CHECK if amount else "del amount  # 沒有比對金額",
                      **(LIMIT_CHECKS if limits else dict.fromkeys(LIMIT_CHECKS, "del limit  # 沒有比對門檻"))),
         encoding="utf-8")
@@ -210,6 +225,34 @@ def _limit_long_name(project, lines, n):
     feature = project["dir"] / "specs" / "示範.feature"
     feature.write_text(feature.read_text(encoding="utf-8").replace("場景: 示範", "場景: " + "長" * int(n)),
                        encoding="utf-8")
+
+
+@given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟只把類別轉成固定的選項、沒有比對"))
+def _kind_converted(project, lines):
+    _make(project, lines.split("」和「"), True, kind_check='{"餐飲": "food"}[kind]   # 只轉成固定的選項，沒有比對')
+
+
+@given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟有檢查回覆的內容，測試檔用 scenarios 一次接上兩份一樣的規格"))
+def _two_features(project, lines):
+    _make(project, lines.split("」和「"), True)
+    specs, test = project["dir"] / "specs", project["dir"] / "tests" / "test_示範.py"
+    (specs / "示範二.feature").write_text((specs / "示範.feature").read_text(encoding="utf-8"), encoding="utf-8")
+    test.write_text(test.read_text(encoding="utf-8").replace(
+        'scenarios("../specs/示範.feature")', 'scenarios("../specs/示範.feature", "../specs/示範二.feature")'),
+        encoding="utf-8")
+
+
+@given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟有檢查回覆的內容，同一份規格還有一個沒接上測試的場景，"
+                  r"測試檔用 @scenario 只接上第一個"))
+def _one_scenario(project, lines):
+    _make(project, lines.split("」和「"), True)
+    feature, test = project["dir"] / "specs" / "示範.feature", project["dir"] / "tests" / "test_示範.py"
+    feature.write_text(feature.read_text(encoding="utf-8") + "\n  場景: 沒接上\n    那麼 回覆「已刪除」\n",
+                       encoding="utf-8")
+    test.write_text(test.read_text(encoding="utf-8").replace(
+        'scenarios("../specs/示範.feature")',
+        'from pytest_bdd import scenario  # noqa: E402\n\n\n@scenario("../specs/示範.feature", "示範")\n'
+        'def test_示範():\n    pass'), encoding="utf-8")
 
 
 @given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟看到負數就報錯"))
