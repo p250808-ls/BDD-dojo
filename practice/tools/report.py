@@ -41,7 +41,8 @@ from pathlib import Path
 SPEC = re.compile(r"(\.feature$|(^|/)ux/.+\.json$)")
 TEST_CONFIG = r"\.coveragerc|\.?pytest\.ini|setup\.cfg|tox\.ini|conftest\.py"
 GATES = re.compile(
-    r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|claude\.md$|(" + TEST_CONFIG + r")$)"
+    r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|tools/spec_mutation\.py$|claude\.md$|"
+    r"(" + TEST_CONFIG + r")$)"
 )
 
 
@@ -321,6 +322,14 @@ def build(
         guards_ok = False
         guard_lines.append("| ❌ 規格預期值 | **規格預期值檢查沒有跑完**（中途出錯，沒有產生結果）："
                            "不知道改掉規格的預期值時測試抓不抓得到 |")
+    elif spec_mutation is not None and spec_mutation.get("no_specs"):
+        # 新專案還沒寫規格：這一項沒東西可以檢查，不擋（一個場景都沒跑到，另外會擋下）
+        guard_lines.append("| ✅ 規格預期值 | 還沒有規格可以檢查 |")
+    elif spec_mutation is not None and spec_mutation.get("total", 0) == 0:
+        # 有規格卻一個值都沒改到：工具沒有真的檢查到，跟變異測試總數是 0 一樣，不能算通過
+        guards_ok = False
+        guard_lines.append("| ❌ 規格預期值 | **規格預期值一次都沒有改掉**：專案裡有規格，卻沒有真的檢查到"
+                           "「改掉預期值時測試抓不抓得到」，請 AI 查明原因 |")
     elif spec_mutation is not None:
         total, caught = spec_mutation.get("total", 0), spec_mutation.get("killed", 0)
         missed = spec_mutation.get("survived", [])

@@ -17,6 +17,7 @@
       | 副本                                    | 主程式                   |
       | starter/project/tools/report.py         | practice/tools/report.py |
       | starter/project/.claude/hooks/guard.py  | .claude/hooks/guard.py   |
+      | starter/project/tools/spec_mutation.py  | practice/tools/spec_mutation.py |
 
   場景: 簡報裡的範例報表，場景數跟規格裡實際的場景數一樣
     當 數出「practice/specs」和「practice/solutions」裡一共有幾個場景
@@ -26,6 +27,15 @@
     當 拿專案裡的每一個檔案，分別問守門員和中文報表
     那麼 兩邊判斷是規格的檔案一樣，判斷是自動關卡的檔案也一樣
 
+  場景大綱: 守門員認定是自動關卡的檔案，Claude Code 的先問規則也都會先問
+    當 拿「<專案>」裡的每一個檔案問守門員
+    那麼 守門員認定是自動關卡的檔案，「<設定檔>」的先問規則都會先問
+
+    例子:
+      | 專案            | 設定檔                                 |
+      | .               | .claude/settings.json                  |
+      | starter/project | starter/project/.claude/settings.json  |
+
   場景大綱: CI 把這次改到的所有檔案交給報表，不先自己篩選
     那麼 「<CI 設定>」把這次改到的所有檔案交給報表，沒有先只挑 .feature 或用自己的規則篩選
 
@@ -34,6 +44,24 @@
       | .github/workflows/ci.yml                  |
       | starter/project/.github/workflows/ci.yml  |
 
+  場景大綱: CI 會跑規格變異測試，結果一定交給報表
+    那麼 「<CI 設定>」有跑規格變異測試，並把結果交給報表
+    而且 「<CI 設定>」裡的規格變異測試出錯時，報表照樣會跑
+
+    例子:
+      | CI 設定                                   |
+      | .github/workflows/ci.yml                  |
+      | starter/project/.github/workflows/ci.yml  |
+
+  場景大綱: 規格變異測試的結果檔和暫存資料夾，不會被提交到 git
+    那麼 只看「<資料夾>」自己的 .gitignore，「<檔案>」也會被 git 忽略
+
+    例子:
+      | 資料夾          | 檔案                     |
+      | .               | spec-mutation.json       |
+      | .               | spec-mutants/            |
+      | starter/project | spec-mutation.json       |
+      | starter/project | spec-mutants/            |
 
   場景: 簡報提到 E2E 有幾個場景時，跟 E2E 規格裡實際的場景數一樣
     當 數出「practice/e2e」裡一共有幾個場景

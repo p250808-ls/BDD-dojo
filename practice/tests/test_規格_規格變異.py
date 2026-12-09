@@ -162,6 +162,15 @@ def _polarity_scenario(project, lines):
     _make(project, lines.split("」和「"), True, polarity=True)
 
 
+@given("專案裡還沒有任何規格檔")
+def _no_specs(project):
+    """剛建好的新專案：有規格和測試的資料夾，但還沒寫任何規格。"""
+    root = project["dir"]
+    (root / "specs").mkdir(parents=True)
+    (root / "tests").mkdir()
+    (root / "tests" / "test_其他.py").write_text("def test_其他():\n    pass\n", encoding="utf-8")
+
+
 @when("跑規格變異測試")
 def _run(project, tmp_path):
     out = tmp_path / "spec-mutation.json"
@@ -199,3 +208,7 @@ def _then_counts(project, n, m):
     result = project["result"]
     assert (result.get("then_total"), result.get("then_checked")) == (int(n), int(m)), result
 
+
+@then(parsers.re(r"結果(?P<c>寫明|沒有寫)專案裡還沒有任何規格檔"))
+def _no_specs_said(project, c):
+    assert project["result"].get("no_specs", False) is (c == "寫明"), project["result"]

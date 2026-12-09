@@ -70,9 +70,10 @@ uv run --group dev pytest exercises                                 # 練習題�
 - `practice/tests/`、`practice/e2e/test_*.py`：步驟定義與單元測試（你的）
 - `practice/ledger/`：記帳範例程式（你的）
 - `practice/tools/report.py`：中文報表（關卡的一部分）
+- `practice/tools/spec_mutation.py`：規格變異測試（關卡的一部分）
 - `.github/workflows/ci.yml`：全部檢查通過、而且是 main，才部署；部署後冒煙測試
 - `starter/`：新專案起手包（`global/` 給使用者電腦、`project/` 給新專案）。改了守門員、報表或 CI 時，記得同步這裡的副本；
-  CI 的 starter 工作會檢查它能跑，`practice/specs/專案一致.feature` 會檢查守門員和報表的副本跟主程式一模一樣。
+  CI 的 starter 工作會檢查它能跑，`practice/specs/專案一致.feature` 會檢查守門員、報表和規格變異測試的副本跟主程式一模一樣。
 - `site/ux.html`＋`site/assets/ux-designer.js`：拖拉式設計工作台（第 1 章）；改了它要跑 E2E。
 - `site/`：純靜態網站（HTML／CSS／原生 JS 模組），不引入外部 CDN 或套件。改了檢查器或步驟元件，要跑 E2E。
 - 使用者還沒做完練習前，不要主動引用 `practice/solutions/` 的內容。

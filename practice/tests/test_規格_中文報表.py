@@ -192,6 +192,11 @@ def _spec_fixed(run, n):
                              "value": str(i)} for i in range(int(n))]
 
 
+@given("規格變異測試的結果是專案裡還沒有任何規格檔")
+def _spec_no_specs(run):
+    run["spec"] = {"total": 0, "killed": 0, "survived": [], "no_specs": True}
+
+
 @given("規格變異測試中途出錯，沒有產生結果")
 def _spec_missing(run):
     run["spec_missing"] = True

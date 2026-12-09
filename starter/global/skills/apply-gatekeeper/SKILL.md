@@ -11,7 +11,7 @@ description: 幫目前的專案套上「AI 開發守門員」起手包：中文�
 
 1. **確認目前位置**：目前資料夾要是一個 git repo。不是的話，先問使用者要不要 `git init`。
 2. **檢查會不會蓋到東西**：下列檔案或資料夾如果已經存在，先列給使用者看，問他要「保留原本的」「換成起手包的」還是「合併」，**不要直接覆蓋**：
-   `CLAUDE.md`、`.claude/`、`.github/workflows/ci.yml`、`pyproject.toml`、`.gitignore`、`specs/`、`tests/`、`app/`、`tools/report.py`、`ux/`
+   `CLAUDE.md`、`.claude/`、`.github/workflows/ci.yml`、`pyproject.toml`、`.gitignore`、`specs/`、`tests/`、`app/`、`tools/report.py`、`tools/spec_mutation.py`、`ux/`
 3. **下載起手包**：在暫存資料夾執行
    `git clone --depth 1 https://github.com/p250808-ls/BDD-dojo`，起手包在其中的 `starter/project/`。
 4. **複製到專案**：照第 2 步使用者的決定，把 `starter/project/` 裡的檔案（含 `.claude/`、`.github/`、`.gitignore` 這些點開頭的）複製到專案根目錄。
@@ -20,9 +20,11 @@ description: 幫目前的專案套上「AI 開發守門員」起手包：中文�
 7. **跑一次確認會動**（需要先裝 uv）：
    ```bash
    uv run --group dev pytest --cov --cov-report=json:coverage.json --cucumberjson=report.json --junitxml=report.xml
-   uv run --no-project python tools/report.py report.json --junit report.xml --coverage-json coverage.json
+   uv run --group dev python tools/spec_mutation.py --out spec-mutation.json
+   uv run --no-project python tools/report.py report.json --junit report.xml --coverage-json coverage.json \
+       --spec-mutation spec-mutation.json
    ```
-   把中文報表貼給使用者，應該是全綠（範例規格「成績等第」15 個檢查）。
+   把中文報表貼給使用者，應該是全綠（範例規格「成績等第」15 個檢查；規格預期值每一個改掉都抓到）。
 8. **說明接下來**：
    - 範例 `specs/成績等第.feature` 和 `app/grade.py` 只是示範，可以請 AI 換成真正的功能。
    - 有畫面的功能，先到 https://p250808-ls.github.io/BDD-dojo/ux.html 用設計工作台畫好畫面，把下載的 `設計.json` 放到 `ux/`、`畫面.feature` 放到 `specs/`。
@@ -31,4 +33,4 @@ description: 幫目前的專案套上「AI 開發守門員」起手包：中文�
      （用 Add checks 打字搜尋，加入 CI 每個工作的名稱）。私人 repo 要 GitHub Pro 才能用；免費的私人 repo 只能靠一律開 PR。
    - 守門員要在 Claude Code 從專案根目錄開啟時才會生效。
 
-刪掉暫存的 clone。不要 commit `report.json`、`report.xml`、`mutants/` 這些產生出來的檔案（`.gitignore` 已經排除）。
+刪掉暫存的 clone。不要 commit `report.json`、`report.xml`、`mutants/`、`spec-mutation.json`、`spec-mutants/` 這些產生出來的檔案（`.gitignore` 已經排除）。

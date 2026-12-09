@@ -177,3 +177,74 @@ def _no_approval_claim(found):
              for m in re.finditer(r"[^。<>]*核准[^。<>]*合併[^。<>]*", p.read_text(encoding="utf-8"))]
     assert not wrong, "第 4 章教的是 Required approvals 設 0，這些地方卻說合併要有人核准：" + str(wrong)
 
+
+
+def _glob(pattern: str) -> re.Pattern:
+    """Claude Code 先問規則（Edit(…)）的路徑寫法，跟 .gitignore 一樣：
+    開頭是 / 從專案根目錄算起；沒有 / 的規則（例如 *.feature）不管在哪一層都算；** 可以是任何層資料夾。"""
+    anchored = pattern.startswith("/") or "/" in pattern.rstrip("/")
+    body, out, i = pattern.lstrip("/"), "", 0
+    while i < len(body):
+        if body.startswith("**/", i):
+            out, i = out + "(?:.*/)?", i + 3
+        elif body.startswith("**", i):
+            out, i = out + ".*", i + 2
+        elif body[i] == "*":
+            out, i = out + "[^/]*", i + 1
+        elif body[i] == "?":
+            out, i = out + "[^/]", i + 1
+        else:
+            out, i = out + re.escape(body[i]), i + 1
+    return re.compile(("^" if anchored else "^(?:.*/)?") + out + "$")
+
+
+@when(parsers.re(r"拿「(?P<project>.+)」裡的每一個檔案問守門員"))
+def _gate_files(found, project):
+    guard = _load("guard", ROOT / ".claude" / "hooks" / "guard.py")
+    files = subprocess.run(["git", "-c", "core.quotepath=false", "ls-files", "--", "."], cwd=ROOT / project,
+                           capture_output=True, text=True, check=True).stdout.splitlines()
+    found["gates"] = [p for p in files if guard.is_protected(p) and not guard.SPEC.search(guard.norm(p))]
+    assert found["gates"], f"{project} 裡找不到任何自動關卡的檔案"
+
+
+@then(parsers.re(r"守門員認定是自動關卡的檔案，「(?P<settings>.+)」的先問規則都會先問"))
+def _settings_ask(found, settings):
+    import json
+
+    asks = json.loads((ROOT / settings).read_text(encoding="utf-8"))["permissions"]["ask"]
+    rules = [_glob(m[1]) for a in asks if (m := re.fullmatch(r"Edit\((.+)\)", a))]
+    missing = [p for p in found["gates"] if not any(r.match(p) for r in rules)]
+    assert not missing, f"守門員認定是關卡，{settings} 卻不會先問：" + "、".join(missing)
+
+
+def _ci_steps(ci: str) -> list[str]:
+    """CI 設定裡的每一個步驟（從「- name:」或「- uses:」開始的一段文字）。"""
+    text = (ROOT / ci).read_text(encoding="utf-8")
+    return re.split(r"\n(?=\s+- (?:name|uses):)", text)[1:]
+
+
+@then(parsers.re(r"「(?P<ci>.+)」有跑規格變異測試，並把結果交給報表"))
+def _ci_spec_mutation(ci):
+    steps = _ci_steps(ci)
+    runs = [s for s in steps if re.search(r"python tools/spec_mutation\.py .*--out (\S+)", s)]
+    assert runs, f"{ci} 沒有跑規格變異測試（tools/spec_mutation.py）"
+    out = re.search(r"--out (\S+)", runs[0])[1]
+    report = next((s for s in steps if "tools/report.py" in s), "")
+    # 不可以寫成「[ -f 結果檔 ] && 交給報表」：結果檔不在時，報表要知道，才會寫「沒有跑完」並擋下
+    assert re.search(rf"^\s*args\+=\(--spec-mutation {re.escape(out)}\)", report, re.M), \
+        f"{ci} 的報表沒有一定拿到規格變異測試的結果（--spec-mutation {out}）"
+
+
+@then(parsers.re(r"「(?P<ci>.+)」裡的規格變異測試出錯時，報表照樣會跑"))
+def _ci_spec_mutation_continue(ci):
+    step = next(s for s in _ci_steps(ci) if "tools/spec_mutation.py" in s)
+    assert re.search(r"continue-on-error:\s*true", step), f"{ci} 的規格變異測試出錯時，後面的報表就不會跑"
+
+
+@then(parsers.re(r"只看「(?P<folder>.+)」自己的 \.gitignore，「(?P<name>.+)」也會被 git 忽略"))
+def _own_gitignore(folder, name, tmp_path):
+    """用起手包做的新專案只會帶走它自己的 .gitignore：放進一個空的 git 資料夾單獨檢查，不受外層的規則影響。"""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / ".gitignore").write_bytes((ROOT / folder / ".gitignore").read_bytes())
+    done = subprocess.run(["git", "check-ignore", "--no-index", "-q", name], cwd=tmp_path)
+    assert done.returncode == 0, f"{folder}/.gitignore 沒有寫到 {name}"
