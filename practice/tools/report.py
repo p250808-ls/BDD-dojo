@@ -128,15 +128,15 @@ def _regex(style: str, pattern: str) -> re.Pattern:
 
 
 def _users(root: str, style: str, pattern: str) -> list[str]:
-    """規格裡用到這個句型的句子：「`檔名` 第 N 行：那麼 ……」。"""
-    regex, rows = _regex(style, pattern), []
+    """規格裡用到這個句型的句子：「`檔名` 第 N、M 行：那麼 ……」，同一個檔案裡一樣的句子併成一列。"""
+    regex, found = _regex(style, pattern), {}
     for path in (_git(root, "ls-files", "*.feature") or "").splitlines():
         lines = (Path(root) / path).read_text(encoding="utf-8").splitlines()
         for number, line in enumerate(lines, 1):
             m = KEYWORDS.match(line)
             if m and regex.fullmatch(m[2]):
-                rows.append(f"`{path}` 第 {number} 行：{line.strip()}")
-    return rows
+                found.setdefault((path, line.strip()), []).append(str(number))
+    return [f"`{path}` 第 {'、'.join(numbers)} 行：{text}" for (path, text), numbers in found.items()]
 
 
 def step_changes(changed: list[str], base: str) -> tuple[list[str], list[str]]:
