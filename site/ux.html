@@ -9,7 +9,9 @@
 <script type="module" src="assets/app.js"></script>
 <script type="module">
   import { mount } from "./assets/ux-designer.js";
+  import { mountResizer } from "./assets/ux-resizer.js";
   mount(document.querySelector(".ux-root"));
+  mountResizer(document.querySelector(".ux-root"));
 </script>
 </head>
 <body>
@@ -67,6 +69,8 @@
         <div class="ux-board-inner"></div>
       </div>
       <div class="ux-side">
+        <div class="ux-resizer" role="separator" aria-orientation="vertical" aria-label="調整即時規格的寬度" tabindex="0"
+             title="拖拉或用方向鍵調整即時規格的寬度"></div>
         <div class="ux-panel ux-props">
           <h3>選取的元件</h3>
           <div class="ux-props-body"></div>

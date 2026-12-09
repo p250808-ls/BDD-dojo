@@ -825,3 +825,66 @@ def _flow_path(page: Page, text):
 @then(parsers.re(r"即時規格標出「(?P<text>.+)」"))
 def _live_trial(page: Page, text):
     expect(page.locator("[data-testid=ux-live] .trial").first).to_have_text(re.compile(re.escape(text)))
+
+
+# ---------- 即時規格的寬度（寬螢幕上左右並排時才有分隔線） ----------
+WIDE = {"width": 1600, "height": 900}
+RESIZER = "調整即時規格的寬度"
+
+
+def _side_width(page: Page) -> float:
+    return page.locator(".ux-side").bounding_box()["width"]
+
+
+@pytest.fixture
+def widths():
+    return {}
+
+
+@given(parsers.re(r"用寬螢幕打開「(?P<chapter>.+)」這一章"))
+def _open_wide(page: Page, site_url, chapter, widths):
+    page.set_viewport_size(WIDE)
+    page.goto(f"{site_url}/{CHAPTERS[chapter]}")
+    widths["start"] = _side_width(page)
+
+
+@when(parsers.re(r"把即時規格左邊的分隔線往(?P<way>左|右)拖 (?P<n>\d+) 像素"))
+def _drag_resizer(page: Page, way, n):
+    handle = page.get_by_role("separator", name=RESIZER)
+    handle.scroll_into_view_if_needed()          # 滑鼠只按得到畫面裡看得到的地方
+    box = handle.bounding_box()
+    x, y = box["x"] + box["width"] / 2, max(box["y"], 0) + 20
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + (-1 if way == "左" else 1) * int(n), y, steps=10)
+    page.mouse.up()
+
+
+@when("用 Tab 移到即時規格左邊的分隔線")
+def _tab_to_resizer(page: Page):
+    handle = page.get_by_role("separator", name=RESIZER)
+    for _ in range(200):
+        page.keyboard.press("Tab")
+        if handle.evaluate("el => el === document.activeElement"):
+            return
+    raise AssertionError("一直按 Tab 都移不到分隔線")
+
+
+@when(parsers.re(r"按鍵盤的「(?P<key>.+)」(?P<n>\d+) 次"))
+def _press_keys(page: Page, key, n):
+    name = {"←": "ArrowLeft", "→": "ArrowRight"}.get(key, key)
+    for _ in range(int(n)):
+        page.keyboard.press(name)
+
+
+@then(parsers.re(r"即時規格比原本寬 (?P<n>-?\d+) 像素"))
+def _wider_by(page: Page, widths, n):
+    assert abs(_side_width(page) - widths["start"] - int(n)) <= 1, \
+        f"原本 {widths['start']}，現在 {_side_width(page)}，應該寬 {n}"
+
+
+@then(parsers.re(r"即時規格的寬度是 (?P<n>\d+) 像素"))
+def _width_is(page: Page, n):
+    assert abs(_side_width(page) - int(n)) <= 1, f"即時規格的寬度是 {_side_width(page)}，應該是 {n}"
+    handle = page.get_by_role("separator", name=RESIZER)
+    assert handle.get_attribute("aria-valuenow") == n, "分隔線的 aria-valuenow 要跟寬度一樣，讀螢幕的人才知道"
