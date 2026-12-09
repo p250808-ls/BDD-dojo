@@ -718,8 +718,9 @@ def _open_wide(page: Page, site_url, chapter, widths):
 @when(parsers.re(r"把即時規格左邊的分隔線往(?P<way>左|右)拖 (?P<n>\d+) 像素"))
 def _drag_resizer(page: Page, way, n):
     handle = page.get_by_role("separator", name=RESIZER)
+    handle.scroll_into_view_if_needed()          # 滑鼠只按得到畫面裡看得到的地方
     box = handle.bounding_box()
-    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    x, y = box["x"] + box["width"] / 2, max(box["y"], 0) + 20
     page.mouse.move(x, y)
     page.mouse.down()
     page.mouse.move(x + (-1 if way == "左" else 1) * int(n), y, steps=10)

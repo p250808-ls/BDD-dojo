@@ -202,8 +202,10 @@ footer { margin-top: 48px; color: var(--muted); font-size: 13px; }
 
 /* ---------- 第 1 章：設計使用體驗工作台 ---------- */
 main.wide { max-width: 1440px; }
-.ux { display: grid; grid-template-columns: 150px minmax(0, 1fr) 340px; gap: 14px; align-items: start; margin: 16px 0; }
-.ux-side { display: grid; gap: 14px; align-content: start; }
+.ux { display: grid; grid-template-columns: 150px minmax(0, 1fr) var(--ux-side-width, 340px); gap: 14px; align-items: start; margin: 16px 0; }
+.ux-side { display: grid; gap: 14px; align-content: start; position: relative; }
+/* 工作區和即時規格中間的分隔線（ux-resizer.js）：只有寬螢幕左右並排時才顯示 */
+.ux-resizer { display: none; }
 /* 兩種模式：引導模式只顯示步驟，自由模式顯示整張畫布 */
 .ux-mode { display: inline-flex; gap: 0; }
 .ux-mode .btn { border-radius: 0; }
@@ -329,6 +331,12 @@ main.wide { max-width: 1440px; }
   .ux-props { flex: none; }
   .ux-live { flex: 1; display: flex; flex-direction: column; min-height: 0; }
   .ux-live-body { flex: 1; min-height: 0; max-height: none; }
+  .ux-resizer { display: block; position: absolute; left: -12px; top: 0; bottom: 0; width: 10px; cursor: col-resize;
+                border-radius: 4px; touch-action: none; }
+  .ux-resizer::after { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 2px; border-radius: 1px; }
+  .ux-resizer:hover::after, .ux-resizer.dragging::after { background: var(--line); }
+  .ux-resizer:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .ux-resizer:focus-visible::after { background: var(--accent); }
 }
 @media (max-width: 1500px) {
   .ux { grid-template-columns: 140px minmax(0, 1fr); align-items: stretch; }
