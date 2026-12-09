@@ -34,3 +34,14 @@
       | .github/workflows/ci.yml                  |
       | starter/project/.github/workflows/ci.yml  |
 
+
+  場景: 簡報提到 E2E 有幾個場景時，跟 E2E 規格裡實際的場景數一樣
+    當 數出「practice/e2e」裡一共有幾個場景
+    那麼 簡報每一處提到 E2E 場景數的地方都跟它一樣
+
+  場景: 網站教學步驟裡的範例報表，結論的寫法跟中文報表實際寫的一樣
+    那麼 「site/assets/stepper.js」裡每一句「能不能合併」的結論，都是中文報表實際會寫的結論
+
+  場景: 網站說的合併條件，跟第 4 章教的分支保護設定一樣
+    當 讀出第 4 章教的分支保護「Required approvals」要設幾個
+    那麼 設的是 0 個時，網站每一頁都沒有說合併前要有人核准

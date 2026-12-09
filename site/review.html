@@ -149,7 +149,7 @@ tools: Read, Grep, Glob, Bash
   <ol>
     <li><strong>紅燈自動修，但有上限</strong>：最多 3 輪，不讓 AI 整晚卡在同一個問題。</li>
     <li><strong>卡住就換下一個</strong>：在 PR 標記「需要人處理」，接著做下一個任務。</li>
-    <li><strong>永遠不自動合併</strong>：<code>main</code> 開分支保護（第 4 章），必須檢查通過、有人核准才能合併。這是 GitHub 層級的限制，AI 想合併也做不到。</li>
+    <li><strong>永遠不自動合併</strong>：<code>main</code> 開分支保護（第 4 章），檢查沒有全過的 PR 在 GitHub 層級就合併不了。全過的 PR 要不要合併，CLAUDE.md 規定只能由你決定，AI 不可以自己按合併。</li>
   </ol>
   <div class="code"><span class="label">專案 CLAUDE.md：無人值守規則</span><pre>## 無人值守模式規則
 - 一律在新分支工作，禁止直接改 main
