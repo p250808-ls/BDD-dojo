@@ -94,7 +94,37 @@ def _ask(ctx):
 @then(parsers.re(r"結論是「(?P<text>.+)」"))
 def _verdict(ctx, text):
     {verdict_check}
+
+
+@then(parsers.re(r"漏抓率低於 (?P<limit>-?\\d+(\\.\\d+)?)%"))
+def _miss_below(limit):
+    {below_check}
+
+
+@then(parsers.re(r"漏抓率不超過 (?P<limit>-?\\d+(\\.\\d+)?)%"))
+def _miss_at_most(limit):
+    {at_most_check}
+
+
+@then(parsers.re(r"準確率至少 (?P<limit>-?\\d+(\\.\\d+)?)%"))
+def _accuracy_at_least(limit):
+    {at_least_check}
+
+
+@then(parsers.re(r"準確率 (?P<limit>-?\\d+(\\.\\d+)?)% 以上"))
+def _accuracy_or_more(limit):
+    {at_least_check}
+
+
+@then(parsers.re(r"等候人數不超過 (?P<limit>-?\\d+) 人"))
+def _waiting(limit):
+    if int(limit) < 0:
+        raise ValueError("人數不可以是負的")
+    assert 2 <= int(limit)
 '''
+# 門檻步驟：漏抓率實際是 2%，準確率實際是 98%
+LIMIT_CHECKS = {"below_check": "assert 2 < float(limit)", "at_most_check": "assert 2 <= float(limit)",
+                "at_least_check": "assert 98 >= float(limit)"}
 CELLS = {"金額": ["120", "60"], "分類": ["餐飲"], "類別": ["餐飲"]}   # 例子表格每一列輪流填（沒列到的欄位填「已記錄」）
 AMOUNT_CHECK = 'assert amount == ctx.get("in", "午餐 120").split()[-1]'   # 金額要跟輸入的一樣
 DECISIONS = ("要求確認", "放行", "不能合併", "可以合併")
@@ -105,7 +135,8 @@ def project(tmp_path):
     return {"dir": tmp_path / "示範專案"}
 
 
-def _make(project, lines: list[str], checks: bool, rows: int = 0, amount: bool = True, polarity: bool = False):
+def _make(project, lines: list[str], checks: bool, rows: int = 0, amount: bool = True, polarity: bool = False,
+          limits: bool = True):
     """做出假專案：規格只有一個場景（有例子表格時是場景大綱），步驟檔照「有沒有檢查」產生。
     amount：記錄支出的步驟有沒有比對金額；polarity：結論的步驟只看有沒有「不能」（不比對整句）。"""
     root = project["dir"]
@@ -128,7 +159,8 @@ def _make(project, lines: list[str], checks: bool, rows: int = 0, amount: bool =
                else 'assert text == ctx["decision"]')
     (root / "tests" / "test_示範.py").write_text(
         STEPS.format(check=check, out=out, decision=decision, verdict_check=verdict,
-                     amount_check=AMOUNT_CHECK if amount else "del amount  # 沒有比對金額"),
+                     amount_check=AMOUNT_CHECK if amount else "del amount  # 沒有比對金額",
+                     **(LIMIT_CHECKS if limits else dict.fromkeys(LIMIT_CHECKS, "del limit  # 沒有比對門檻"))),
         encoding="utf-8")
 
 
@@ -165,6 +197,16 @@ def _record_scenario(project, lines, a):
 @given(parsers.re(r"場景大綱寫「(?P<lines>.+)」，例子表格有 (?P<n>\d+) 列，步驟有檢查類別、(?P<a>有|沒有)檢查金額"))
 def _record_outline(project, lines, n, a):
     _make(project, lines.split("」和「"), True, rows=int(n), amount=a == "有")
+
+
+@given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟(?P<c>有|沒有)比對門檻"))
+def _limit_scenario(project, lines, c):
+    _make(project, lines.split("」和「"), True, limits=c == "有")
+
+
+@given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟看到負數就報錯"))
+def _limit_rejects(project, lines):
+    _make(project, lines.split("」和「"), True)
 
 
 @given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟有檢查結論"))
