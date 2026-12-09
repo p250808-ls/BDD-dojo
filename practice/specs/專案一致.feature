@@ -17,3 +17,7 @@
       | 副本                                    | 主程式                   |
       | starter/project/tools/report.py         | practice/tools/report.py |
       | starter/project/.claude/hooks/guard.py  | .claude/hooks/guard.py   |
+
+  場景: 簡報裡的範例報表，場景數跟規格裡實際的場景數一樣
+    當 數出「practice/specs」和「practice/solutions」裡一共有幾個場景
+    那麼 簡報範例報表寫的場景數跟它一樣

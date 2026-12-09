@@ -45,3 +45,37 @@ def _all_exist(found):
 @then(parsers.re(r"「(?P<copy>.+)」和「(?P<main>.+)」的內容一模一樣"))
 def _same(copy, main):
     assert (ROOT / copy).read_bytes() == (ROOT / main).read_bytes(), f"{copy} 跟 {main} 不一樣了：改了一份要同步另一份"
+
+
+def _count_scenarios(feature: str) -> int:
+    """場景算 1 個；場景大綱的例子表格，每一列（不算標題列）算 1 個，跟報表的算法一樣。"""
+    count, in_outline, header_next = 0, False, False
+    for line in (raw.strip() for raw in feature.splitlines()):
+        if line.startswith("場景:"):
+            count, in_outline = count + 1, False
+        elif line.startswith("場景大綱:"):
+            in_outline = True
+        elif in_outline and line.startswith("例子:"):
+            header_next = True
+        elif in_outline and line.startswith("|"):
+            if header_next:
+                header_next = False
+            else:
+                count += 1
+    return count
+
+
+@when(parsers.re(r"數出「(?P<a>.+)」和「(?P<b>.+)」裡一共有幾個場景"))
+def _scenarios_in(found, a, b):
+    """報表算的是 CI 跑的規格：specs/（步驟在 tests/）和 solutions/ 底下的範例解答。"""
+    files = sorted((ROOT / a).rglob("*.feature")) + sorted((ROOT / b).rglob("*.feature"))
+    found["scenarios"] = sum(_count_scenarios(f.read_text(encoding="utf-8")) for f in files)
+
+
+@then("簡報範例報表寫的場景數跟它一樣")
+def _deck_sample(found):
+    deck = (ROOT / "site" / "deck" / "index.html").read_text(encoding="utf-8")
+    said = re.findall(r"你寫的場景：(\d+) 個通過", deck)
+    assert said, "簡報裡找不到範例報表的「你寫的場景：N 個通過」"
+    assert all(int(n) == found["scenarios"] for n in said), f"簡報寫 {said} 個，規格裡實際有 {found['scenarios']} 個"
+
