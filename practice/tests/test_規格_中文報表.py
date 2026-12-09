@@ -21,7 +21,7 @@ _spec.loader.exec_module(report)
 @pytest.fixture
 def run():
     return {"passed": [], "skipped": [], "unit_failed": [], "collect_errors": [], "mutation": None,
-            "mutation_missing": False, "fail_under": None, "covered": None, "changed_gates": []}
+            "mutation_missing": False, "fail_under": None, "covered": None, "changed": []}
 
 
 @given(parsers.re(r"跑了 (?P<n>\d+) 個場景，全部通過"))
@@ -49,9 +49,19 @@ def _covered(run, n):
     run["covered"] = float(n)
 
 
-@given(parsers.re(r"這次修改動到了「(?P<path>.+)」"))
-def _changed_gate(run, path):
-    run["changed_gates"].append(path)
+@given(parsers.re(r"這次修改動到了「(?P<path>[^」]+)」"))
+def _changed(run, path):
+    run["changed"].append(path)
+
+
+@given(parsers.re(r"這次修改動到了「(?P<a>[^」]+)」和「(?P<b>[^」]+)」"))
+def _changed_two(run, a, b):
+    run["changed"] += [a, b]
+
+
+@given("變異測試的統計檔是空的")
+def _mutation_empty(run):
+    run["mutation"] = {}
 
 
 @given(parsers.re(r"單元測試「(?P<name>.+)」沒通過"))
@@ -115,8 +125,8 @@ def _make_report(run, tmp_path, capsys):
         (tmp_path / "pyproject.toml").write_text(f"[tool.coverage.report]\nfail_under = {run['fail_under']}\n",
                                                  encoding="utf-8")
         args += ["--coverage-json", str(tmp_path / "coverage.json"), "--pyproject", str(tmp_path / "pyproject.toml")]
-    if run["changed_gates"]:
-        args += ["--changed-gates", *run["changed_gates"]]
+    if run["changed"]:     # 照 CI 的用法：這次改到的所有檔案都交給報表，由報表判斷哪些是規格、哪些是關卡
+        args += ["--changed", *run["changed"]]
     run["code"] = report.main(args)
     run["text"] = capsys.readouterr().out
 
@@ -132,3 +142,22 @@ def _verdict(run, verdict):
     first = next(line for line in run["text"].splitlines() if line.startswith(("✅", "❌")))
     assert verdict in first, run["text"]
     assert (run["code"] == 0) == (verdict == "可以合併"), run["code"]
+
+
+@then(parsers.re(r"報表沒有寫「(?P<text>.+)」"))
+def _report_not(run, text):
+    assert text not in run["text"], run["text"]
+
+
+@then(parsers.re(r"報表在「(?P<title>.+)」底下列出「(?P<item>.+)」"))
+def _listed_under(run, title, item):
+    lines = run["text"].splitlines()
+    start = next((i for i, line in enumerate(lines) if line.startswith("#") and title in line), None)
+    assert start is not None, run["text"]
+    section = []
+    for line in lines[start + 1:]:
+        if line.startswith("#"):
+            break
+        section.append(line)
+    assert any(item in line for line in section), run["text"]
+

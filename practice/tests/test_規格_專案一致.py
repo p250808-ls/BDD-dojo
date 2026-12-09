@@ -2,7 +2,9 @@
 
 這個檔案由 AI 維護。只讀檔案、不改任何東西。
 """
+import importlib.util
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -78,4 +80,41 @@ def _deck_sample(found):
     said = re.findall(r"你寫的場景：(\d+) 個通過", deck)
     assert said, "簡報裡找不到範例報表的「你寫的場景：N 個通過」"
     assert all(int(n) == found["scenarios"] for n in said), f"簡報寫 {said} 個，規格裡實際有 {found['scenarios']} 個"
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# 專案裡沒有、但規則要認得的寫法（深一層的設計檔、大寫、反斜線）
+EXTRA_PATHS = ["ux/記帳/設計.json", "UX/流程/設計.JSON", "a/ux/b/c.json", "Practice\\Specs\\A.FEATURE",
+               "x/pytest.ini", "practice/.coveragerc", "app/ux.json", "practice/tests/conftest.py"]
+
+
+@when("拿專案裡的每一個檔案，分別問守門員和中文報表")
+def _ask_both(found):
+    guard = _load("guard", ROOT / ".claude" / "hooks" / "guard.py")
+    report = _load("report", ROOT / "practice" / "tools" / "report.py")
+    files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+    paths = files + EXTRA_PATHS
+    found["guard"] = {p: ("規格" if guard.SPEC.search(guard.norm(p)) else "關卡" if guard.is_protected(p) else "")
+                      for p in paths}
+    found["report"] = {p: report.kind(p) for p in paths}
+
+
+@then("兩邊判斷是規格的檔案一樣，判斷是自動關卡的檔案也一樣")
+def _same_kinds(found):
+    diff = {p: (g, found["report"][p]) for p, g in found["guard"].items() if g != found["report"][p]}
+    assert not diff, "（守門員, 報表）判斷不一樣的檔案：" + str(diff)
+
+
+@then(parsers.re(r"「(?P<ci>.+)」把這次改到的所有檔案交給報表，沒有先只挑 \.feature 或用自己的規則篩選"))
+def _ci_passes_all(ci):
+    text = (ROOT / ci).read_text(encoding="utf-8")
+    assert "'*.feature'" not in text, "CI 還在用 git diff 只挑 .feature"
+    assert "--changed-specs" not in text and "--changed-gates" not in text, "CI 還在自己分規格和關卡"
+    assert re.search(r"args\+=\(--changed ", text), "CI 沒有把改到的檔案交給報表（--changed）"
 
