@@ -25,7 +25,7 @@ _spec.loader.exec_module(report)
 def run():
     return {"passed": [], "skipped": [], "unit_failed": [], "collect_errors": [], "mutation": None,
             "mutation_missing": False, "fail_under": None, "covered": None, "changed": [],
-            "base": {}, "head": {}}
+            "base": {}, "head": {}, "spec": None, "spec_missing": False}
 
 
 @given(parsers.re(r"跑了 (?P<n>\d+) 個場景，全部通過"))
@@ -169,6 +169,23 @@ def _mutation_stopped(run, total, done):
     run["mutation"] = {"killed": int(done), "survived": 0, "no_tests": 0, "total": int(total)}
 
 
+@given(parsers.re(r"規格變異測試改掉 (?P<n>\d+) 個預期值，抓到 (?P<m>\d+) 個(，沒抓到的是「(?P<line>.+)」)?"))
+def _spec_mutation(run, n, m, line):
+    survived = [{"file": "specs/示範.feature", "line": 5, "text": line, "value": "✗"}] if line else []
+    run["spec"] = {"total": int(n), "killed": int(m), "survived": survived, "cannot": []}
+
+
+@given(parsers.re(r"規格變異測試有 (?P<n>\d+) 句沒辦法用這招檢查"))
+def _spec_cannot(run, n):
+    run["spec"]["cannot"] = [{"file": "specs/示範.feature", "line": 10 + i, "text": f"那麼 報表沒有寫「X{i}」",
+                              "reason": "否定句"} for i in range(int(n))]
+
+
+@given("規格變異測試中途出錯，沒有產生結果")
+def _spec_missing(run):
+    run["spec_missing"] = True
+
+
 @given("變異測試中途出錯，沒有產生統計")
 def _mutation_missing(run):
     run["mutation_missing"] = True
@@ -246,7 +263,7 @@ def _ci_args(run, tmp_path, monkeypatch) -> list[str]:
     call = re.compile(r"^(\s*)uv run --no-project python tools/report\.py \"\$\{args\[@\]\}\".*$", re.M)
     assert call.search(report_script), "CI 設定裡找不到呼叫報表的那一行"
     script = call.sub(r'\1printf "%s\\0" "${args[@]}" > args.bin; exit 0', report_script)
-    for name in ("report.json", "report.xml", "coverage.json", "pyproject.toml"):
+    for name in ("report.json", "report.xml", "coverage.json", "pyproject.toml", "spec-mutation.json"):
         if (tmp_path / name).is_file():
             (repo / "practice" / name).write_bytes((tmp_path / name).read_bytes())
     if (tmp_path / "mutmut-cicd-stats.json").is_file():
@@ -284,6 +301,11 @@ def _make_report(run, tmp_path, capsys, monkeypatch):
     if run["mutation"] is not None and not run["mutation_missing"]:
         stats.write_text(json.dumps(run["mutation"]), encoding="utf-8")
     args = [str(tmp_path / "report.json"), "--junit", str(tmp_path / "report.xml"), "--mutation", str(stats)]
+    if run["spec"] is not None or run["spec_missing"]:
+        spec = tmp_path / "spec-mutation.json"
+        if run["spec"] is not None:
+            spec.write_text(json.dumps(run["spec"], ensure_ascii=False), encoding="utf-8")
+        args += ["--spec-mutation", str(spec)]
     if run["covered"] is None:
         args += ["--coverage", "100"]
     else:   # 照 CI 的用法：pytest 產生的 coverage.json，門檻寫在 pyproject.toml
