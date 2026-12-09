@@ -137,6 +137,21 @@ def _scenario(project, lines, c):
     _make(project, lines.split("」和「"), c == "有")
 
 
+@given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟有檢查回覆的內容，(?P<how>(測試檔用 scenarios 接上整個「specs」資料夾|"
+                  r"步驟寫在專案根目錄的 conftest\.py|，)+)$"))
+def _bound_differently(project, lines, how):
+    """跟 pii-guard 一樣的放法：scenarios("../specs") 接上整個資料夾，或步驟寫在根目錄的 conftest.py。"""
+    _make(project, lines.split("」和「"), True)
+    root, test = project["dir"], project["dir"] / "tests" / "test_示範.py"
+    text = test.read_text(encoding="utf-8")
+    line = 'scenarios("../specs")' if "資料夾" in how else 'scenarios("../specs/示範.feature")'
+    text = text.replace('scenarios("../specs/示範.feature")', line)
+    if "conftest" in how:
+        (root / "conftest.py").write_text(text.replace(line, ""), encoding="utf-8")
+        text = f"from pytest_bdd import scenarios\n\n{line}\n"
+    test.write_text(text, encoding="utf-8")
+
+
 @given(parsers.re(r"場景大綱寫「(?P<lines>.+)」，例子表格有 (?P<n>\d+) 列，步驟(?P<c>有|沒有)檢查回覆的內容"))
 def _outline(project, lines, n, c):
     _make(project, lines.split("」和「"), c == "有", rows=int(n))
