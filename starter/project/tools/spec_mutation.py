@@ -4,11 +4,15 @@
     python tools/spec_mutation.py [--project 專案資料夾] [--out spec-mutation.json] [--jobs N]
 
 做法：
-1. 找出測試要跑的規格（pyproject.toml 的 testpaths 底下，用 scenarios("…feature") 接上的規格）。
+1. 找出測試要跑的規格（pyproject.toml 的 testpaths 底下，用 scenarios("…feature") 接上的規格；
+   scenarios("../specs") 這種接上整個資料夾的，資料夾裡的規格都算）。
 2. 每個場景裡，「那麼」以後的句子（包括接著寫的「而且」「並且」「但是」）裡的預期值：
    - 「」裡的值：改掉它（數字加 1，文字前面加「✗」；固定的結論改成相反的說法）。
    - 「」外面的數字：加 1（例如「支出 120 元」改成「支出 121 元」）。
    - 「」外面固定的結論：改成相反的說法（放行 ↔ 要求確認、可以合併 ↔ 不能合併）。
+   - 門檻句（「低於 5%」「至少 95%」）：加 1 只是放寬，本來就會通過，改成不可能達到的值：
+     低於／少於／小於 → 0；不超過／以下 → -1；至少／高於／以上 → 達不到的大數字。
+     改了以後步驟是報錯（例如不接受負數）或對不上，不是比對沒過，不算抓到，列為沒辦法檢查。
    - 場景大綱的欄位（例如 <金額>、「<回覆>」）：例子表格每一列的那一格各改一次。
      這一欄在「假設」「當」裡也用到時，表格不動（改了等於連前提一起改），改成只把「那麼」句裡的 <欄位>
      換成改過的值，輸入不動。
@@ -49,6 +53,15 @@ NUMBER = re.compile(r"\d+")
 # 固定的結論和它相反的說法
 OPPOSITE = {"放行": "要求確認", "要求確認": "放行", "可以合併": "不能合併", "不能合併": "可以合併"}
 OPPOSITE_WORDS = re.compile("|".join(sorted(OPPOSITE, key=len, reverse=True)))
+# 門檻句：「低於 5%」改成「低於 6%」只是放寬，本來就會通過。依方向改成不可能達到的值：
+# 低於／少於／小於 → 0；不超過／以下 → -1；至少／高於／以上（和意思一樣的超過、不低於、不少於）→ 達不到的大數字
+IMPOSSIBLE = "999999999"
+LIMIT_VALUE = {"低於": "0", "少於": "0", "小於": "0", "不超過": "-1", "以下": "-1",
+               "至少": IMPOSSIBLE, "高於": IMPOSSIBLE, "以上": IMPOSSIBLE, "超過": IMPOSSIBLE,
+               "不低於": IMPOSSIBLE, "不少於": IMPOSSIBLE}
+_VALUE = r"-?\d+(?:\.\d+)?|<[^<>]+>"
+LIMIT = re.compile(r"(?P<before>不超過|不低於|不少於|低於|少於|小於|至少|高於|超過)\s*(?P<n>" + _VALUE + r")"
+                   r"|(?P<n2>" + _VALUE + r")\s*%?\s*(?P<after>以下|以上)")
 SKIP = {".venv", "mutants", "spec-mutants", "e2e", "__pycache__", ".pytest_cache", "htmlcov", ".git",
         "node_modules", "test-results"}
 
@@ -115,9 +128,11 @@ def candidates(path: str, lines: list[str], start: int, end: int) -> tuple[list[
     rows: list[int] = []
     outline = "大綱" in lines[start]     # 只有場景大綱的 <…> 是例子表格的欄位；一般場景裡只是文字
 
-    def add(where: dict, r: int, a: int, b: int, keys: list) -> None:
+    def add(where: dict, r: int, a: int, b: int, keys: list, word: str | None = None) -> None:
+        """word：門檻的字（例如「低於」），有的話改成不可能達到的值，不是加 1。"""
         value = lines[r][a:b]
-        todo.append({**where, "edit": (r, a, b), "value": value, "new": mutate(value), "keys": keys})
+        todo.append({**where, "edit": (r, a, b), "value": value, "keys": keys, "limit": bool(word),
+                     "new": LIMIT_VALUE[word] if word else mutate(value)})
 
     for i in range(start, end):
         line = lines[i]
@@ -153,16 +168,25 @@ def candidates(path: str, lines: list[str], start: int, end: int) -> tuple[list[
             found = list(COLUMN.finditer(line[a:b])) if outline else []
             if found:
                 p = found[0]
-                then_columns.setdefault(p[1], []).append((where, i, a + p.start(), a + p.end()))
+                then_columns.setdefault(p[1], []).append((where, i, a + p.start(), a + p.end(), None))
             else:
                 add(where, i, a, b, key)
         for a, b in _outside(line, m.start(2), spans):
             segment = line[a:b]
+            limits = {}                                  # 門檻的值：（開始, 結束）→ 門檻的字
+            for hit in LIMIT.finditer(segment):
+                group = "n" if hit["n"] else "n2"
+                limits[(hit.start(group), hit.end(group))] = hit["before"] or hit["after"]
             placeholders = [(p.start(), p.end()) for p in COLUMN.finditer(segment)] if outline else []
             for p in COLUMN.finditer(segment) if outline else []:
-                then_columns.setdefault(p[1], []).append((where, i, a + p.start(), a + p.end()))
+                word = limits.get((p.start(), p.end()))
+                then_columns.setdefault(p[1], []).append((where, i, a + p.start(), a + p.end(), word))
+            for (s, e), word in limits.items():
+                if not segment[s:e].startswith("<"):
+                    add(where, i, a + s, a + e, key, word)
+            taken = placeholders + list(limits)
             for hit in [*NUMBER.finditer(segment), *OPPOSITE_WORDS.finditer(segment)]:
-                if not any(s <= hit.start() < e for s, e in placeholders):
+                if not any(s <= hit.start() < e for s, e in taken):
                     add(where, i, a + hit.start(), a + hit.end(), key)
     for name, places in then_columns.items():
         wheres = [w for w, *_ in places]
@@ -174,11 +198,12 @@ def candidates(path: str, lines: list[str], start: int, end: int) -> tuple[list[
             cell = lines[r][slice(*cells(lines[r])[col])]
             if name in setup_columns:
                 # 這一欄也是輸入：表格不動，只把「那麼」句裡的 <欄位> 換成改過的值
-                for where, i, a, b in places:
-                    todo.append({**where, "edit": (i, a, b), "value": cell, "new": mutate(cell),
+                for where, i, a, b, word in places:
+                    todo.append({**where, "edit": (i, a, b), "value": cell, "limit": bool(word),
+                                 "new": LIMIT_VALUE[word] if word else mutate(cell),
                                  "keys": [(where["file"], where["line"])]})
             else:
-                add(wheres[0], r, *cells(lines[r])[col], [(w["file"], w["line"]) for w in wheres])
+                add(wheres[0], r, *cells(lines[r])[col], [(w["file"], w["line"]) for w in wheres], places[0][4])
     return todo, cannot, sentences
 
 
@@ -192,10 +217,13 @@ def bound_features(project: Path) -> dict[Path, Path]:
     found = {}
     for folder in paths:
         for test in sorted((project / folder).rglob("test_*.py")):
-            for rel in re.findall(r"scenarios\(\s*[\"']([^\"']+\.feature)[\"']", test.read_text(encoding="utf-8")):
-                feature = (test.parent / rel).resolve()
-                if feature.is_file():     # 測試程式裡當範本用的字串（不是真的規格檔）不算
-                    found[feature] = test
+            for rel in re.findall(r"scenarios\(\s*[\"']([^\"']+)[\"']", test.read_text(encoding="utf-8")):
+                target = (test.parent / rel).resolve()
+                if target.is_dir():           # scenarios("../specs")：接上整個資料夾的規格
+                    for feature in sorted(target.rglob("*.feature")):
+                        found.setdefault(feature, test)
+                elif target.suffix == ".feature" and target.is_file():
+                    found[target] = test      # 測試程式裡當範本用的字串（不是真的規格檔）不算
     return found
 
 
@@ -210,17 +238,21 @@ def has_specs(project: Path) -> bool:
 
 def run_one(copy: Path, feature: Path, test: Path, text: str) -> str:
     """在複本裡把規格換成 text，跑接上它的測試檔。
-    回傳 "passed"（通過）、"failed"（變紅）或 "no_step"（改了以後句子對不上任何步驟：
-    「」裡是句型固定的字，不是預期值，這種變紅不算抓到）。"""
+    回傳 "passed"（通過）、"failed"（比對沒過，變紅）、"error"（變紅，但不是比對沒過，例如步驟看到不合法的值就報錯）
+    或 "no_step"（改了以後句子對不上任何步驟：「」裡是句型固定的字，不是預期值，這種變紅不算抓到）。"""
     target = copy / feature
     original = target.read_text(encoding="utf-8")
     target.write_text(text, encoding="utf-8")
     try:
-        done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", str(test)],
-                              cwd=copy, capture_output=True, text=True, timeout=300)
+        done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-rf", "-p", "no:cacheprovider", str(test)],
+                              cwd=copy, capture_output=True, text=True, timeout=300,
+                              env={**os.environ, "COLUMNS": "100000"})   # 失敗摘要不要截斷（場景名稱很長時）
         if done.returncode == 0:
             return "passed"
-        return "no_step" if "StepDefinitionNotFoundError" in done.stdout else "failed"
+        if "StepDefinitionNotFoundError" in done.stdout:
+            return "no_step"
+        failed = [line for line in done.stdout.splitlines() if line.startswith("FAILED ")]
+        return "failed" if any(" - AssertionError" in x or " - assert " in x for x in failed) else "error"
     except subprocess.TimeoutExpired:
         return "failed"
     finally:
@@ -289,6 +321,13 @@ def main(argv: list[str] | None = None) -> int:
     survived, fixed, killed, total = [], [], 0, 0
     outcome: dict[tuple, set] = {}
     for (_job, item), status in zip(runnable, results, strict=True):
+        if item.get("limit") and status in ("error", "no_step"):
+            # 門檻改成不可能的值以後，步驟報錯或對不上（例如步驟不接受負數）：不是比對沒過，不能算抓到
+            cannot.append({k: item[k] for k in ("file", "line", "text")}
+                          | {"reason": f"門檻改成「{item['new']}」以後步驟出錯或對不上，不是比對沒過，沒辦法判斷"})
+            continue
+        if status == "error":     # 一般的值：變紅就算抓到（只有門檻句要分清楚是不是比對沒過）
+            status = "failed"
         for key in item["keys"]:
             outcome.setdefault(key, set()).add(status)
         if status == "no_step":

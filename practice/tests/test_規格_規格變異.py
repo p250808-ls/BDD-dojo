@@ -204,6 +204,14 @@ def _limit_scenario(project, lines, c):
     _make(project, lines.split("」和「"), True, limits=c == "有")
 
 
+@given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟有比對門檻，場景名稱有 (?P<n>\d+) 個字"))
+def _limit_long_name(project, lines, n):
+    _make(project, lines.split("」和「"), True)
+    feature = project["dir"] / "specs" / "示範.feature"
+    feature.write_text(feature.read_text(encoding="utf-8").replace("場景: 示範", "場景: " + "長" * int(n)),
+                       encoding="utf-8")
+
+
 @given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟看到負數就報錯"))
 def _limit_rejects(project, lines):
     _make(project, lines.split("」和「"), True)
