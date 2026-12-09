@@ -30,12 +30,17 @@ GUARD = ROOT / ".claude" / "hooks" / "guard.py"
 
 
 @pytest.fixture
-def run():
-    return {"env": None}
+def run(tmp_path):
+    """每個場景各用一個暫存資料夾放守門員的紀錄，不會被上一個場景或平常開發留下的紀錄影響。"""
+    (tmp_path / "紀錄").mkdir()
+    return {"env": None, "guard_env": {**os.environ, "TMPDIR": str(tmp_path / "紀錄"),
+                                       "TEMP": str(tmp_path / "紀錄"), "TMP": str(tmp_path / "紀錄"),
+                                       "CLAUDE_PROJECT_DIR": str(ROOT)}}
 
 
 def _ask_guard(run, stdin: str):
-    done = subprocess.run([sys.executable, str(GUARD)], input=stdin.encode("utf-8"), capture_output=True)
+    done = subprocess.run([sys.executable, str(GUARD)], input=stdin.encode("utf-8"), capture_output=True,
+                          env=run["guard_env"])
     run["code"], run["out"] = done.returncode, done.stdout.decode("utf-8")
 
 
@@ -46,7 +51,8 @@ def _write(run, path):
 
 @when(parsers.re(r"AI 要執行指令「(?P<cmd>.+)」"))
 def _bash(run, cmd):
-    _ask_guard(run, json.dumps({"tool_name": "Bash", "tool_input": {"command": cmd}}))
+    """指令從專案根目錄執行（跟 Claude Code 一樣），所以 practice/specs 這類路徑對得到真的資料夾。"""
+    _ask_guard(run, json.dumps({"tool_name": "Bash", "cwd": str(ROOT), "tool_input": {"command": cmd}}))
 
 
 @when(parsers.re(r"守門員收到「(?P<data>.+)」"))
@@ -107,7 +113,7 @@ def _project(run, tmp_path, a, b):
 def _guard_event(run, event_name: str):
     event = {"hook_event_name": event_name, "cwd": str(run["project"]),
              "tool_name": "Bash", "tool_input": {"command": "python 做事.py"}}
-    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(run["project"])}
+    env = {**run["guard_env"], "CLAUDE_PROJECT_DIR": str(run["project"])}
     done = subprocess.run([sys.executable, str(GUARD)], input=json.dumps(event).encode("utf-8"),
                           capture_output=True, env=env)
     run["code"], run["out"] = done.returncode, done.stdout.decode("utf-8")
@@ -160,3 +166,34 @@ def _git_ignores(folder, name):
         capture_output=True,
     )
     assert result.returncode == 0, f"{folder}/.gitignore 沒有排除 {name}"
+
+
+# ---- 兩個動作之間被改了 ----
+
+@given("AI 執行完一個指令，沒有動到規格")
+def _one_clean_action(run):
+    _guard_event(run, "PreToolUse")
+    _guard_event(run, "PostToolUse")
+
+
+@when(parsers.re(r"「(?P<name>.+)」在兩個動作之間被改了"))
+def _changed_between(run, name):
+    (run["project"] / name).write_text("兩個動作之間被改過\n", encoding="utf-8")
+
+
+@when(parsers.re(r"AI 執行一個指令，途中刪掉了「(?P<name>.+)」，但指令失敗、沒有做事後檢查"))
+def _failed_action(run, name):
+    _guard_event(run, "PreToolUse")
+    (run["project"] / name).unlink()
+
+
+@when("AI 要開始下一個動作")
+def _next_action(run):
+    _guard_event(run, "PreToolUse")
+
+
+@then(parsers.re(r"確認說明沒有寫「(?P<text>.+)」"))
+def _reason_not(run, text):
+    reason = json.loads(run["out"])["hookSpecificOutput"]["permissionDecisionReason"]
+    assert text not in reason, reason
+
