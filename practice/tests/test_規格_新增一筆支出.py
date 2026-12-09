@@ -79,8 +79,7 @@ def _send(world, text):
 def _recorded(world, category, amount):
     assert len(world.repo.rows) == 1, f"應該記錄 1 筆，實際 {len(world.repo.rows)} 筆"
     _, expense = world.repo.rows[0]
-    assert expense.category == category  # 示範用（之後會還原）：故意不比對金額
-    del amount
+    assert (expense.category, expense.amount) == (category, int(amount))
 
 
 @then("這筆支出記在這位使用者名下")
