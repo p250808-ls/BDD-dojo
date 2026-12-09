@@ -51,7 +51,7 @@ jobs:
           uv run --group mutation mutmut export-cicd-stats
 
       - name: 規格變異測試（故意改掉規格裡的預期值，看測試會不會變紅）
-        # 第一版只標出來、不擋合併：出錯時報表會寫「規格預期值檢查沒有跑完」
+        # 出錯也先往下走：沒有結果檔時，報表會寫「規格預期值檢查沒有跑完」並擋下
         continue-on-error: true
         run: uv run --group dev python tools/spec_mutation.py --out spec-mutation.json
 
@@ -81,7 +81,7 @@ jobs:
           args+=(--mutation mutants/mutmut-cicd-stats.json)
           # 覆蓋率：交給報表讀實際的數字，門檻照 pyproject.toml（只在那裡設定）
           [ -f coverage.json ] && args+=(--coverage-json coverage.json)
-          # 規格變異測試：一定要交給報表；結果檔不在，報表會寫「沒有跑完」（第一版不擋合併）
+          # 規格變異測試：一定要交給報表；有值沒抓到、或結果檔不在（沒跑完），報表都會擋下
           args+=(--spec-mutation spec-mutation.json)
           if [ -n "$BASE" ] && [ -f changed.txt ]; then
             mapfile -t changed < changed.txt

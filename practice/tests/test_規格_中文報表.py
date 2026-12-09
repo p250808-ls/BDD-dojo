@@ -180,10 +180,16 @@ def _spec_then(run, n, m):
     run["spec"] |= {"then_total": int(n), "then_checked": int(m)}
 
 
-@given(parsers.re(r"規格變異測試有 (?P<n>\d+) 句沒辦法用這招檢查"))
-def _spec_cannot(run, n):
-    run["spec"]["cannot"] = [{"file": "specs/示範.feature", "line": 10 + i, "text": f"那麼 報表沒有寫「X{i}」",
-                              "reason": "否定句"} for i in range(int(n))]
+@given(parsers.re(r"規格變異測試有 (?P<n>\d+) 句「那麼」句沒被檢查"))
+def _spec_unchecked(run, n):
+    run["spec"]["unchecked"] = [{"file": "specs/示範.feature", "line": 10 + i, "text": f"那麼 報表沒有寫「X{i}」",
+                                 "reason": "否定句"} for i in range(int(n))]
+
+
+@given(parsers.re(r"規格變異測試有 (?P<n>\d+) 處句型固定的字"))
+def _spec_fixed(run, n):
+    run["spec"]["fixed"] = [{"file": "specs/示範.feature", "line": 30 + i, "text": f"那麼 第 {i} 章都對",
+                             "value": str(i)} for i in range(int(n))]
 
 
 @given("規格變異測試中途出錯，沒有產生結果")
@@ -324,6 +330,10 @@ def _make_report(run, tmp_path, capsys, monkeypatch):
         if run["covered"] is None:
             (tmp_path / "coverage.json").write_text(json.dumps({"totals": {"percent_covered": 100}}),
                                                     encoding="utf-8")
+        if run["spec"] is None and not run["spec_missing"]:
+            # 場景沒提到規格變異測試：照 CI 的實際情況，結果檔在、而且全部抓到
+            (tmp_path / "spec-mutation.json").write_text(json.dumps({"total": 1, "killed": 1, "survived": []}),
+                                                         encoding="utf-8")
         args = _ci_args(run, tmp_path, monkeypatch)
     run["code"] = report.main(args)
     run["text"] = capsys.readouterr().out

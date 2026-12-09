@@ -34,9 +34,15 @@ def _input(ctx, text):
     ctx["in"] = text
 
 
-@then(parsers.re(r"回覆「(?P<text>.+)」"))
+@then(parsers.re(r"回覆「(?P<text>[^「」]+)」"))
 def _reply(ctx, text):
     {check}
+
+
+@then(parsers.re(r"回覆「(?P<text>[^「」]+)」但沒有「(?P<other>[^「」]+)」"))
+def _reply_but_not(ctx, text, other):
+    {check}
+    assert other not in ctx["out"]
 
 
 @then(parsers.re(r"不管怎樣都回覆「(?P<text>.+)」"))
@@ -89,7 +95,8 @@ def _ask(ctx):
 def _verdict(ctx, text):
     {verdict_check}
 '''
-CELLS = {"金額": "120", "分類": "餐飲", "類別": "餐飲"}     # 例子表格每一格的值（沒列到的欄位填「已記錄」）
+CELLS = {"金額": ["120", "60"], "分類": ["餐飲"], "類別": ["餐飲"]}   # 例子表格每一列輪流填（沒列到的欄位填「已記錄」）
+AMOUNT_CHECK = 'assert amount == ctx.get("in", "午餐 120").split()[-1]'   # 金額要跟輸入的一樣
 DECISIONS = ("要求確認", "放行", "不能合併", "可以合併")
 
 
@@ -109,7 +116,8 @@ def _make(project, lines: list[str], checks: bool, rows: int = 0, amount: bool =
     if rows:
         columns = sorted(set(re.findall(r"<([^<>]+)>", "".join(lines))))
         body += ["", "    例子:", "      | " + " | ".join(columns) + " |"]
-        body += ["      | " + " | ".join(CELLS.get(col, "已記錄") for col in columns) + " |" for _ in range(rows)]
+        body += ["      | " + " | ".join((CELLS.get(col) or ["已記錄"])[r % len(CELLS.get(col) or ["已記錄"])]
+                                       for col in columns) + " |" for r in range(rows)]
     feature = ["# language: zh-TW", "功能: 示範", "", f"  {head}: 示範", *body, ""]
     (root / "specs" / "示範.feature").write_text("\n".join(feature), encoding="utf-8")
     check = 'assert text == ctx["out"]' if checks else "del text  # 沒有檢查"
@@ -120,7 +128,7 @@ def _make(project, lines: list[str], checks: bool, rows: int = 0, amount: bool =
                else 'assert text == ctx["decision"]')
     (root / "tests" / "test_示範.py").write_text(
         STEPS.format(check=check, out=out, decision=decision, verdict_check=verdict,
-                     amount_check='assert amount == ctx["amount"]' if amount else "del amount  # 沒有比對金額"),
+                     amount_check=AMOUNT_CHECK if amount else "del amount  # 沒有比對金額"),
         encoding="utf-8")
 
 
@@ -174,12 +182,16 @@ def _survived(project, line):
 
 @then(parsers.re(r"沒辦法用這招檢查的句子有「(?P<line>.+)」"))
 def _cannot(project, line):
-    assert any(s["text"] == line for s in project["result"]["cannot"]), project["result"]
+    """沒被檢查的「那麼」句裡有這一句。"""
+    assert any(s["text"] == line for s in project["result"].get("unchecked", [])), project["result"]
 
 
-@then(parsers.re(r"沒抓到的值是「(?P<value>.+)」"))
-def _survived_value(project, value):
-    assert any(s["value"] == value for s in project["result"]["survived"]), project["result"]
+@then(parsers.re(r"沒抓到的值是「(?P<values>.+)」"))
+def _survived_value(project, values):
+    """「120」或「120」和「60」：每一個值都要在沒抓到的清單裡。"""
+    missed = {s["value"] for s in project["result"]["survived"]}
+    for value in values.split("」和「"):
+        assert value in missed, project["result"]
 
 
 @then(parsers.re(r"「那麼」句共 (?P<n>\d+) 句，其中 (?P<m>\d+) 句有被檢查"))

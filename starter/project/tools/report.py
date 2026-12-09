@@ -17,7 +17,8 @@
   （.feature、ux/ 底下的 .json 設計檔）和自動關卡（CI 設定、pyproject、報表程式、守門員、測試設定……），
   判斷規則和守門員（.claude/hooks/guard.py）一模一樣
 - --spec-mutation：tools/spec_mutation.py 產生的結果（故意改掉規格裡的預期值，看測試會不會變紅）。
-  第一版只標出來，不擋合併：沒抓到的句子、沒辦法用這招檢查的句子都列出來給你看
+  有值改掉以後測試照樣通過、或結果檔不在（沒跑完），都不能合併；
+  沒被檢查的「那麼」句和句型固定的字只列出來（數字分開寫），不擋合併
 - --base：這次修改是跟哪個版本比（git 的版本代號）。有給的話，報表會比對改到的步驟檔：
   新增的句型列出來；改掉或刪掉已經存在的句型（包括它用到的共用程式被改了）特別標出來，
   並列出用到這個句型的規格句子。兩種都只標出來，不會擋下合併
@@ -317,27 +318,37 @@ def build(
             + " |")
     spec_lines: list[str] = []
     if spec_mutation_missing:
-        guard_lines.append("| ⚠️ 規格預期值 | **規格預期值檢查沒有跑完**（第一版只標出來，不擋合併） |")
+        guards_ok = False
+        guard_lines.append("| ❌ 規格預期值 | **規格預期值檢查沒有跑完**（中途出錯，沒有產生結果）："
+                           "不知道改掉規格的預期值時測試抓不抓得到 |")
     elif spec_mutation is not None:
         total, caught = spec_mutation.get("total", 0), spec_mutation.get("killed", 0)
-        missed, cannot = spec_mutation.get("survived", []), spec_mutation.get("cannot", [])
-        mark = "✅" if total and caught == total else "⚠️"
+        missed = spec_mutation.get("survived", [])
+        unchecked, fixed = spec_mutation.get("unchecked", []), spec_mutation.get("fixed", [])
+        ok = not missed
+        guards_ok &= ok
         sentences = ""
         if "then_total" in spec_mutation:
             sentences = (f"；那麼句共 {spec_mutation['then_total']} 句，"
                          f"其中 {spec_mutation.get('then_checked', 0)} 句有被檢查")
+        mark = "✅" if ok else "❌"
         guard_lines.append(f"| {mark} 規格預期值 | 規格預期值：改掉 {total} 個，抓到 {caught} 個{sentences}"
-                           + ("" if mark == "✅" else "（第一版只標出來，不擋合併）") + " |")
+                           + ("" if ok else f"，**有 {len(missed)} 個沒抓到**：改掉以後測試照樣通過，"
+                                            "代表那一句的步驟沒有真的在檢查這個值") + " |")
         if missed:
-            spec_lines += [f"### ⚠️ 規格預期值：有 {len(missed)} 個改掉以後，測試照樣通過", "",
-                           "把規格「」裡的預期值改掉，測試應該要變紅。下面這些改了還是通過，"
-                           "代表這一句的步驟可能沒有真的在檢查這個值。請 AI 說明原因、建議怎麼補：", ""]
+            spec_lines += [f"### ❌ 規格預期值：有 {len(missed)} 個改掉以後，測試照樣通過", "",
+                           "把規格裡的預期值改掉，測試應該要變紅。下面這些改了還是通過，"
+                           "代表這一句的步驟沒有真的在檢查這個值。請 AI 說明原因、建議怎麼補：", ""]
             spec_lines += [f"- `{s['file']}` 第 {s['line']} 行：{s['text']}（「{s['value']}」改成"
                            f"「{s.get('changed_to', '')}」照樣通過）" for s in missed]
             spec_lines.append("")
-        spec_lines += [f"<details><summary>沒辦法用這招檢查的句子：{len({(s['file'], s['line']) for s in cannot})} 句"
-                       "</summary>", ""]
-        spec_lines += [f"- `{s['file']}` 第 {s['line']} 行：{s['text']}（{s.get('reason', '')}）" for s in cannot]
+        # 下面兩種只列出來、不擋合併；數字分開寫
+        spec_lines += [f"<details><summary>那麼句沒被檢查：{len(unchecked)} 句（只列出，不擋合併）</summary>", ""]
+        spec_lines += [f"- `{s['file']}` 第 {s['line']} 行：{s['text']}（{s.get('reason', '')}）" for s in unchecked]
+        spec_lines += ["", "</details>", ""]
+        spec_lines += [f"<details><summary>句型固定的字：{len(fixed)} 處（改了只會對不上步驟，不是預期值）</summary>",
+                       ""]
+        spec_lines += [f"- `{s['file']}` 第 {s['line']} 行：{s['text']}（「{s.get('value', '')}」）" for s in fixed]
         spec_lines += ["", "</details>", ""]
     if coverage is not None:
         ok = coverage >= fail_under
@@ -432,7 +443,7 @@ def main(argv: list[str] | None = None) -> int:
         mutation = json.loads(Path(args.mutation).read_text(encoding="utf-8"))
     failures = junit_failures(args.junit)
     changed = [p for p in args.changed if p]
-    # 規格變異測試第一版只標出來：結果檔不在就寫「沒有跑完」，不擋合併
+    # 規格變異測試：結果檔不在就是沒跑完，不能合併
     spec_missing = bool(args.spec_mutation) and not Path(args.spec_mutation).is_file()
     spec = None
     if args.spec_mutation and not spec_missing:
