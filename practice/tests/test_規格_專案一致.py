@@ -46,7 +46,6 @@ def _all_exist(found):
 
 @then(parsers.re(r"「(?P<copy>.+)」和「(?P<main>.+)」的內容一模一樣"))
 def _same(copy, main):
-    assert (ROOT / copy).is_file() and (ROOT / main).is_file(), f"{copy} 或 {main} 不存在"
     assert (ROOT / copy).read_bytes() == (ROOT / main).read_bytes(), f"{copy} 跟 {main} 不一樣了：改了一份要同步另一份"
 
 
@@ -114,7 +113,6 @@ def _same_kinds(found):
 
 @then(parsers.re(r"「(?P<ci>.+)」把這次改到的所有檔案交給報表，沒有先只挑 \.feature 或用自己的規則篩選"))
 def _ci_passes_all(ci):
-    assert (ROOT / ci).is_file(), f"{ci} 不存在"
     text = (ROOT / ci).read_text(encoding="utf-8")
     assert "'*.feature'" not in text, "CI 還在用 git diff 只挑 .feature"
     assert "--changed-specs" not in text and "--changed-gates" not in text, "CI 還在自己分規格和關卡"
@@ -155,7 +153,6 @@ def _verdicts() -> set[str]:
 def _same_verdicts(path):
     verdicts = _verdicts()
     # 範例報表寫在反引號裡（run: `✅ ……`），取反引號後面的文字
-    assert (ROOT / path).is_file(), f"{path} 不存在"
     lines = [ln.split("`")[-1].strip() for ln in (ROOT / path).read_text(encoding="utf-8").splitlines()]
     said = [ln for ln in lines if ln.startswith(("✅", "❌")) and "合併" in ln]
     assert said, f"{path} 裡找不到結論"
@@ -214,7 +211,6 @@ def _gate_files(found, project):
 def _settings_ask(found, settings):
     import json
 
-    assert (ROOT / settings).is_file(), f"{settings} 不存在"
     asks = json.loads((ROOT / settings).read_text(encoding="utf-8"))["permissions"]["ask"]
     rules = [_glob(m[1]) for a in asks if (m := re.fullmatch(r"Edit\((.+)\)", a))]
     missing = [p for p in found["gates"] if not any(r.match(p) for r in rules)]
@@ -223,7 +219,6 @@ def _settings_ask(found, settings):
 
 def _ci_steps(ci: str) -> list[str]:
     """CI 設定裡的每一個步驟（從「- name:」或「- uses:」開始的一段文字）。"""
-    assert (ROOT / ci).is_file(), f"{ci} 不存在"
     text = (ROOT / ci).read_text(encoding="utf-8")
     return re.split(r"\n(?=\s+- (?:name|uses):)", text)[1:]
 
@@ -249,7 +244,6 @@ def _ci_spec_mutation_continue(ci):
 @then(parsers.re(r"只看「(?P<folder>.+)」自己的 \.gitignore，「(?P<name>.+)」也會被 git 忽略"))
 def _own_gitignore(folder, name, tmp_path):
     """用起手包做的新專案只會帶走它自己的 .gitignore：放進一個空的 git 資料夾單獨檢查，不受外層的規則影響。"""
-    assert (ROOT / folder / ".gitignore").is_file(), f"{folder} 裡沒有 .gitignore"
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     (tmp_path / ".gitignore").write_bytes((ROOT / folder / ".gitignore").read_bytes())
     done = subprocess.run(["git", "check-ignore", "--no-index", "-q", name], cwd=tmp_path)
