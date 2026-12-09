@@ -37,7 +37,8 @@ function renderSidebar() {
     const done = pg.key && pageDone(p, pg.key) ? ' class="done"' : "";
     return `<li${done}><a href="${pg.href}"${cur}><span class="step">${pg.step}</span>${pg.title}</a></li>`;
   }).join("");
-  const keys = PAGES.filter((x) => x.key).map((x) => x.key);
+  // 「已完成 N / 7 章」只算有數字章號的章；練習素材、對 AI 說什麼可以勾，但不算章數
+  const keys = PAGES.filter((x) => x.key && /^\d+$/.test(x.step)).map((x) => x.key);
   const doneCount = keys.filter((k) => pageDone(p, k)).length;
   // 勾檢查清單時側欄會重畫；目錄如果正開著，按鈕也要標示「打開」
   const open = side.classList.contains("open");
