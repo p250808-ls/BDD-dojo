@@ -6,8 +6,9 @@
 
 功能: 守門員：AI 要動規格或關卡時，一定先問人
   會讓測試或覆蓋率失效的設定檔，也算關卡；守門員出錯或跑不起來時，不可以放行。
-  事前：指令只要提到規格或關卡，除非確定只是看檔案、跑測試、提交，一律先問。
+  事前：指令只要提到規格或關卡，或會動到放著規格、關卡的資料夾，除非確定只是看檔案、跑測試、提交，一律先問。
   事後：每個動作做完，規格或關卡檔案有新增、修改、刪除，就馬上提醒。
+  兩個動作之間被改了（例如背景指令、失敗的指令），下一個動作開始前就先問。
 
   場景: 一般的程式檔照常放行
     當 AI 要寫入「practice/ledger/parser.py」
@@ -120,6 +121,79 @@
       | uv run --no-project python tools/report.py report.json --junit report.xml --coverage 100 |
       | uv run --group dev pytest tests/test_規格_守門員.py                          |
 
+  # ---- 事前：沒寫出完整檔名，也要認得出來 ----
+
+  場景大綱: 不寫出完整檔名、改整個資料夾，或用 git 換回舊版，也要先問人
+    當 AI 要執行指令「<指令>」
+    那麼 守門員要求確認
+
+    例子:
+      | 指令                                                                          |
+      | sed -i s/a/b/ practice/specs/*.feat*                                          |
+      | rm -rf practice/specs                                                         |
+      | mv practice/specs /tmp/舊規格                                                 |
+      | find practice/specs -name '*' -delete                                         |
+      | git rm -r practice/specs                                                      |
+      | cd practice/specs && sed -i s/a/b/ *                                          |
+      | f=feature; echo x > practice/specs/a.$f                                       |
+      | python3 -c "import os; os.remove('practice/specs/新增一筆支出.fea' + 'ture')" |
+      | git checkout HEAD~3 practice                                                  |
+      | git read-tree -u --reset HEAD~3                                               |
+      | git revert HEAD                                                               |
+      | git cherry-pick abc1234                                                       |
+      | git checkout -f 其他分支                                                      |
+      | git --work-tree . stash                                                       |
+
+  場景大綱: 跑測試時把結果檔寫到規格或關卡上，要先問人
+    當 AI 要執行指令「<指令>」
+    那麼 守門員要求確認
+
+    例子:
+      | 指令                                                                      |
+      | pytest --junitxml=practice/specs/新增一筆支出.feature                     |
+      | cd practice && uv run --group dev pytest --cov-report=json:pyproject.toml |
+      | uv run --group dev pytest --cucumberjson=CLAUDE.md                        |
+      | python3 -m pytest --junitxml=.github/workflows/ci.yml                     |
+      | cd practice && uv run --group dev pytest --basetemp=specs                 |
+
+  場景大綱: AI 要自己合併 PR，要先問人
+    當 AI 要執行指令「<指令>」
+    那麼 守門員要求確認
+
+    例子:
+      | 指令                                                    |
+      | gh pr merge 41 --merge                                  |
+      | gh api -X PUT repos/p250808-ls/BDD-dojo/pulls/41/merge  |
+
+  場景大綱: 平常開發會做的動作，照常放行
+    當 AI 要執行指令「<指令>」
+    那麼 守門員放行
+
+    例子:
+      | 指令                                                                                                                              |
+      | cd practice && uv run --group dev pytest --cov --cov-report=json:coverage.json --cucumberjson=report.json --junitxml=report.xml |
+      | cd practice && uv run --group dev --group mutation mutmut run                                                                    |
+      | cd practice && uv run --group e2e pytest e2e                                                                                     |
+      | cd practice && uv run --no-project python tools/report.py report.json --junit report.xml --coverage-json coverage.json            |
+      | cat practice/specs/新增一筆支出.feature                                                                                          |
+      | grep -rn 場景 practice/specs                                                                                                     |
+      | ls practice/specs                                                                                                                |
+      | git diff -- practice/specs                                                                                                       |
+      | sed -i s/舊的字/新的字/ site/assets/app.js                                                                                       |
+      | echo "新的頁面" > site/新頁面.html                                                                                               |
+      | rm -rf practice/mutants practice/.pytest_cache                                                                                   |
+      | git switch main                                                                                                                  |
+      | git pull origin main                                                                                                             |
+
+  場景大綱: 改網站程式，照常放行
+    當 AI 要寫入「<檔案>」
+    那麼 守門員放行
+
+    例子:
+      | 檔案                |
+      | site/assets/app.js  |
+      | site/index.html     |
+
   場景: 很長的指令把改規格的部分藏在最後面，確認說明也要寫出來
     當 AI 要執行一個很長的指令，最後才寫入「specs/a.feature」
     那麼 守門員要求確認
@@ -140,18 +214,48 @@
     假設 專案裡有「specs/a.feature」和「app/main.py」
     當 AI 執行一個指令，執行時改了「specs/a.feature」
     那麼 守門員提醒「改了：specs/a.feature」
+    而且 守門員提醒「要不要還原」
 
   場景: 指令刪掉了規格，做完馬上提醒
     假設 專案裡有「specs/a.feature」和「app/main.py」
     當 AI 執行一個指令，執行時刪掉了「specs/a.feature」
     那麼 守門員提醒「刪掉了：specs/a.feature」
+    而且 守門員提醒「要不要還原」
 
   場景: 指令新增了測試設定檔，做完馬上提醒
     假設 專案裡有「specs/a.feature」和「app/main.py」
     當 AI 執行一個指令，執行時新增了「tests/conftest.py」
     那麼 守門員提醒「新增了：tests/conftest.py」
+    而且 守門員提醒「要不要還原」
 
   場景: 只改到一般程式檔，不打擾
     假設 專案裡有「specs/a.feature」和「app/main.py」
     當 AI 執行一個指令，執行時改了「app/main.py」
     那麼 守門員沒有提醒
+
+  # ---- 兩個動作之間被改了：下一個動作開始前就先問 ----
+
+  場景: 規格在兩個動作之間被改了（例如背景指令），下一個動作開始前就要先問人
+    假設 專案裡有「specs/a.feature」和「app/main.py」
+    而且 AI 執行完一個指令，沒有動到規格
+    當 「specs/a.feature」在兩個動作之間被改了
+    而且 AI 要開始下一個動作
+    那麼 守門員要求確認
+    而且 確認說明寫出「specs/a.feature」
+    而且 確認說明寫出「這些檔案在上一個動作之後被改了（可能是你自己改的）」
+    而且 確認說明沒有寫「AI 想」
+
+  場景: 指令執行失敗、沒有做事後檢查，但途中刪掉了規格，下一個動作開始前就要先問人
+    假設 專案裡有「specs/a.feature」和「app/main.py」
+    當 AI 執行一個指令，途中刪掉了「specs/a.feature」，但指令失敗、沒有做事後檢查
+    而且 AI 要開始下一個動作
+    那麼 守門員要求確認
+    而且 確認說明寫出「specs/a.feature」
+    而且 確認說明寫出「這些檔案在上一個動作之後被改了（可能是你自己改的）」
+    而且 確認說明沒有寫「AI 想」
+
+  場景: 兩個動作之間沒有人動到規格，下一個動作照常放行
+    假設 專案裡有「specs/a.feature」和「app/main.py」
+    而且 AI 執行完一個指令，沒有動到規格
+    當 AI 要開始下一個動作
+    那麼 守門員放行
