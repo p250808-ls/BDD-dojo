@@ -26,7 +26,7 @@ scenarios("../specs/示範.feature")
 
 @pytest.fixture
 def ctx():
-    return {{"out": "已記錄"}}
+    return {{"out": "{out}"}}
 
 
 @when(parsers.re(r"輸入「(?P<text>.+)」"))
@@ -37,6 +37,21 @@ def _input(ctx, text):
 @then(parsers.re(r"回覆「(?P<text>.+)」"))
 def _reply(ctx, text):
     {check}
+
+
+@then(parsers.re(r"不管怎樣都回覆「(?P<text>.+)」"))
+def _reply_always(ctx, text):
+    {check}
+
+
+@then(parsers.re(r"「(?P<text>.+)」是回覆，沒有別的"))
+def _reply_only(ctx, text):
+    {check}
+
+
+@then("回覆的「固定說法」都對")
+def _fixed(ctx):
+    assert ctx["out"]
 
 
 @then(parsers.re(r"回覆沒有「(?P<text>.+)」"))
@@ -69,7 +84,9 @@ def _make(project, lines: list[str], checks: bool, rows: int = 0):
     feature = ["# language: zh-TW", "功能: 示範", "", f"  {head}: 示範", *body, ""]
     (root / "specs" / "示範.feature").write_text("\n".join(feature), encoding="utf-8")
     check = 'assert text == ctx["out"]' if checks else "del text  # 沒有檢查"
-    (root / "tests" / "test_示範.py").write_text(STEPS.format(check=check), encoding="utf-8")
+    # 回覆的內容就是規格「那麼 回覆「…」」寫的值（一般場景裡的 <回覆> 也照字面當成值）
+    out = "已記錄" if rows else next((v for v in re.findall(r"回覆「(.+?)」", "".join(lines))), "已記錄")
+    (root / "tests" / "test_示範.py").write_text(STEPS.format(check=check, out=out), encoding="utf-8")
 
 
 @given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟(?P<c>有|沒有)檢查回覆的內容"))

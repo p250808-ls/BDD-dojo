@@ -11,3 +11,5 @@ report.xml
 report.md
 coverage.json
 .claude/settings.local.json
+spec-mutants/
+spec-mutation.json

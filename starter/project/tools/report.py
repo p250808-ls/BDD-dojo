@@ -3,7 +3,8 @@
 用法：
     python tools/report.py 測試結果.json --junit 測試結果.xml [--mutation 變異統計.json]
                            [--coverage-json coverage.json] [--pyproject pyproject.toml]
-                           [--changed 檔名 ...] [--base 比較的版本] [--title 標題]
+                           [--changed 檔名 ...] [--base 比較的版本] [--spec-mutation spec-mutation.json]
+                           [--title 標題]
 
 - 測試結果.json：pytest --cucumberjson 產生的檔案（每一句規格的結果）
 - 測試結果.xml：pytest --junitxml 產生的檔案（每個場景最後算不算通過；規格裡有句子
@@ -15,6 +16,8 @@
 - --changed：這次修改動到的所有檔案（CI 用 git diff 找出來，不先篩選）。報表自己挑出規格
   （.feature、ux/ 底下的 .json 設計檔）和自動關卡（CI 設定、pyproject、報表程式、守門員、測試設定……），
   判斷規則和守門員（.claude/hooks/guard.py）一模一樣
+- --spec-mutation：tools/spec_mutation.py 產生的結果（故意改掉規格裡的預期值，看測試會不會變紅）。
+  第一版只標出來，不擋合併：沒抓到的句子、沒辦法用這招檢查的句子都列出來給你看
 - --base：這次修改是跟哪個版本比（git 的版本代號）。有給的話，報表會比對改到的步驟檔：
   新增的句型列出來；改掉或刪掉已經存在的句型（包括它用到的共用程式被改了）特別標出來，
   並列出用到這個句型的規格句子。兩種都只標出來，不會擋下合併
@@ -247,6 +250,8 @@ def build(
     mutation_missing: bool = False,
     fail_under: float = 100,
     steps: tuple[list[str], list[str]] = ([], []),
+    spec_mutation: dict | None = None,
+    spec_mutation_missing: bool = False,
 ) -> tuple[str, bool]:
     skipped = skipped or []
     changed_specs = [p for p in changed if kind(p) == "規格"]
@@ -310,6 +315,25 @@ def build(
             + ("" if ok else f"，**有 {survived + no_tests} 次沒抓到**：代表規格或測試有漏洞，"
                              "請 AI 列出是哪裡、建議補哪個場景")
             + " |")
+    spec_lines: list[str] = []
+    if spec_mutation_missing:
+        guard_lines.append("| ⚠️ 規格預期值 | **規格預期值檢查沒有跑完**（第一版只標出來，不擋合併） |")
+    elif spec_mutation is not None:
+        total, caught = spec_mutation.get("total", 0), spec_mutation.get("killed", 0)
+        missed, cannot = spec_mutation.get("survived", []), spec_mutation.get("cannot", [])
+        mark = "✅" if total and caught == total else "⚠️"
+        guard_lines.append(f"| {mark} 規格預期值 | 規格預期值：改掉 {total} 個，抓到 {caught} 個"
+                           + ("" if mark == "✅" else "（第一版只標出來，不擋合併）") + " |")
+        if missed:
+            spec_lines += [f"### ⚠️ 規格預期值：有 {len(missed)} 個改掉以後，測試照樣通過", "",
+                           "把規格「」裡的預期值改掉，測試應該要變紅。下面這些改了還是通過，"
+                           "代表這一句的步驟可能沒有真的在檢查這個值。請 AI 說明原因、建議怎麼補：", ""]
+            spec_lines += [f"- `{s['file']}` 第 {s['line']} 行：{s['text']}（「{s['value']}」改成"
+                           f"「{s.get('changed_to', '')}」照樣通過）" for s in missed]
+            spec_lines.append("")
+        spec_lines += [f"<details><summary>沒辦法用這招檢查的句子：{len(cannot)} 句</summary>", ""]
+        spec_lines += [f"- `{s['file']}` 第 {s['line']} 行：{s['text']}（{s.get('reason', '')}）" for s in cannot]
+        spec_lines += ["", "</details>", ""]
     if coverage is not None:
         ok = coverage >= fail_under
         shown = math.floor(coverage * 10) / 10     # 只捨不入：99.96% 顯示 99.9%，不會看起來像過了
@@ -368,6 +392,7 @@ def build(
     out += sections
     if guard_lines:
         out += ["### 防止「改 A 壞 B」的自動檢查", "", "| 檢查 | 結果 |", "|---|---|", *guard_lines, ""]
+    out += spec_lines
     return "\n".join(out), all_ok
 
 
@@ -390,6 +415,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--pyproject", default="pyproject.toml")
     ap.add_argument("--changed", nargs="*", default=[])
     ap.add_argument("--base")
+    ap.add_argument("--spec-mutation")
     ap.add_argument("--title", default="測試報表")
     args = ap.parse_args(argv)
 
@@ -401,13 +427,19 @@ def main(argv: list[str] | None = None) -> int:
         mutation = json.loads(Path(args.mutation).read_text(encoding="utf-8"))
     failures = junit_failures(args.junit)
     changed = [p for p in args.changed if p]
+    # 規格變異測試第一版只標出來：結果檔不在就寫「沒有跑完」，不擋合併
+    spec_missing = bool(args.spec_mutation) and not Path(args.spec_mutation).is_file()
+    spec = None
+    if args.spec_mutation and not spec_missing:
+        spec = json.loads(Path(args.spec_mutation).read_text(encoding="utf-8"))
     coverage = args.coverage
     if args.coverage_json:
         coverage = json.loads(Path(args.coverage_json).read_text(encoding="utf-8"))["totals"]["percent_covered"]
     text, ok = build(results, failures, mutation, coverage, changed, args.title,
                      skipped=junit_skipped(args.junit), mutation_missing=mutation_missing,
                      fail_under=read_fail_under(args.pyproject),
-                     steps=step_changes(changed, args.base) if args.base else ([], []))
+                     steps=step_changes(changed, args.base) if args.base else ([], []),
+                     spec_mutation=spec, spec_mutation_missing=spec_missing)
 
     print(text)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
