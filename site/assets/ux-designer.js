@@ -4,6 +4,7 @@
 
 const STORE = "bdd-dojo:ux-design";
 const MODE_STORE = "bdd-dojo:ux-mode";
+const STEP_STORE = "bdd-dojo:ux-step";
 
 // 引導模式：一次只做一件事
 const GUIDE_STEPS = [
@@ -282,8 +283,14 @@ function download(name, text, type) {
 export function mount(root) {
   let design = load();
   let savedMode = null;
-  try { savedMode = localStorage.getItem(MODE_STORE); } catch { /* 讀不到就用預設 */ }
-  const ui = { active: {}, selected: null, tab: "check", mode: savedMode === "free" ? "free" : "guide", step: 1, focus: null, q: 0 };
+  let savedStep = 1;
+  try {
+    savedMode = localStorage.getItem(MODE_STORE);
+    // 引導做到第幾步也記住，重新整理後接著做；存的值不對就從第 1 步開始
+    const n = Number(localStorage.getItem(STEP_STORE));
+    if (Number.isInteger(n) && n >= 1 && n <= GUIDE_STEPS.length) savedStep = n;
+  } catch { /* 讀不到就用預設 */ }
+  const ui = { active: {}, selected: null, tab: "check", mode: savedMode === "free" ? "free" : "guide", step: savedStep, focus: null, q: 0 };
   // 即時規格：記住上一次的規格，比出這次多了、少了哪幾句
   const live = { lines: null, ops: [] };
   const $ = (sel) => root.querySelector(sel);
@@ -828,6 +835,7 @@ export function mount(root) {
       onclick: () => { ui.step = i + 1; render(); },
     })));
     const step = GUIDE_STEPS[ui.step - 1];
+    try { localStorage.setItem(STEP_STORE, String(ui.step)); } catch { /* 存不了也能繼續用 */ }
     const body = $(".ux-guide-body");
     body.innerHTML = "";
     body.append(
