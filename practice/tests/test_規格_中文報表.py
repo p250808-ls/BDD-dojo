@@ -180,10 +180,16 @@ def _spec_then(run, n, m):
     run["spec"] |= {"then_total": int(n), "then_checked": int(m)}
 
 
-@given(parsers.re(r"規格變異測試有 (?P<n>\d+) 句沒辦法用這招檢查"))
-def _spec_cannot(run, n):
-    run["spec"]["cannot"] = [{"file": "specs/示範.feature", "line": 10 + i, "text": f"那麼 報表沒有寫「X{i}」",
-                              "reason": "否定句"} for i in range(int(n))]
+@given(parsers.re(r"規格變異測試有 (?P<n>\d+) 句「那麼」句沒被檢查"))
+def _spec_unchecked(run, n):
+    run["spec"]["unchecked"] = [{"file": "specs/示範.feature", "line": 10 + i, "text": f"那麼 報表沒有寫「X{i}」",
+                                 "reason": "否定句"} for i in range(int(n))]
+
+
+@given(parsers.re(r"規格變異測試有 (?P<n>\d+) 處句型固定的字"))
+def _spec_fixed(run, n):
+    run["spec"]["fixed"] = [{"file": "specs/示範.feature", "line": 30 + i, "text": f"那麼 第 {i} 章都對",
+                             "value": str(i)} for i in range(int(n))]
 
 
 @given("規格變異測試中途出錯，沒有產生結果")
