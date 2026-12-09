@@ -33,6 +33,7 @@
 
   <h2 id="workbench">設計工作台</h2>
   <p>第一次用，建議用<strong>引導模式</strong>：分成 5 步，一次只做一件事（列出畫面 → 放元件 → 設定按鈕去處 → 回答「出狀況時怎麼辦」 → 檢查與下載）。熟了以後可以切到<strong>自由模式</strong>，在同一張畫布上看全部的畫面和流程。</p>
+  <p><strong>筆記模式</strong>照平常記筆記的習慣來：先列「要記下哪些東西」（例如記帳的品名、單價、數量），工作台會把這個類型常見、容易出錯的狀況（沒填、是 0 或負數、日期格式不對……）全部先放進「要排除的狀況」，每一項都附上為什麼要注意；特殊情況不需要的再拿掉，清單沒想到的可以自己加。每一項都會變成右邊規格裡的一個場景；順序可以上下調整，同時有兩個錯時，先被排在前面的那一項擋下。</p>
   <p>兩種模式右邊都有<strong>即時規格</strong>，會跟著你的設計一起變：每改一個字、加一個元件，就看得到中文規格（<code>.feature</code>）哪幾句跟著變了。自由模式裡，從左邊把元件<strong>拖</strong>到手機畫面裡（也可以先點一下畫面裡的元件選取那個畫面，再按左邊的元件直接加入）。按鈕下方的「⇢ 拖去連結」可以拖到另一個畫面或某個狀態標籤上，設定按下去會到哪裡。內容只存在你的瀏覽器裡。</p>
 
   <div class="ux-root">
@@ -40,6 +41,7 @@
       <input class="ux-title" aria-label="功能名稱">
       <div class="ux-mode" role="group" aria-label="工作台模式">
         <button class="btn" type="button" data-mode="guide" title="一次只做一件事，一步一步帶你做完">引導模式</button>
+        <button class="btn" type="button" data-mode="note" title="像寫筆記一樣：先列要記下的東西，再列容易出錯的狀況">筆記模式</button>
         <button class="btn" type="button" data-mode="free" title="所有畫面、狀態、流程都在同一張畫布上">自由模式</button>
       </div>
       <button class="btn" type="button" data-act="example">載入記帳範例</button>
@@ -54,6 +56,7 @@
         <nav class="ux-steps" aria-label="步驟"></nav>
         <div class="ux-guide-body"></div>
       </div>
+      <div class="ux-panel ux-note" aria-label="筆記模式"></div>
       <div class="ux-panel ux-palette">
         <h3>元件</h3>
         <p class="ux-touch-hint">手機上不用拖拉，點一下元件就會加入</p>
