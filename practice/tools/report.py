@@ -322,7 +322,11 @@ def build(
         total, caught = spec_mutation.get("total", 0), spec_mutation.get("killed", 0)
         missed, cannot = spec_mutation.get("survived", []), spec_mutation.get("cannot", [])
         mark = "✅" if total and caught == total else "⚠️"
-        guard_lines.append(f"| {mark} 規格預期值 | 規格預期值：改掉 {total} 個，抓到 {caught} 個"
+        sentences = ""
+        if "then_total" in spec_mutation:
+            sentences = (f"；那麼句共 {spec_mutation['then_total']} 句，"
+                         f"其中 {spec_mutation.get('then_checked', 0)} 句有被檢查")
+        guard_lines.append(f"| {mark} 規格預期值 | 規格預期值：改掉 {total} 個，抓到 {caught} 個{sentences}"
                            + ("" if mark == "✅" else "（第一版只標出來，不擋合併）") + " |")
         if missed:
             spec_lines += [f"### ⚠️ 規格預期值：有 {len(missed)} 個改掉以後，測試照樣通過", "",
@@ -331,7 +335,8 @@ def build(
             spec_lines += [f"- `{s['file']}` 第 {s['line']} 行：{s['text']}（「{s['value']}」改成"
                            f"「{s.get('changed_to', '')}」照樣通過）" for s in missed]
             spec_lines.append("")
-        spec_lines += [f"<details><summary>沒辦法用這招檢查的句子：{len(cannot)} 句</summary>", ""]
+        spec_lines += [f"<details><summary>沒辦法用這招檢查的句子：{len({(s['file'], s['line']) for s in cannot})} 句"
+                       "</summary>", ""]
         spec_lines += [f"- `{s['file']}` 第 {s['line']} 行：{s['text']}（{s.get('reason', '')}）" for s in cannot]
         spec_lines += ["", "</details>", ""]
     if coverage is not None:
