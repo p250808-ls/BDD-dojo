@@ -197,6 +197,11 @@ def _spec_no_specs(run):
     run["spec"] = {"total": 0, "killed": 0, "survived": [], "no_specs": True}
 
 
+@given(parsers.re(r"規格變異測試看過的規格只有「(?P<path>.+)」"))
+def _spec_seen(run, path):
+    run["spec"]["features"] = [path]
+
+
 @given("規格變異測試中途出錯，沒有產生結果")
 def _spec_missing(run):
     run["spec_missing"] = True
