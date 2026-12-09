@@ -92,7 +92,7 @@
   <table>
     <thead><tr><th>什麼時候</th><th>守門員做什麼</th></tr></thead>
     <tbody>
-      <tr><td>事前</td><td>指令只要提到規格或關卡，除非確定只是看檔案、跑測試、提交，<strong>一律跳視窗問你</strong>。能改檔案的寫法太多，所以用「哪些一定安全」來判斷，不是去猜「哪些會改檔案」。沒寫出檔名、但會動到放著規格或關卡的資料夾（例如 <code>rm -rf specs</code>、用萬用字元、先 <code>cd</code> 進去再改、把檔名拆開寫、把測試結果檔指到規格上），一樣先問。會一次改掉整個資料夾的 git 指令（例如 <code>git reset --hard</code>、<code>git stash</code>、<code>git revert</code>、把資料夾換回舊版本），也一律先問。AI 想合併 PR，也先問你。</td></tr>
+      <tr><td>事前</td><td>指令只要提到規格或關卡，除非確定只是看檔案、跑測試、提交，<strong>一律跳視窗問你</strong>。能改檔案的寫法太多，所以用「哪些一定安全」來判斷，不是去猜「哪些會改檔案」。沒寫出檔名、但會動到放著規格或關卡的資料夾（例如 <code>rm -rf specs</code>、用萬用字元、先 <code>cd</code> 進去再改、把檔名拆開寫、先列出檔名再交給 <code>xargs</code> 或迴圈去改、把測試結果檔指到規格上），一樣先問；只是看檔案的組合（例如 <code>ls specs | wc -l</code>）照常放行。會一次改掉整個資料夾的 git 指令（例如 <code>git reset --hard</code>、<code>git stash</code>、<code>git revert</code>、把資料夾換回舊版本），也一律先問。AI 想合併 PR，也先問你。</td></tr>
       <tr><td>事後</td><td>每個動作做完，比對規格和關卡檔案的內容；有新增、修改、刪除，就<strong>馬上提醒你</strong>，列出改了哪些檔案、問你要不要還原，也要求 AI 停下來說明。不管 AI 用什麼方法改（例如先寫一支程式再執行），都看得到。</td></tr>
       <tr><td>兩個動作之間</td><td>上一個動作做完之後，規格或關卡又被改了（例如放到背景跑的指令、執行失敗的指令，或是你自己改的），下一個動作開始前就<strong>跳視窗告訴你</strong>改了哪些檔案。</td></tr>
     </tbody>

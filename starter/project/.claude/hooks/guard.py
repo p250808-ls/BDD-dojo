@@ -19,6 +19,7 @@
 連 Python 都跑不起來（例如沒裝 uv）時，由 settings.json 的指令以結束碼 2 擋下。
 Claude Code 會把要執行的動作用 JSON 從標準輸入傳進來。
 """
+import fnmatch
 import glob
 import hashlib
 import json
@@ -45,8 +46,13 @@ MENTION = re.compile(
 READ_ONLY = {
     "cat", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg", "ls", "wc", "diff", "cmp", "stat",
     "file", "echo", "printf", "pwd", "which", "true", "test", "[", "uniq", "cut", "tr", "jq", "nl", "md5sum",
-    "sha256sum", "realpath", "basename", "dirname", "tree", "cd",
+    "sha256sum", "realpath", "basename", "dirname", "tree", "cd", "read",
 }
+# 迴圈、條件的骨架字：本身不會改檔案，要看後面實際執行的指令
+SHELL_WORDS = {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "time"}
+SHELL_ENDS = {"done", "fi", "esac", "}"}
+XARGS_OPTIONS_WITH_VALUE = {"-I", "-n", "-P", "-L", "-d", "-E", "-s", "-a", "--arg-file", "--delimiter",
+                            "--max-args", "--max-procs", "--replace", "--max-lines", "--eof", "-j", "--jobs"}
 GIT_SAFE = {"status", "diff", "log", "show", "blame", "ls-files", "grep", "rev-parse", "add", "commit", "push",
             "fetch", "remote", "shortlog", "describe"}
 GIT_DANGER = {"apply", "am", "clean", "restore", "stash", "reset", "checkout", "switch", "read-tree", "revert",
@@ -91,7 +97,8 @@ def segments(cmd: str) -> list[list[str]] | None:
         return None
     parts, current = [], []
     for token in tokens:
-        if token in SEPARATORS:
+        # 連在一起的符號（例如 "); "、"<("）也是分段：不然 `$(ls x); rm …` 會跟前面的 ls 黏成同一段
+        if token in SEPARATORS or (set(token) <= set("();&|<>") and any(ch in token for ch in "();|")):
             if current:
                 parts.append(current)
             current = []
@@ -139,6 +146,21 @@ def git_is_dangerous(tokens: list[str], cwd: Path) -> bool:
     return True
 
 
+def command_part(tokens: list[str]) -> list[str]:
+    """拿掉開頭的環境變數（X=1）和迴圈、條件的骨架字（do、done、while……），留下實際執行的指令。"""
+    while tokens and (tokens[0] in SHELL_WORDS or tokens[0] in SHELL_ENDS
+                      or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0])):
+        tokens = tokens[1:]
+    return tokens
+
+
+def after_options(args: list[str], with_value: set[str]) -> list[str]:
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        i += 2 if args[i] in with_value else 1
+    return args[i:]
+
+
 def option_values(tokens: list[str]) -> list[str]:
     """選項後面接的路徑：--junitxml=X、--cov-report=json:X 的 X。"""
     values = []
@@ -157,16 +179,20 @@ def pytest_safe(args: list[str], cwd: Path, protected: set[str], project: Path) 
 def read_only(tokens: list[str], cwd: Path = Path("."), protected: frozenset | set = frozenset(),
               project: Path = Path(".")) -> bool:
     """這一段確定不會改檔案嗎？不確定就回傳 False。"""
-    while tokens and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0]):   # 開頭的 X=1 環境變數
-        tokens = tokens[1:]
+    tokens = command_part(tokens)
     if not tokens:
         return True
     if writes_somewhere(tokens):
         return False
     name = os.path.basename(tokens[0])
     args = tokens[1:]
-    if name in READ_ONLY:
+    if name in READ_ONLY or name == "for" or tokens[0] in ("<", "<<", "<<<"):   # for 那一行只是列出要跑哪些
         return True
+    if name in ("xargs", "parallel"):        # 看 xargs 實際要執行的指令：只是看就放行，會改檔案就不是
+        inner = after_options(args, XARGS_OPTIONS_WITH_VALUE)
+        if name == "parallel" and ":::" in inner:
+            inner = inner[:inner.index(":::")]
+        return read_only(inner, cwd, protected, project)
     if name == "pytest":
         return pytest_safe(args, cwd, protected, project)
     if name == "sed":
@@ -240,8 +266,11 @@ def hits_for(word: str, cwd: Path, protected: set[str], project: Path) -> list[s
     if not word or word == "/dev/null":
         return []
     special = re.search(r"[$`{]", word)
-    if special:                              # 有變數、看不出完整檔名：看它所在的資料夾裡有沒有規格或關卡
-        folder = relative((cwd / word[:special.start()]).parent, project)
+    if special:                              # 有變數、看不出完整檔名：看它寫出的資料夾裡有沒有規格或關卡
+        prefix = word[:special.start()]
+        if "/" not in prefix:                # 只有 "$f"：看不出在哪個資料夾，交給「列出檔名的那一段」判斷
+            return []
+        folder = relative(cwd / prefix.rsplit("/", 1)[0], project)
         return sorted(p for p in protected if folder is not None and posix_parent(p) == folder)
     if any(ch in word for ch in "*?["):
         found = []
@@ -270,7 +299,56 @@ def hits_in_code(code: str, cwd: Path, protected: set[str], project: Path) -> li
     return found
 
 
+def find_hits(args: list[str], cwd: Path, protected: set[str], project: Path) -> list[str]:
+    """find 會找到哪些規格或關卡：有 -name 篩選時，只算名稱對得上的（例如 -name '*.pyc' 碰不到規格）。"""
+    roots = []
+    for arg in args:
+        if arg.startswith("-") or arg in ("(", "!"):
+            break
+        roots.append(arg)
+    found = [h for root in roots or ["."] for h in hits_for(root, cwd, protected, project)]
+    names = [(args[i + 1], args[i] == "-iname") for i, a in enumerate(args[:-1]) if a in ("-name", "-iname")]
+    if names:
+        def matches(path: str) -> bool:
+            return any(fnmatch.fnmatchcase(part.lower() if nocase else part, pattern.lower() if nocase else pattern)
+                       for part in path.split("/") for pattern, nocase in names)
+        found = [h for h in found if matches(h)]
+    return found
+
+
+def listed(tokens: list[str], cwd: Path, protected: set[str], project: Path) -> list[str]:
+    """「列出檔名」的指令（ls、find、git ls-files、printf、grep -l、for … in）列到哪些規格或關卡。"""
+    tokens = command_part(tokens)
+    if not tokens:
+        return []
+    name, args = os.path.basename(tokens[0]), tokens[1:]
+    words = [a for a in args if not a.startswith("-")]
+    if name == "find":
+        return find_hits(args, cwd, protected, project)
+    if name in ("ls", "tree", "dir"):
+        words = words or ["."]
+    elif name == "for":
+        words = args[args.index("in") + 1:] if "in" in args else []
+    elif name in ("grep", "egrep", "fgrep", "rg"):
+        if not any(a in ("-e", "-f") or a.startswith("--regexp") for a in args):
+            words = words[1:]               # 第一個是要找的字，不是檔名
+        recursive = name == "rg" or any(re.match(r"^-[a-zA-Z]*[rR]", a) or a == "--recursive" for a in args)
+        words = words or (["."] if recursive else [])
+    elif name == "git" and git_parts(tokens)[0] in ("ls-files", "ls-tree", "grep"):
+        sub, rest = git_parts(tokens)
+        words = [a for a in rest if not a.startswith("-")]
+        if sub == "ls-tree" and words:
+            words = words[1:]
+        words = words or (["."] if sub == "ls-files" else [])
+    elif name not in ("printf", "echo"):
+        return []
+    return [h for w in words for h in hits_for(w, cwd, protected, project)]
+
+
 def hits_in_segment(tokens: list[str], cwd: Path, protected: set[str], project: Path) -> list[str]:
+    tokens = command_part(tokens)
+    if tokens and os.path.basename(tokens[0]) == "find":
+        return find_hits(tokens[1:], cwd, protected, project)
     found = []
     name = os.path.basename(tokens[0]).lower() if tokens else ""
     for i, token in enumerate(tokens[1:], start=1):
@@ -304,8 +382,9 @@ def reason_for_command(cmd: str, shell: str, cwd: Path | None = None, protected:
             return None
         return ("AI 想用指令改動規格或自動檢查的設定：\n" + shown(cmd) +
                 "\n指令提到：" + "、".join(mentioned(cmd)) + "\n請確認 AI 的理由再同意。")
-    here, unsafe, hits = cwd, False, []
+    here, unsafe, hits, places = cwd, False, [], []
     for part in parts:
+        places.append(here)
         if merges_pr(part):
             return "AI 想合併 PR：\n" + shown(cmd) + "\n合併由你決定：請先看過 PR 的場景和中文報表再同意。"
         if os.path.basename(part[0]) == "git" and git_is_dangerous(part, here):
@@ -317,6 +396,11 @@ def reason_for_command(cmd: str, shell: str, cwd: Path | None = None, protected:
             continue
         unsafe = True
         hits += hits_in_segment(part, here, protected, project)
+    # 先列出檔名、再交給別人改（ls … | xargs rm、for f in $(ls …)、find … | while read）：
+    # 檔名不會出現在改檔案的那一段，所以看「列出檔名」的那一段列到哪裡
+    chained = re.search(r"\||\$\(|`|<\(", cmd) or any(command_part(p)[:1] == ["for"] for p in parts)
+    if unsafe and chained:
+        hits += [h for part, place in zip(parts, places, strict=True) for h in listed(part, place, protected, project)]
     if MENTION.search(norm(cmd)) and (unsafe or "$(" in cmd or "`" in cmd):
         return ("AI 想用指令改動規格或自動檢查的設定：\n" + shown(cmd) +
                 "\n指令提到：" + "、".join(mentioned(cmd)) + "\n請確認 AI 的理由再同意。")
