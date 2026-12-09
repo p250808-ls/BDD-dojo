@@ -10,7 +10,8 @@
    - 「」外面的數字：加 1（例如「支出 120 元」改成「支出 121 元」）。
    - 「」外面固定的結論：改成相反的說法（放行 ↔ 要求確認、可以合併 ↔ 不能合併）。
    - 場景大綱的欄位（例如 <金額>、「<回覆>」）：例子表格每一列的那一格各改一次。
-     這一欄在「假設」「當」裡也用到時不改（改了等於連前提一起改），列為沒辦法檢查。
+     這一欄在「假設」「當」裡也用到時，表格不動（改了等於連前提一起改），改成只把「那麼」句裡的 <欄位>
+     換成改過的值，輸入不動。
    - 否定句（「」前面緊接著「沒有」「不」等字，例如「報表沒有寫「X」」）：把 X 改掉本來就還會通過，
      不改，列為沒辦法檢查。
 3. 每改一個值，就只跑那一個場景一次：變紅算「抓到」，照樣通過算「沒抓到」。
@@ -20,7 +21,8 @@
    （至少改了一個值、改的值全部抓到，而且句子裡沒有改不了的值）。
 
 跑的時候把專案複製到 spec-mutants/ 底下（跟 mutmut 的 mutants/ 一樣），不會動到原本的檔案；跑完就刪掉。
-結果寫成 JSON：{"total": 改掉幾個, "killed": 抓到幾個, "survived": [沒抓到的值], "cannot": [沒辦法檢查的句子],
+結果寫成 JSON：{"total": 改掉幾個, "killed": 抓到幾個, "survived": [沒抓到的值],
+              "unchecked": [沒被檢查的「那麼」句和原因], "fixed": [句型固定的字（改了只會對不上步驟）],
               "then_total": 「那麼」句幾句, "then_checked": 其中幾句有被檢查}
 """
 import argparse
@@ -108,7 +110,7 @@ def candidates(path: str, lines: list[str], start: int, end: int) -> tuple[list[
     todo, cannot, sentences = [], [], []
     phase, in_examples, header = None, False, None
     setup_columns: set[str] = set()
-    then_columns: dict[str, list[dict]] = {}
+    then_columns: dict[str, list[tuple[dict, int, int, int]]] = {}   # 欄位：[(句子, 行, 開始, 結束)]
     rows: list[int] = []
     outline = "大綱" in lines[start]     # 只有場景大綱的 <…> 是例子表格的欄位；一般場景裡只是文字
 
@@ -147,27 +149,34 @@ def candidates(path: str, lines: list[str], start: int, end: int) -> tuple[list[
         for a, b in spans:
             if (a, b) in negative:
                 continue
-            names = COLUMN.findall(line[a:b]) if outline else []
-            if names:
-                then_columns.setdefault(names[0], []).append(where)
+            found = list(COLUMN.finditer(line[a:b])) if outline else []
+            if found:
+                p = found[0]
+                then_columns.setdefault(p[1], []).append((where, i, a + p.start(), a + p.end()))
             else:
                 add(where, i, a, b, key)
         for a, b in _outside(line, m.start(2), spans):
             segment = line[a:b]
             placeholders = [(p.start(), p.end()) for p in COLUMN.finditer(segment)] if outline else []
             for p in COLUMN.finditer(segment) if outline else []:
-                then_columns.setdefault(p[1], []).append(where)
+                then_columns.setdefault(p[1], []).append((where, i, a + p.start(), a + p.end()))
             for hit in [*NUMBER.finditer(segment), *OPPOSITE_WORDS.finditer(segment)]:
                 if not any(s <= hit.start() < e for s, e in placeholders):
                     add(where, i, a + hit.start(), a + hit.end(), key)
-    for name, wheres in then_columns.items():
-        if name in setup_columns:
-            cannot += [{**w, "reason": f"例子表格的「{name}」在「假設」或「當」裡也用到"} for w in wheres]
-        elif header is None or name not in header:
+    for name, places in then_columns.items():
+        wheres = [w for w, *_ in places]
+        if header is None or name not in header:
             cannot += [{**w, "reason": f"例子表格裡找不到「{name}」這一欄"} for w in wheres]
-        else:
-            col = header.index(name)
-            for r in rows:
+            continue
+        col = header.index(name)
+        for r in rows:
+            cell = lines[r][slice(*cells(lines[r])[col])]
+            if name in setup_columns:
+                # 這一欄也是輸入：表格不動，只把「那麼」句裡的 <欄位> 換成改過的值
+                for where, i, a, b in places:
+                    todo.append({**where, "edit": (i, a, b), "value": cell, "new": mutate(cell),
+                                 "keys": [(where["file"], where["line"])]})
+            else:
                 add(wheres[0], r, *cells(lines[r])[col], [(w["file"], w["line"]) for w in wheres])
     return todo, cannot, sentences
 
@@ -267,35 +276,40 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
-    survived, killed, total = [], 0, 0
+    survived, fixed, killed, total = [], [], 0, 0
     outcome: dict[tuple, set] = {}
     for (_job, item), status in zip(runnable, results, strict=True):
         for key in item["keys"]:
             outcome.setdefault(key, set()).add(status)
         if status == "no_step":
-            cannot.append({k: item[k] for k in ("file", "line", "text")}
-                          | {"reason": f"「{item['value']}」是句型裡固定的字，不是預期值"})
+            fixed.append({k: item[k] for k in ("file", "line", "text", "value")})
             continue
         total += 1
         if status == "passed":
             survived.append({k: item[k] for k in ("file", "line", "text", "value")} | {"changed_to": item["new"]})
         else:
             killed += 1
-    # 一句都沒改到、也還沒列出原因的「那麼」句：不悄悄跳過
-    listed = {(c["file"], c["line"]) for c in cannot}
-    tried = {key for item in (it for job in jobs for it in job["todo"]) for key in item["keys"]}
-    cannot += [{**s, "reason": "句子裡沒有可以改的值"} for s in sentences
-               if (s["file"], s["line"]) not in listed | tried]
     # 有被檢查：至少改了一個值，改的全部抓到，而且句子裡沒有改不了的值（句型固定的字不是預期值，不算）
-    gaps = {(c["file"], c["line"]) for c in cannot if "句型裡固定的字" not in c["reason"]}
-    checked = [s for s in sentences if {"failed"} <= outcome.get((s["file"], s["line"]), set())
-               and "passed" not in outcome[(s["file"], s["line"])] and (s["file"], s["line"]) not in gaps]
-    unique_cannot = list({(c["file"], c["line"], c["reason"]): c for c in cannot}.values())
-    result = {"total": total, "killed": killed, "survived": survived, "cannot": unique_cannot,
-              "then_total": len(sentences), "then_checked": len(checked)}
+    reasons: dict[tuple, str] = {}
+    for item in cannot:
+        reasons.setdefault((item["file"], item["line"]), item["reason"])
+    missed = {(s["file"], s["line"]) for s in survived}
+    unchecked = []
+    for s in sentences:
+        key = (s["file"], s["line"])
+        seen = outcome.get(key, set())
+        if "failed" in seen and key not in missed and key not in reasons:
+            continue
+        reason = (reasons.get(key) or ("有值改掉以後測試照樣通過" if key in missed else "")
+                  or ("只有句型固定的字，沒有預期值" if "no_step" in seen else "句子裡沒有可以改的值"))
+        unchecked.append({**s, "reason": reason})
+    result = {"total": total, "killed": killed, "survived": survived, "unchecked": unchecked, "fixed": fixed,
+              "then_total": len(sentences), "then_checked": len(sentences) - len(unchecked)}
     Path(args.out).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"規格預期值：改掉 {total} 個，抓到 {killed} 個；「那麼」句共 {len(sentences)} 句，"
-          f"其中 {len(checked)} 句有被檢查；沒辦法用這招檢查：{len(unique_cannot)} 項")
+          f"其中 {len(sentences) - len(unchecked)} 句有被檢查")
+    print(f"那麼句沒被檢查：{len(unchecked)} 句")
+    print(f"句型固定的字：{len(fixed)} 處")
     return 0
 
 

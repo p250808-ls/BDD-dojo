@@ -330,6 +330,10 @@ def _make_report(run, tmp_path, capsys, monkeypatch):
         if run["covered"] is None:
             (tmp_path / "coverage.json").write_text(json.dumps({"totals": {"percent_covered": 100}}),
                                                     encoding="utf-8")
+        if run["spec"] is None and not run["spec_missing"]:
+            # 場景沒提到規格變異測試：照 CI 的實際情況，結果檔在、而且全部抓到
+            (tmp_path / "spec-mutation.json").write_text(json.dumps({"total": 1, "killed": 1, "survived": []}),
+                                                         encoding="utf-8")
         args = _ci_args(run, tmp_path, monkeypatch)
     run["code"] = report.main(args)
     run["text"] = capsys.readouterr().out
