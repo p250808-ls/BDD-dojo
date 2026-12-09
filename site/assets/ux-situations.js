@@ -107,3 +107,69 @@ export function checkSentences(c, where) {
     ["而且", "這筆資料不會被存下來"],
   ];
 }
+
+// ---------- 試跑：假裝使用者填了一筆，照檢查清單的順序一項一項檢查 ----------
+
+// 試跑空格裡的格式範例（固定寫法，不跟著今天的日期變）
+export const EXAMPLES = {
+  text: "午餐便當", num: "120", int: "2", date: "2026/12/09",
+  time: "14:30", phone: "0912345678", email: "name@example.com", choice: "餐飲",
+};
+export const placeholderOf = (type) => `例如：${EXAMPLES[type] || ""}`;
+
+// 按「試：某一項」時，空格要填的值（例子是「（空白鍵）」這種說明文字的，換成真的值）
+const TRIAL = { empty: "", nopick: "", blank: "   ", long: "字".repeat(60) };
+export function trialValue(c) {
+  if (c.kind === "own") return c.bad;
+  return c.kind in TRIAL ? TRIAL[c.kind] : KINDS[c.kind].bad;
+}
+
+const NUMBER = /^-?\d+(\.\d+)?$/;
+function realDate(v) {
+  const m = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(v);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[3]) ? d : null;
+}
+
+// 這個值有沒有踩到這一項狀況
+export function hits(c, raw, today = new Date()) {
+  const v = String(raw ?? "");
+  const t = v.trim();
+  const num = NUMBER.test(t) ? Number(t) : null;
+  switch (c.kind) {
+    case "empty": case "nopick": return v === "";
+    case "blank": return v !== "" && t === "";
+    case "long": return t.length > 50;
+    case "nan": return t !== "" && num === null;
+    case "neg": return num !== null && num <= 0;
+    case "big": return num !== null && num >= 100000;
+    case "frac": return num !== null && !Number.isInteger(num);
+    case "baddate": return t !== "" && !/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(t);
+    case "noday": return /^\d{4}\/\d{1,2}\/\d{1,2}$/.test(t) && !realDate(t);
+    case "future": {
+      const d = realDate(t);
+      const end = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59);
+      return !!d && d > end;
+    }
+    case "badtime": return t !== "" && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(t);
+    case "digits": return t !== "" && t.replace(/[-\s]/g, "").length !== 10;
+    case "noat": return t !== "" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t);
+    case "own": return c.bad !== "" && t === c.bad.trim();
+    default: return false;
+  }
+}
+
+// 跑一遍：回傳每一項檢查的結果（ok 通過、bad 擋下、skip 沒跑到），以及停在第幾項
+export function runTrial(note, values, today = new Date()) {
+  const valueOf = (c) => (c.field ? values[c.field] : Object.values(values).find((v) => hits(c, v, today)));
+  let stop = -1;
+  note.checks.forEach((c, i) => { if (stop < 0 && hits(c, valueOf(c) ?? "", today)) stop = i; });
+  return {
+    stop,
+    saved: stop < 0,
+    checks: note.checks.map((c, i) => ({ name: checkName(c), state: stop < 0 || i < stop ? "ok" : i === stop ? "bad" : "skip" })),
+    message: stop < 0 ? "" : checkMessage(note.checks[stop]),
+    scenario: stop < 0 ? "" : checkName(note.checks[stop]),
+  };
+}
