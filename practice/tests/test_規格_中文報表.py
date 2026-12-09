@@ -5,6 +5,9 @@
 """
 import importlib.util
 import json
+import os
+import re
+import subprocess
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
@@ -21,7 +24,8 @@ _spec.loader.exec_module(report)
 @pytest.fixture
 def run():
     return {"passed": [], "skipped": [], "unit_failed": [], "collect_errors": [], "mutation": None,
-            "mutation_missing": False, "fail_under": None, "covered": None, "changed": []}
+            "mutation_missing": False, "fail_under": None, "covered": None, "changed": [],
+            "base": {}, "head": {}}
 
 
 @given(parsers.re(r"跑了 (?P<n>\d+) 個場景，全部通過"))
@@ -64,6 +68,85 @@ def _mutation_empty(run):
     run["mutation"] = {}
 
 
+# ---- 步驟檔：用句型產生假的步驟檔（『回覆「…」』的「…」是會換的部分）----
+def _code(sentences, *, check="assert {v} in out", helper=None, helper_body="return text.strip()",
+          comment=False, blank=False, docstring=False, names="_step"):
+    lines = ['"""步驟。"""', "from pytest_bdd import parsers, then", ""]
+    if helper:
+        lines += ["", f"def {helper}(text):", f"    {helper_body}", ""]
+    for i, sentence in enumerate(sentences):
+        pattern = sentence.replace("…", "(?P<v0>.+)", 1)
+        value = f"{helper}(v0)" if helper else "v0"
+        lines += ["", f'@then(parsers.re(r"{pattern}"))', f"def {names}{i}(out, v0):"]
+        if docstring:
+            lines.append('    """檢查輸出。"""')
+        if comment:
+            lines.append("    # 看輸出裡有沒有這段字")
+        lines.append("    " + check.format(v=value))
+        if blank:
+            lines += ["", ""]
+    return "\n".join(lines) + "\n"
+
+
+@given(parsers.re(r"步驟檔「(?P<path>[^」]+)」原本有『(?P<s>.+)』這一句的檢查"))
+def _step_file(run, path, s):
+    run["step_file"], run["sentences"] = path, [s]
+    run["base"][path] = run["head"][path] = _code([s])
+
+
+@given(parsers.re(r"這次修改在「(?P<path>[^」]+)」新增了『(?P<s>.+)』這一句的檢查"))
+def _add_step(run, path, s):
+    run["head"][path] = _code(run["sentences"] + [s])
+
+
+@given(parsers.re(r"這次修改新增了步驟檔「(?P<path>[^」]+)」，裡面有『(?P<s>.+)』這一句的檢查"))
+def _new_step_file(run, path, s):
+    run["head"][path] = _code([s])
+
+
+@given(parsers.re(r"規格「(?P<path>[^」]+)」裡有一句「(?P<line>.+)」"))
+def _spec_line(run, path, line):
+    run["base"][path] = run["head"][path] = f"# language: zh-TW\n功能: 示範\n\n  場景: 示範\n    {line}\n"
+
+
+@given(parsers.re(r"這次修改改了『(?P<s>.+)』的檢查方式"))
+def _change_check(run, s):
+    run["head"][run["step_file"]] = _code([s], check="assert out")
+
+
+@given(parsers.re(r"這次修改刪掉了『(?P<s>.+)』的檢查"))
+def _delete_step(run, s):
+    run["head"][run["step_file"]] = _code([x for x in run["sentences"] if x != s])
+
+
+@given(parsers.re(r"這次修改把『(?P<a>.+)』的句型改成『(?P<b>.+)』"))
+def _change_pattern(run, a, b):
+    run["head"][run["step_file"]] = _code([b if x == a else x for x in run["sentences"]])
+
+
+@given("這次修改刪掉了整個步驟檔")
+def _delete_step_file(run):
+    run["head"][run["step_file"]] = None
+
+
+@given(parsers.re(r"步驟檔「(?P<path>[^」]+)」裡，『(?P<a>.+)』和『(?P<b>.+)』都透過共用的「(?P<h>.+)」執行"))
+def _shared_helper(run, path, a, b, h):
+    run["step_file"], run["sentences"], run["helper"] = path, [a, b], h
+    run["base"][path] = run["head"][path] = _code([a, b], helper=h)
+
+
+@given(parsers.re(r"這次修改只改了共用的「(?P<h>.+)」"))
+def _change_helper(run, h):
+    run["head"][run["step_file"]] = _code(run["sentences"], helper=h, helper_body="return text")
+
+
+@given(parsers.re(r"這次修改只改了(?P<what>註解|空白和換行|說明文字（docstring）|函式的名稱)"))
+def _cosmetic(run, what):
+    option = {"註解": "comment", "空白和換行": "blank", "說明文字（docstring）": "docstring"}.get(what)
+    kwargs = {option: True} if option else {"names": "_check_"}
+    run["head"][run["step_file"]] = _code(run["sentences"], **kwargs)
+
+
 @given(parsers.re(r"單元測試「(?P<name>.+)」沒通過"))
 def _unit_failed(run, name):
     run["unit_failed"].append(name)
@@ -91,8 +174,92 @@ def _mutation_missing(run):
     run["mutation_missing"] = True
 
 
+def _repo_root() -> Path:
+    for folder in Path(__file__).resolve().parents:
+        if (folder / "CLAUDE.md").is_file() and (folder / "starter").is_dir():
+            return folder
+    raise FileNotFoundError("找不到 repo 的根目錄")
+
+
+def _ci_step(name: str) -> tuple[dict, str]:
+    """從 .github/workflows/ci.yml 取出某一步的 env 和 run（照原樣，不重寫）。"""
+    lines = (_repo_root() / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8").splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip() == f"- name: {name}")
+    indent = len(lines[start]) - len(lines[start].lstrip()) + 2
+    env, script, mode = {}, [], None
+    for line in lines[start + 1:]:
+        if line.strip() and len(line) - len(line.lstrip()) < indent:
+            break
+        if line.strip().startswith("- name:") and len(line) - len(line.lstrip()) == indent - 2:
+            break
+        key = line.strip()
+        if len(line) - len(line.lstrip()) == indent and key.endswith(":") or key.startswith("run: |"):
+            mode = key.split(":")[0]
+            continue
+        if mode == "env" and ":" in key:
+            k, v = key.split(":", 1)
+            env[k.strip()] = v.strip()
+        elif mode == "run":
+            script.append(line[indent + 2:])
+    return env, "\n".join(script) + "\n"
+
+
+def _git(repo, *args):
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=repo, check=True,
+                   capture_output=True)
+
+
+def _write(repo: Path, files: dict):
+    for path, text in files.items():
+        target = repo / path
+        if text is None:
+            target.unlink(missing_ok=True)
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
+
+def _ci_args(run, tmp_path, monkeypatch) -> list[str]:
+    """在暫存的 git 資料夾裡，照 CI 設定原樣跑「找出這次改到的檔案」和「中文報表」組參數的部分，
+    取得 CI 實際交給報表的參數。最後呼叫報表的那一行換成「把參數記下來」，報表在這個測試裡直接呼叫。"""
+    repo = tmp_path / "repo"
+    (repo / "practice").mkdir(parents=True)
+    _git(repo, "init", "-q")
+    _write(repo, {"README.md": "示範\n", **run["base"]})
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "base")
+    base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True).stdout.strip()
+    _write(repo, {**run["head"], **{p: "改過\n" for p in run["changed"]}})
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "head")
+    out = tmp_path / "github_output"
+    out.write_text("", encoding="utf-8")
+    env = {**os.environ, "GITHUB_OUTPUT": str(out), "GITHUB_STEP_SUMMARY": str(tmp_path / "summary")}
+    find_env, find_script = _ci_step("找出這次改到的檔案")
+    subprocess.run(["bash", "-e", "-c", find_script], cwd=repo / "practice", check=True,
+                   env={**env, "BASE": base})
+    outputs = dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines() if "=" in line)
+    report_env, report_script = _ci_step("中文報表")
+    for k, v in report_env.items():
+        m = re.fullmatch(r"\$\{\{ steps\.specs\.outputs\.(\w+) \}\}", v)
+        env[k] = outputs.get(m[1], "") if m else {"BASE": base}.get(k, "success")
+    call = re.compile(r"^(\s*)uv run --no-project python tools/report\.py \"\$\{args\[@\]\}\".*$", re.M)
+    assert call.search(report_script), "CI 設定裡找不到呼叫報表的那一行"
+    script = call.sub(r'\1printf "%s\\0" "${args[@]}" > args.bin; exit 0', report_script)
+    for name in ("report.json", "report.xml", "coverage.json", "pyproject.toml"):
+        if (tmp_path / name).is_file():
+            (repo / "practice" / name).write_bytes((tmp_path / name).read_bytes())
+    if (tmp_path / "mutmut-cicd-stats.json").is_file():
+        (repo / "practice" / "mutants").mkdir()
+        (repo / "practice" / "mutants" / "mutmut-cicd-stats.json").write_bytes(
+            (tmp_path / "mutmut-cicd-stats.json").read_bytes())
+    subprocess.run(["bash", "-e", "-c", script], cwd=repo / "practice", check=True, env=env)
+    monkeypatch.chdir(repo / "practice")
+    return (repo / "practice" / "args.bin").read_text(encoding="utf-8").split("\0")[:-1]
+
+
 @when("產生中文報表")
-def _make_report(run, tmp_path, capsys):
+def _make_report(run, tmp_path, capsys, monkeypatch):
     """照 CI 的用法：cucumber 結果＋junit 結果＋變異統計的路徑（檔案不一定存在）。"""
     cucumber = [{
         "name": "示範功能", "uri": "specs/示範.feature",
@@ -125,8 +292,12 @@ def _make_report(run, tmp_path, capsys):
         (tmp_path / "pyproject.toml").write_text(f"[tool.coverage.report]\nfail_under = {run['fail_under']}\n",
                                                  encoding="utf-8")
         args += ["--coverage-json", str(tmp_path / "coverage.json"), "--pyproject", str(tmp_path / "pyproject.toml")]
-    if run["changed"]:     # 照 CI 的用法：這次改到的所有檔案都交給報表，由報表判斷哪些是規格、哪些是關卡
-        args += ["--changed", *run["changed"]]
+    if run["changed"] or run["head"]:
+        # 這次有改到檔案：在暫存的 git 資料夾裡照 CI 設定原樣找出改到的檔案、組出參數，再交給報表
+        if run["covered"] is None:
+            (tmp_path / "coverage.json").write_text(json.dumps({"totals": {"percent_covered": 100}}),
+                                                    encoding="utf-8")
+        args = _ci_args(run, tmp_path, monkeypatch)
     run["code"] = report.main(args)
     run["text"] = capsys.readouterr().out
 
@@ -160,4 +331,37 @@ def _listed_under(run, title, item):
             break
         section.append(line)
     assert any(item in line for line in section), run["text"]
+
+
+def _section(run, title):
+    lines = run["text"].splitlines()
+    start = next((i for i, line in enumerate(lines) if line.startswith("#") and title in line), None)
+    assert start is not None, run["text"]
+    section = []
+    for line in lines[start + 1:]:
+        if line.startswith("#"):
+            break
+        section.append(line)
+    run["section"] = section
+    return section
+
+
+@then(parsers.re(r"報表在「(?P<title>.+)」底下列出『(?P<item>.+)』"))
+def _listed_pattern(run, title, item):
+    assert any(f"『{item}』" in line for line in _section(run, title)), run["text"]
+
+
+@then(parsers.re(r"報表在「(?P<title>.+)」底下寫「(?P<item>.+)」"))
+def _section_says(run, title, item):
+    assert any(item in line for line in _section(run, title)), run["text"]
+
+
+@then(parsers.re(r"同一段列出『(?P<item>.+)』"))
+def _same_section_pattern(run, item):
+    assert any(f"『{item}』" in line for line in run["section"]), run["text"]
+
+
+@then(parsers.re(r"同一段列出受影響的規格「(?P<path>[^」]+)」的「(?P<line>.+)」"))
+def _same_section_spec(run, path, line):
+    assert any(path in row and line in row for row in run["section"]), run["text"]
 
