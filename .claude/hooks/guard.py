@@ -268,29 +268,56 @@ def covers(rel: str, protected: set[str]) -> list[str]:
     """這個路徑本身是規格或關卡，或是放著規格、關卡的資料夾，就回傳它涵蓋的檔案。"""
     if rel in ("", "."):
         return sorted(protected)
-    return sorted(p for p in protected if p == rel or p.startswith(rel + "/"))
+    rel = rel.lower()                        # Windows、macOS 的檔名不分大小寫：.CLAUDE 就是 .claude
+    return sorted(p for p in protected if p.lower() == rel or p.lower().startswith(rel + "/"))
+
+
+KNOWN_VARS = re.compile(r"\$\{?(PWD|HOME)\}?(?![A-Za-z0-9_])")
+
+
+def expand_known(word: str, cwd: Path) -> str:
+    """看得出意思的變數先換成真的路徑：$PWD 是目前資料夾、$HOME 和開頭的 ~ 是使用者資料夾。"""
+    home = os.path.expanduser("~")
+    word = KNOWN_VARS.sub(lambda m: str(cwd) if m.group(1) == "PWD" else home, word)
+    return home + word[1:] if word == "~" or word.startswith("~/") else word
+
+
+def contains_project(target: Path, project: Path) -> bool:
+    """這個路徑是專案的上層資料夾（例如 ..、/）：刪掉或清空它，專案裡的規格和關卡全部都會被動到。"""
+    try:
+        Path(os.path.normpath(project)).relative_to(Path(os.path.normpath(target)))
+        return True
+    except ValueError:
+        return False
 
 
 def hits_for(word: str, cwd: Path, protected: set[str], project: Path) -> list[str]:
     """指令裡的一個字會碰到哪些規格或關卡檔案（萬用字元、變數、拆開的檔名都算進去）。"""
     if not word or word == "/dev/null":
         return []
+    word = expand_known(word, cwd)
     special = re.search(r"[$`{]", word)
     if special:                              # 有變數、看不出完整檔名：看它寫出的資料夾裡有沒有規格或關卡
         prefix = word[:special.start()]
         if "/" not in prefix:                # 只有 "$f"：看不出在哪個資料夾，交給「列出檔名的那一段」判斷
             return []
         folder = relative(cwd / prefix.rsplit("/", 1)[0], project)
-        return sorted(p for p in protected if folder is not None and posix_parent(p) == folder)
+        return sorted(p for p in protected if folder is not None and posix_parent(p).lower() == folder.lower())
     if any(ch in word for ch in "*?["):
         found = []
         for match in glob.glob(str(cwd / word), recursive=True):
             rel = relative(Path(match), project)
             if rel is not None:
                 found += covers(rel, protected)
+            elif contains_project(Path(match), project):   # 例如 /* 或 ../../* 包住了整個專案
+                found += sorted(protected)
         return sorted(set(found))
-    rel = relative(cwd / word, project)
-    return covers(rel, protected) if rel is not None and (cwd / word).exists() else []
+    target = cwd / word
+    rel = relative(target, project)
+    if rel is None:                          # 在專案外面：只有專案的上層資料夾才會動到規格或關卡
+        return sorted(protected) if contains_project(target, project) else []
+    # 不要求檔案存在：大小寫不同的寫法在分大小寫的電腦上找不到，在 Windows、macOS 上卻是同一個檔案
+    return covers(rel, protected)
 
 
 def posix_parent(rel: str) -> str:
@@ -301,10 +328,13 @@ def hits_in_code(code: str, cwd: Path, protected: set[str], project: Path) -> li
     """寫在指令裡的一小段程式（python -c "…"）提到的路徑；檔名可能被拆開，所以只要資料夾裡有規格或關卡就算。"""
     found = []
     for word in PATH_IN_CODE.findall(code):
+        if not word.strip("/"):              # 程式裡單獨的 / 多半是除號，不是根目錄
+            continue
         hits = hits_for(word, cwd, protected, project)
         if not hits and not (cwd / word).exists():
             folder = relative((cwd / word).parent, project)
-            hits = [p for p in protected if folder is not None and posix_parent(p) == folder]
+            hits = [p for p in protected
+                    if folder is not None and posix_parent(p).lower() == folder.lower()]
         found += hits
     return found
 
