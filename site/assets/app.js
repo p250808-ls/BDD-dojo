@@ -9,6 +9,7 @@ const PAGES = [
   { href: "stage4.html", step: "5", title: "部署與上線後檢查", key: "stage4" },
   { href: "rules.html", step: "6", title: "把規則交給 AI", key: "rules" },
   { href: "review.html", step: "7", title: "讓 AI 審核 AI", key: "review" },
+  { href: "security.html", step: "8", title: "資安守門員：電商七大商業邏輯攻擊", key: "security" },
   { sep: "練習" },
   { href: "practice.html", step: "練", title: "練習素材：我的長照專案", key: "practice" },
   { href: "claude.html", step: "AI", title: "對 AI 說什麼", key: "claude" },
@@ -37,7 +38,7 @@ function renderSidebar() {
     const done = pg.key && pageDone(p, pg.key) ? ' class="done"' : "";
     return `<li${done}><a href="${pg.href}"${cur}><span class="step">${pg.step}</span>${pg.title}</a></li>`;
   }).join("");
-  // 「已完成 N / 7 章」只算有數字章號的章；練習素材、對 AI 說什麼可以勾，但不算章數
+  // 「已完成 N / 8 章」只算有數字章號的章；練習素材、對 AI 說什麼可以勾，但不算章數
   const keys = PAGES.filter((x) => x.key && /^\d+$/.test(x.step)).map((x) => x.key);
   const doneCount = keys.filter((k) => pageDone(p, k)).length;
   // 勾檢查清單時側欄會重畫；目錄如果正開著，按鈕也要標示「打開」
