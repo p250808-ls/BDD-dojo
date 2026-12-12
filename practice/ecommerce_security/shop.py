@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import threading
 import uuid
+from collections import Counter
 from dataclasses import dataclass, field
 
 
@@ -115,12 +116,16 @@ class Shop:
         if len(coupons) > 1:
             raise ShopError("每筆訂單限用一張優惠券")
 
-        parsed = []
+        merged: Counter[str] = Counter()
         for pid, raw_qty in items:
             qty = self.validate_qty(raw_qty)
             if pid not in self.products:
                 raise ShopError("商品不存在")
-            parsed.append((pid, qty))
+            merged[pid] += qty
+        # 同一商品拆成好幾行送來時，合併後的數量一樣要在上限內（不然 3 行各 99 件就能買 297 件）
+        for qty in merged.values():
+            self.validate_qty(qty)
+        parsed = list(merged.items())
 
         # 檢查庫存、檢查優惠券、扣庫存、記錄用券，全部在同一個交易裡
         with self._lock:

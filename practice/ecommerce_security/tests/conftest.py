@@ -117,6 +117,15 @@ def submit_order(shop, ctx, user, pid, qty, cprice, ctotal, codes):
         ctx["order"] = order
 
 
+@when(parsers.re(r'"(?P<user>[^"]+)" 送出訂單，購物車有以下商品:'))
+def submit_cart(shop, ctx, user, datatable):
+    """一次送出多行商品（同一商品可以出現在好幾行，模擬攻擊者拆單）。"""
+    items = [(r["商品編號"], _parse_raw(r["數量"])) for r in _rows(datatable)]
+    order = _run(ctx, shop.place_order, user, items)
+    if order is not None:
+        ctx["order"] = order
+
+
 @when(parsers.re(r'"(?P<user>[^"]+)" 查詢這筆訂單'))
 def query_order(shop, ctx, user):
     _run(ctx, shop.get_order, user, ctx["order"].oid)
