@@ -123,6 +123,8 @@ class Shop:
         """
         if user not in self.members:
             raise ShopError("請先登入")
+        if not items:
+            raise ShopError("購物車是空的")
         coupons = list(coupons)
         if len(coupons) > 1:
             raise ShopError("每筆訂單限用一張優惠券")
@@ -172,6 +174,7 @@ class Shop:
                 discount=discount,
                 total=total,
                 address=self.members[user],
+                status="已付款" if total == 0 else "待付款",   # 0 元訂單不必等金流通知
             )
             self.orders[order.oid] = order
             return order
@@ -190,13 +193,21 @@ class Shop:
         params = dict(params)
         signature = params.pop("signature", "")
         expected = sign(params, self.payment_secret)
-        if not hmac.compare_digest(signature, expected):
+        # 先轉成 bytes 再比對：字串比對遇到中文等非 ASCII 字元會丟 TypeError，偽造的簽章就讓程式當掉
+        if not hmac.compare_digest(str(signature).encode("utf-8"), expected.encode()):
             raise ShopError("簽章驗證失敗")
+        # 沒有交易編號就無法防重送；不擋的話 None 會被記成「已處理」，之後別筆沒編號的通知都會被靜默略過
+        if not params.get("txn_id"):
+            raise ShopError("缺少交易編號")
 
         order = self.orders.get(params.get("order_id"))
         if order is None:
             raise ShopError("訂單不存在")
-        if int(params.get("amount", -1)) != order.total:
+        try:
+            amount = int(params.get("amount", -1))
+        except (TypeError, ValueError):
+            raise ShopError("付款金額格式錯誤") from None
+        if amount != order.total:
             raise ShopError("付款金額與訂單不符")
 
         with self._lock:
@@ -217,11 +228,17 @@ class Shop:
 
     # ---------- 後台 ----------
     def admin_set_status(self, oid, target) -> Order:
-        order = self.orders[oid]
+        order = self.orders.get(oid)
+        if order is None:
+            raise ShopError("訂單不存在")
         if target == "已付款":
             raise ShopError("付款狀態只能由金流通知更新")
         with self._lock:
             if target not in ALLOWED_TRANSITIONS.get(order.status, set()):
                 raise ShopError(f"不允許從「{order.status}」改為「{target}」")
+            if target == "已取消":
+                # 取消的訂單把扣掉的庫存還回去（和改狀態在同一個交易裡）
+                for pid, qty, _ in order.lines:
+                    self.products[pid].stock += qty
             order.status = target
             return order

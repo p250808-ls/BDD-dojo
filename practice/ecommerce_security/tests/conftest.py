@@ -126,6 +126,11 @@ def submit_cart(shop, ctx, user, datatable):
         ctx["order"] = order
 
 
+@when(parsers.re(r'"(?P<user>[^"]+)" 送出訂單，購物車沒有任何商品'))
+def submit_empty_cart(shop, ctx, user):
+    _run(ctx, shop.place_order, user, [])
+
+
 @when(parsers.re(r'"(?P<user>[^"]+)" 查詢這筆訂單'))
 def query_order(shop, ctx, user):
     _run(ctx, shop.get_order, user, ctx["order"].oid)
@@ -182,8 +187,11 @@ def concurrent_coupon(shop, ctx, user, n, code):
         int(n), lambda i: shop.place_order(user, [("P001", 1)], coupons=[code]))
 
 
-def _payment_params(shop, oid, amount, valid_signature):
-    params = {"order_id": oid, "amount": str(amount), "txn_id": "TXN-0001"}
+def _payment_params(shop, oid, amount, valid_signature, txn_id="TXN-0001"):
+    """txn_id=None：通知裡沒有交易編號（簽章照樣用剩下的參數算，模擬金流商漏送）。"""
+    params = {"order_id": oid, "amount": str(amount)}
+    if txn_id is not None:
+        params["txn_id"] = txn_id
     params["signature"] = sign(params, shop.payment_secret) if valid_signature else "forged"
     return params
 
@@ -201,6 +209,25 @@ def payment_notification_for(shop, ctx, oid, amount, sig):
     _run(ctx, shop.handle_payment_notification, ctx["last_payment"])
 
 
+@when(parsers.re(r'金流商送來缺少交易編號的付款通知，金額 (?P<amount>\d+)，簽章正確'))
+def payment_without_txn(shop, ctx, amount):
+    ctx["last_payment"] = _payment_params(shop, ctx["order"].oid, amount, True, txn_id=None)
+    _run(ctx, shop.handle_payment_notification, ctx["last_payment"])
+
+
+@when(parsers.re(r'金流商送來付款通知，金額寫成 "(?P<amount>[^"]+)"，簽章正確'))
+def payment_bad_amount(shop, ctx, amount):
+    """金額不是數字，但簽章是用這個金額正確算出來的。"""
+    ctx["last_payment"] = _payment_params(shop, ctx["order"].oid, amount, True)
+    _run(ctx, shop.handle_payment_notification, ctx["last_payment"])
+
+
+@when(parsers.re(r'金流商送來付款通知，金額 (?P<amount>\d+)，簽章是 "(?P<signature>[^"]+)"'))
+def payment_odd_signature(shop, ctx, amount, signature):
+    ctx["last_payment"] = {**_payment_params(shop, ctx["order"].oid, amount, True), "signature": signature}
+    _run(ctx, shop.handle_payment_notification, ctx["last_payment"])
+
+
 @when("金流商把同一則付款通知再送一次")
 def payment_resend(shop, ctx):
     _run(ctx, shop.handle_payment_notification, ctx["last_payment"])
@@ -209,6 +236,11 @@ def payment_resend(shop, ctx):
 @when(parsers.re(r'"(?P<user>[^"]+)" 直接開啟付款完成頁'))
 def open_return_page(shop, ctx, user):
     _run(ctx, shop.payment_return_page, user, ctx["order"].oid)
+
+
+@when(parsers.re(r'管理員將訂單編號 "(?P<oid>[^"]+)" 改為 "(?P<target>[^"]+)"'))
+def admin_change_by_id(shop, ctx, oid, target):
+    _run(ctx, shop.admin_set_status, oid, target)
 
 
 @when(parsers.re(r'管理員將訂單改為 "(?P<target>[^"]+)"'))
@@ -242,6 +274,8 @@ def rejected(ctx, msg):
 
 @then(parsers.re(r'商品 "(?P<pid>[^"]+)" 庫存(?:仍)?為 (?P<stock>-?\d+)'))
 def stock_is(shop, pid, stock):
+    # 規格寫的商品編號不存在也算比對失敗（不是步驟出錯），規格變異把 "P001" 改掉時才判斷得出來
+    assert pid in shop.products, f"規格寫的商品 {pid} 不存在"
     actual = shop.products[pid].stock
     assert actual == int(stock), f"商品 {pid} 庫存應為 {stock}，實際為 {actual}"
 
