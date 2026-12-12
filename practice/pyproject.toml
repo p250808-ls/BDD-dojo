@@ -17,14 +17,15 @@ mutation = ["mutmut>=3"]    # 變異測試：故意把程式改壞，看測試�
 e2e = ["pytest-bdd>=8", "pytest-playwright>=0.7", "axe-playwright-python>=0.1.10"]   # axe：無障礙檢查
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "solutions"]
+testpaths = ["tests", "solutions", "ecommerce_security"]   # 第 8 章：CI 不設 SHOP_IMPL，只跑安全版
 addopts = "-q"
 markers = ["e2e: 要開瀏覽器的端對端測試"]
 disable_test_id_escaping_and_forfeit_all_rights_to_community_support = true
 
 [tool.coverage.run]
-source = ["ledger", "solutions"]
-omit = ["*/test_*.py"]
+source = ["ledger", "solutions", "ecommerce_security"]
+# 漏洞版只在教學時用 SHOP_IMPL=vulnerable 跑，CI 不會跑到；步驟定義（conftest）跟其他測試檔一樣不算
+omit = ["*/test_*.py", "ecommerce_security/shop_vulnerable.py", "ecommerce_security/tests/*"]
 
 [tool.coverage.report]
 fail_under = 100

@@ -9,17 +9,13 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import threading
 import uuid
-from pathlib import Path
 
 import pytest
 from pytest_bdd import given, parsers, then, when
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from shop import Shop, ShopError, sign  # noqa: E402
+from ecommerce_security.shop import Shop, ShopError, sign
 
 
 # ---------------------------------------------------------------- 共用物件
@@ -27,7 +23,7 @@ from shop import Shop, ShopError, sign  # noqa: E402
 def shop():
     """SHOP_IMPL=vulnerable 時改用漏洞版，示範守門員能抓到哪些問題。"""
     if os.environ.get("SHOP_IMPL") == "vulnerable":
-        from shop_vulnerable import VulnerableShop
+        from ecommerce_security.shop_vulnerable import VulnerableShop
         return VulnerableShop()
     return Shop()
 
@@ -62,7 +58,7 @@ def _parse_raw(text: str):
 
 def _rows(datatable):
     header, *rows = datatable
-    return [dict(zip(header, row)) for row in rows]
+    return [dict(zip(header, row, strict=True)) for row in rows]
 
 
 # ---------------------------------------------------------------- 假如（準備資料）
@@ -171,15 +167,22 @@ def concurrent_coupon(shop, ctx, user, n, code):
         int(n), lambda i: shop.place_order(user, [("P001", 1)], coupons=[code]))
 
 
-def _payment_params(shop, order, amount, valid_signature):
-    params = {"order_id": order.oid, "amount": str(amount), "txn_id": "TXN-0001"}
+def _payment_params(shop, oid, amount, valid_signature):
+    params = {"order_id": oid, "amount": str(amount), "txn_id": "TXN-0001"}
     params["signature"] = sign(params, shop.payment_secret) if valid_signature else "forged"
     return params
 
 
 @when(parsers.re(r'金流商送來付款通知，金額 (?P<amount>\d+)，簽章(?P<sig>正確|錯誤)'))
 def payment_notification(shop, ctx, amount, sig):
-    ctx["last_payment"] = _payment_params(shop, ctx["order"], amount, sig == "正確")
+    ctx["last_payment"] = _payment_params(shop, ctx["order"].oid, amount, sig == "正確")
+    _run(ctx, shop.handle_payment_notification, ctx["last_payment"])
+
+
+@when(parsers.re(r'金流商送來訂單編號 "(?P<oid>[^"]+)" 的付款通知，金額 (?P<amount>\d+)，簽章(?P<sig>正確|錯誤)'))
+def payment_notification_for(shop, ctx, oid, amount, sig):
+    """付款通知指定的訂單編號，可能根本不存在（例如攻擊者亂送）。"""
+    ctx["last_payment"] = _payment_params(shop, oid, amount, sig == "正確")
     _run(ctx, shop.handle_payment_notification, ctx["last_payment"])
 
 

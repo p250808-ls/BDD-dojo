@@ -4,15 +4,15 @@
 但七種商業邏輯防護全部漏掉。用它跑同一套規格，
 就能看到守門員（測試）把漏洞一個個抓出來。
 
-執行方式：
-    SHOP_IMPL=vulnerable pytest        （macOS / Linux）
-    $env:SHOP_IMPL="vulnerable"; pytest （Windows PowerShell）
+執行方式（在 practice/ 底下；CI 不設 SHOP_IMPL，只跑安全版）：
+    SHOP_IMPL=vulnerable uv run --group dev pytest ecommerce_security                （macOS / Linux）
+    $env:SHOP_IMPL="vulnerable"; uv run --group dev pytest ecommerce_security        （Windows PowerShell）
 """
 from __future__ import annotations
 
 import time
 
-from shop import Order, Shop, ShopError
+from ecommerce_security.shop import Order, Shop, ShopError
 
 
 class VulnerableShop(Shop):
