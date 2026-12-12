@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import threading
+import time
 import uuid
 from collections import Counter
 from dataclasses import dataclass, field
@@ -83,6 +84,16 @@ class Shop:
         self.payment_secret = payment_secret
         self._processed_payments: set[str] = set()
         self._lock = threading.Lock()              # 模擬資料庫交易
+        self.db_delay = 0                          # 模擬資料庫延遲（秒）；並行測試會調大
+
+    def _simulate_db_latency(self):
+        """模擬「讀到資料」和「寫回資料」之間的資料庫延遲。
+
+        平常是 0。並行測試會把 db_delay 調大：檢查和寫入沒有包在同一個鎖（交易）裡的程式，
+        一定會在這段空檔被別的執行緒插隊，測試才能穩定抓到競態條件。
+        """
+        if self.db_delay:
+            time.sleep(self.db_delay)
 
     # ---------- 建立測試資料 ----------
     def add_product(self, pid, name, price, stock):
@@ -140,6 +151,8 @@ class Shop:
                     raise ShopError("優惠券無效")
                 if user in coupon.used_by:
                     raise ShopError("此優惠券已使用過")
+
+            self._simulate_db_latency()           # 檢查完、還沒寫回之間的空檔
 
             lines = [(pid, qty, self.products[pid].price) for pid, qty in parsed]
             subtotal = sum(qty * price for _, qty, price in lines)

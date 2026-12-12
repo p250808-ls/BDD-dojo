@@ -136,6 +136,10 @@ def query_order_by_id(shop, ctx, user, oid):
     _run(ctx, shop.get_order, user, oid)
 
 
+# 並行測試時模擬的資料庫延遲（秒）：讓「檢查」和「寫入」之間有空檔，沒鎖好的程式一定會被插隊
+DB_DELAY = 0.005
+
+
 def _concurrent(n, target):
     """讓 n 個執行緒在同一瞬間一起出發。"""
     barrier = threading.Barrier(n)
@@ -164,6 +168,7 @@ def _concurrent(n, target):
 @when(parsers.re(r'(?P<n>\d+) 位會員同時各購買 "(?P<pid>[^"]+)" (?P<qty>\d+) 件'))
 def rush_buy(shop, ctx, n, pid, qty):
     n, qty = int(n), int(qty)
+    shop.db_delay = DB_DELAY
     for i in range(n):
         shop.add_member(f"搶購者{i:03d}")
     ctx["results"] = _concurrent(
@@ -172,6 +177,7 @@ def rush_buy(shop, ctx, n, pid, qty):
 
 @when(parsers.re(r'"(?P<user>[^"]+)" 同時送出 (?P<n>\d+) 筆訂單，都使用優惠券 "(?P<code>[^"]+)"'))
 def concurrent_coupon(shop, ctx, user, n, code):
+    shop.db_delay = DB_DELAY
     ctx["results"] = _concurrent(
         int(n), lambda i: shop.place_order(user, [("P001", 1)], coupons=[code]))
 

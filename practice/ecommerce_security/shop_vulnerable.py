@@ -10,8 +10,6 @@
 """
 from __future__ import annotations
 
-import time
-
 from ecommerce_security.shop import Order, Shop, ShopError
 
 
@@ -29,7 +27,7 @@ class VulnerableShop(Shop):
             price = client_price if client_price is not None else product.price  # 漏洞 1：採信前端價格
             if product.stock < qty:
                 raise ShopError("庫存不足")
-            time.sleep(0.005)                         # 模擬資料庫延遲
+            self._simulate_db_latency()               # 檢查完、還沒寫回之間的空檔（並行測試會調大）
             product.stock -= qty                      # 漏洞 5：檢查和扣庫存分開做，沒有鎖
             lines.append((pid, qty, price))
 
