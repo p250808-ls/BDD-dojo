@@ -84,6 +84,17 @@ def existing_order(shop, ctx, user):
     ctx["order"] = shop.place_order(user, [("P001", 1)])
 
 
+@given(parsers.re(r'"(?P<user>[^"]+)" 另有一筆訂單'))
+def another_order(shop, ctx, user):
+    ctx["other_order"] = shop.place_order(user, [("P001", 1)])
+
+
+@given(parsers.re(r'攔截到第一筆訂單的合法付款通知，金額 (?P<amount>\d+)'))
+def intercepted_notification(shop, ctx, amount):
+    """攻擊者手上有一則金流商真正送出的通知（簽章正確），還沒送給商店。"""
+    ctx["intercepted"] = _payment_params(shop, ctx["order"].oid, amount, True)
+
+
 @given(parsers.re(r'"(?P<user>[^"]+)" 已用優惠券 "(?P<code>[^"]+)" 下過一筆訂單'))
 def existing_order_with_coupon(shop, ctx, user, code):
     shop.place_order(user, [("P001", 1)], coupons=[code])
@@ -229,6 +240,30 @@ def payment_odd_signature(shop, ctx, amount, signature):
     _run(ctx, shop.handle_payment_notification, ctx["last_payment"])
 
 
+@when("攻擊者把通知的訂單編號改成另一筆訂單，沿用原本的簽章送出")
+def tamper_order_id(shop, ctx):
+    _run(ctx, shop.handle_payment_notification, {**ctx["intercepted"], "order_id": ctx["other_order"].oid})
+
+
+@when(parsers.re(r'攻擊者把通知的金額改成 (?P<amount>\d+)，沿用原本的簽章送出'))
+def tamper_amount(shop, ctx, amount):
+    _run(ctx, shop.handle_payment_notification, {**ctx["intercepted"], "amount": amount})
+
+
+@when(parsers.re(r'金流商送來沒有簽章的付款通知，金額 (?P<amount>\d+)'))
+def payment_without_signature(shop, ctx, amount):
+    params = _payment_params(shop, ctx["order"].oid, amount, True)
+    del params["signature"]
+    _run(ctx, shop.handle_payment_notification, params)
+
+
+@when("金流商送來沒有金額的付款通知，簽章正確")
+def payment_without_amount(shop, ctx):
+    params = {"order_id": ctx["order"].oid, "txn_id": "TXN-0001"}
+    params["signature"] = sign(params, shop.payment_secret)
+    _run(ctx, shop.handle_payment_notification, params)
+
+
 @when("金流商把同一則付款通知再送一次")
 def payment_resend(shop, ctx):
     _run(ctx, shop.handle_payment_notification, ctx["last_payment"])
@@ -325,6 +360,40 @@ def failure_count(ctx, n, msg):
 def order_status(ctx, status):
     actual = ctx["order"].status
     assert actual == status, f"訂單狀態應為「{status}」，實際為「{actual}」"
+
+
+@then(parsers.re(r'另一筆訂單狀態仍為 "(?P<status>[^"]+)"'))
+def other_order_status(ctx, status):
+    actual = ctx["other_order"].status
+    assert actual == status, f"另一筆訂單狀態應為「{status}」，實際為「{actual}」"
+
+
+@then(parsers.re(r'付款紀錄為 "(?P<records>[^"]+)"'))
+def payment_records_are(ctx, records):
+    actual = "、".join(str(r) for r in ctx["order"].payment_records)
+    assert actual == records, f"付款紀錄應為「{records}」，實際為「{actual}」"
+
+
+@then(parsers.re(r'頁面顯示 "(?P<text>[^"]+)"'))
+def page_shows(ctx, text):
+    assert ctx["error"] is None, f"預期頁面打得開，但被拒絕：{ctx['error']}"
+    assert ctx["result"] == text, f"頁面應顯示「{text}」，實際為「{ctx['result']}」"
+
+
+@then(parsers.re(r'收件地址為 "(?P<address>[^"]+)"'))
+def address_is(ctx, address):
+    assert ctx["error"] is None, f"預期可以查看，但被拒絕：{ctx['error']}"
+    actual = ctx["result"].address
+    assert actual == address, f"收件地址應為「{address}」，實際為「{actual}」"
+
+
+@then(parsers.re(r'訂單小計為 (?P<subtotal>\d+)，折抵 (?P<discount>\d+)，總金額為 (?P<total>\d+)'))
+def order_breakdown(ctx, subtotal, discount, total):
+    order = ctx["order"]
+    actual = (order.subtotal, order.discount, order.total)
+    assert actual == (int(subtotal), int(discount), int(total)), (
+        f"訂單應為小計 {subtotal}、折抵 {discount}、總金額 {total}，"
+        f"實際為小計 {actual[0]}、折抵 {actual[1]}、總金額 {actual[2]}")
 
 
 @then(parsers.re(r'付款紀錄恰好 (?P<n>\d+) 筆'))

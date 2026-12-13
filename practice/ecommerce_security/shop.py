@@ -206,8 +206,9 @@ class Shop:
         order = self.orders.get(params.get("order_id"))
         if order is None:
             raise ShopError("訂單不存在")
+        # 沒有金額或不是數字都是「格式錯誤」；和「金額不符」（可能是竄改，資安警訊）分開
         try:
-            amount = int(params.get("amount", -1))
+            amount = int(params.get("amount"))
         except (TypeError, ValueError):
             raise ShopError("付款金額格式錯誤") from None
         if amount != order.total:
