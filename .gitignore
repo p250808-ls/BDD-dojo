@@ -8,6 +8,7 @@ mutants/
 report.json
 htmlcov/
 report.xml
+vulnerable.xml
 report.md
 coverage.json
 .claude/settings.local.json

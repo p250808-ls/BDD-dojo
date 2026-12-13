@@ -89,8 +89,9 @@ class Shop:
     def _simulate_db_latency(self):
         """模擬「讀到資料」和「寫回資料」之間的資料庫延遲。
 
-        平常是 0。並行測試會把 db_delay 調大：檢查和寫入沒有包在同一個鎖（交易）裡的程式，
-        一定會在這段空檔被別的執行緒插隊，測試才能穩定抓到競態條件。
+        平常是 0。並行測試會把 db_delay 調大，讓檢查和寫入之間多一段空檔，
+        比較容易被別的執行緒插隊。只有掛勾剛好夾在檢查和寫入中間時才抓得到漏洞，
+        不是保證：掛勾留在鎖裡、或程式根本沒呼叫它，競態照樣測不出來。
         """
         if self.db_delay:
             time.sleep(self.db_delay)
@@ -160,6 +161,7 @@ class Shop:
             subtotal = sum(qty * price for _, qty, price in lines)
             discount = min(coupon.amount, subtotal) if coupon else 0
             total = subtotal - discount
+            fully_discounted = total == 0           # 全額折抵：不必等金流通知，建立時就算付清
 
             for pid, qty in parsed:
                 self.products[pid].stock -= qty
@@ -174,7 +176,8 @@ class Shop:
                 discount=discount,
                 total=total,
                 address=self.members[user],
-                status="已付款" if total == 0 else "待付款",   # 0 元訂單不必等金流通知
+                status="已付款" if fully_discounted else "待付款",
+                payment_records=["全額折抵"] if fully_discounted else [],
             )
             self.orders[order.oid] = order
             return order

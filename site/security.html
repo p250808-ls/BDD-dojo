@@ -86,15 +86,25 @@ Remove-Item Env:SHOP_IMPL</pre></div>
     <li>「系統拒絕」一律比對完整訊息，不只檢查「有沒有出錯」。</li>
   </ul>
   <p>第 4 章的規格變異關卡也會自動做同樣的事：把這一章每個「那麼」句的期望值（包括 <code>"庫存不足"</code> 這種英文雙引號裡的值）一個一個改掉，確認測試都會變紅。</p>
-  <h3 id="race">並行測試需要延遲掛勾，才能穩定抓到競態</h3>
+  <h3 id="race">並行測試的延遲掛勾：抓得到一部分競態，不是保證</h3>
   <p>「100 人同時搶 10 件」「同時送出兩筆訂單搶用優惠券」這種場景，就算程式沒鎖好，電腦執行得太快，兩個執行緒也常常剛好錯開，測試照樣綠燈。所以商店在「檢查庫存／優惠券」和「扣庫存／記錄用券」之間呼叫 <code>_simulate_db_latency()</code>，模擬資料庫的延遲；平常是 0，並行場景會把 <code>db_delay</code> 設為 0.005 秒。</p>
+  <p>下表每一列都真的把安全版改壞、各跑 3 次（3 次結果都一樣）：</p>
   <table>
-    <thead><tr><th>故意改壞的版本</th><th>沒有延遲掛勾</th><th>有延遲掛勾</th></tr></thead>
+    <thead><tr><th>故意改壞的版本</th><th>掛勾在哪裡</th><th>延遲 0 秒</th><th>延遲 0.005 秒</th></tr></thead>
     <tbody>
-      <tr><td>在鎖外檢查優惠券用過沒、在鎖內記錄</td><td>全綠（守門員漏抓）</td><td>優惠券並行場景變紅</td></tr>
-      <tr><td>在鎖內檢查庫存、在鎖外扣庫存</td><td>全綠（守門員漏抓）</td><td>超賣和優惠券並行場景都變紅</td></tr>
+      <tr><td>在鎖外檢查優惠券用過沒、在鎖內記錄</td><td>檢查和記錄中間（鎖外）</td><td>全綠（漏抓）</td><td>優惠券並行場景變紅</td></tr>
+      <tr><td>在鎖外檢查優惠券用過沒、在鎖內記錄</td><td>鎖內、記錄前</td><td>全綠（漏抓）</td><td>優惠券並行場景變紅</td></tr>
+      <tr><td>在鎖內檢查庫存和優惠券、在鎖外扣庫存和記錄</td><td>檢查和寫入中間（鎖外）</td><td>全綠（漏抓）</td><td>超賣和優惠券並行場景都變紅</td></tr>
+      <tr><td>在鎖內檢查庫存和優惠券、在鎖外扣庫存和記錄</td><td>留在鎖內、檢查之後</td><td>全綠（漏抓）</td><td><strong>全綠（漏抓）</strong></td></tr>
+      <tr><td>完全沒有鎖</td><td>沒有呼叫掛勾</td><td>全綠（漏抓）</td><td><strong>全綠（漏抓）</strong></td></tr>
     </tbody>
   </table>
+  <p>看懂這張表要記住三件事：</p>
+  <ol>
+    <li><strong>掛勾只抓得到「掛勾剛好夾在檢查和寫入中間」的漏洞。</strong>同樣是鎖外扣庫存，掛勾留在鎖裡就抓不到；程式根本沒呼叫掛勾也抓不到。它能讓某些漏洞更容易現形，但不是保證。</li>
+    <li><strong>你自己的專案沒有這個掛勾。</strong>例如 Firebase 專案，並行場景是綠燈，不代表沒有競態，可能只是電腦剛好跑得夠快、兩個請求錯開了。</li>
+    <li><strong>真正的防線是審查。</strong>請 AI 審核員（第 7 章）或你自己確認「檢查和寫入在同一個交易裡」：Firestore 用 <code>runTransaction</code>；SQL 把檢查寫進同一句，例如 <code>UPDATE 商品 SET 庫存 = 庫存 - ? WHERE 編號 = ? AND 庫存 &gt;= ?</code>，再確認真的有改到一列。</li>
+  </ol>
   <p>漏洞版用的是同一個掛勾，不是自己另外寫延遲，所以它的紅燈是規格抓到的，不是測試偷偷幫忙。</p>
 
   <h2 id="yours">用在自己的專案</h2>
@@ -107,7 +117,8 @@ Remove-Item Env:SHOP_IMPL</pre></div>
   </ol>
   <div class="code"><span class="label">對 AI 說</span><pre>請依 features/ 裡的中文規格，為我的專案寫 pytest-bdd 步驟定義。
 規格內容不可修改；「那麼」步驟的期望值必須從規格文字讀取，
-「系統拒絕」要比對完整訊息。並行的場景要加延遲掛勾，確定抓得到競態。</pre></div>
+「系統拒絕」要比對完整訊息。並行的場景綠燈不算數，
+請另外確認檢查和寫入在同一個交易裡。</pre></div>
 
   <h2 id="decide">須由你決定的規則</h2>
   <p>教材用的是預設值，你的專案可能需要調整：</p>
@@ -129,7 +140,7 @@ Remove-Item Env:SHOP_IMPL</pre></div>
     <li><label><input type="checkbox"><span>跑過安全版和漏洞版，看懂哪些場景變紅</span></label></li>
     <li><label><input type="checkbox"><span>用比喻說得出七種攻擊各是什麼</span></label></li>
     <li><label><input type="checkbox"><span>把一個期望值改掉，親眼看到測試變紅</span></label></li>
-    <li><label><input type="checkbox"><span>說得出並行測試為什麼需要延遲掛勾</span></label></li>
+    <li><label><input type="checkbox"><span>說得出延遲掛勾抓得到什麼、抓不到什麼，以及真正的防線是什麼</span></label></li>
     <li><label><input type="checkbox"><span>替自己的專案決定「須由你決定的規則」</span></label></li>
   </ul>
 
