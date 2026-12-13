@@ -19,7 +19,7 @@ spec_mutation = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(spec_mutation)
 
 STEPS = '''import pytest
-from pytest_bdd import parsers, scenarios, then, when
+from pytest_bdd import given, parsers, scenarios, then, when
 
 scenarios("../specs/示範.feature")
 
@@ -58,6 +58,21 @@ def _reply_only(ctx, text):
 @then("回覆的「固定說法」都對")
 def _fixed(ctx):
     assert ctx["out"]
+
+
+@given(parsers.re(r'狀態為 "(?P<text>.+)"'))
+def _state(ctx, text):
+    ctx["state"] = text
+
+
+@then(parsers.re(r'回覆 "(?P<text>.+)"'))
+def _reply_quoted(ctx, text):
+    {quoted_check}
+
+
+@then(parsers.re(r'回覆沒有 "(?P<text>.+)"'))
+def _reply_without_quoted(ctx, text):
+    assert text not in ctx["out"]
 
 
 @then(parsers.re(r"回覆不會有「(?P<text>.+)」"))
@@ -190,13 +205,15 @@ def _make(project, lines: list[str], checks: bool, rows: int = 0, amount: bool =
     feature = ["# language: zh-TW", "功能: 示範", "", f"  {head}: 示範", *body, ""]
     (root / "specs" / "示範.feature").write_text("\n".join(feature), encoding="utf-8")
     check = 'assert text == ctx["out"]' if checks else "del text  # 沒有檢查"
+    quoted_check = ('assert text == ctx.get("state", ctx["out"])' if rows else check) if checks else check
     # 回覆的內容就是規格「那麼 回覆「…」」寫的值（一般場景裡的 <回覆> 也照字面當成值）
-    out = "已記錄" if rows else next((v for v in re.findall(r"回覆「(.+?)」", "".join(lines))), "已記錄")
+    out = "已記錄" if rows else next((v for v in re.findall(r'回覆「(.+?)」|回覆 "(.+)"', "".join(lines))
+                                      for v in v if v), "已記錄")
     decision = next((d for d in DECISIONS if d in "".join(lines)), "")
     verdict = ('assert ("不能" in text) == ("不能" in ctx["decision"])' if polarity
                else 'assert text == ctx["decision"]')
     (root / "tests" / "test_示範.py").write_text(
-        STEPS.format(check=check, accuracy_range=accuracy_range, out=out,
+        STEPS.format(check=check, quoted_check=quoted_check, accuracy_range=accuracy_range, out=out,
                      decision=decision, verdict_check=verdict, kind_check=kind_check,
                      amount_check=AMOUNT_CHECK if amount else "del amount  # 沒有比對金額",
                      **(LIMIT_CHECKS if limits else dict.fromkeys(LIMIT_CHECKS, "del limit  # 沒有比對門檻"))),

@@ -100,6 +100,48 @@ jobs:
           fi
           exit $code
 
+      - name: 第 8 章漏洞版的失敗數要跟網站、簡報寫的一樣
+        # 漏洞版只用來教學（平常不跑，不會讓 CI 變紅）；這一步確認網站和簡報上寫的數字沒有悄悄變錯。
+        # 對不上時在中文報表加一段 ❌，並讓這一關變紅。
+        if: always()
+        run: |
+          SHOP_IMPL=vulnerable uv run --group dev pytest ecommerce_security -p no:cacheprovider --junitxml=vulnerable.xml > /dev/null || true
+          python3 - <<'EOF'
+          import os
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          PAGES = {"../site/security.html": r"漏洞版</strong></td><td>(\d+) 失敗、(\d+) 通過",
+                   "../site/deck/index.html": r"漏洞版</b></td><td>(\d+) 失敗、(\d+) 通過"}
+          problems = []
+          try:
+              root = ET.parse("vulnerable.xml").getroot()
+              suite = root if root.tag == "testsuite" else root.find("testsuite")
+              failed = int(suite.get("failures")) + int(suite.get("errors"))
+              passed = int(suite.get("tests")) - failed - int(suite.get("skipped", 0))
+          except Exception as e:  # 沒有結果檔：漏洞版沒跑完
+              problems.append(f"漏洞版沒有跑完（{e}）")
+          else:
+              print(f"漏洞版實際：{failed} 失敗、{passed} 通過")
+              for path, pattern in PAGES.items():
+                  found = re.findall(pattern, Path(path).read_text(encoding="utf-8"))
+                  if not found:
+                      problems.append(f"`{path[3:]}` 找不到漏洞版的數字")
+                  for f, p in found:
+                      if (int(f), int(p)) != (failed, passed):
+                          problems.append(f"`{path[3:]}` 寫「{f} 失敗、{p} 通過」，實際是「{failed} 失敗、{passed} 通過」")
+          if problems:
+              text = "\n### ❌ 第 8 章漏洞版的數字對不上\n請 AI 把網站和簡報的數字改成實際結果。\n\n" + "".join(f"- {x}\n" for x in problems)
+              print(text)
+              for out in ("report.md", os.environ.get("GITHUB_STEP_SUMMARY")):
+                  if out:
+                      with open(out, "a", encoding="utf-8") as f:
+                          f.write(text)
+              sys.exit(1)
+          EOF
+
       - name: 在 PR 留言中文報表
         if: always() && github.event_name == 'pull_request' && hashFiles('practice/report.md') != ''
         continue-on-error: true
@@ -192,7 +234,7 @@ jobs:
         env:
           URL: ${{ needs.deploy.outputs.url }}
         run: |
-          for page in intro.html deck/index.html index.html ux.html stage1.html stage2.html stage3.html stage4.html rules.html review.html practice.html claude.html; do
+          for page in intro.html deck/index.html index.html ux.html stage1.html stage2.html stage3.html stage4.html rules.html review.html security.html practice.html claude.html; do
             ok=""
             for _ in 1 2 3 4 5 6; do
               if curl -fsS "${URL}${page}" | grep -q "AI 開發守門員"; then ok=1; break; fi

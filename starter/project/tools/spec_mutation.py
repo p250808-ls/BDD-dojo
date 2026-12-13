@@ -46,7 +46,9 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-STEP = re.compile(r"^\s*(假設|當|那麼|而且|並且|但是)\s+(.*?)\s*$")
+# 繁中 Gherkin 的關鍵字：假設／假如／假定（前提）、當（動作）、那麼（預期）、而且／並且／同時、但是（接著寫）
+STEP = re.compile(r"^\s*(假設|假如|假定|當|那麼|而且|並且|同時|但是)\s+(.*?)\s*$")
+GIVEN_WHEN = ("假設", "假如", "假定", "當")
 SCENARIO = re.compile(r"^\s*(場景|場景大綱|背景|劇本|劇本大綱)\s*:")
 EXAMPLES = re.compile(r"^\s*例子\s*:")
 # 否定：「」前面有完整的否定詞（沒有、不是、不會、沒、不、無、未），中間最多隔 3 個字，例如「沒有寫「」「回覆不是「」。
@@ -88,6 +90,39 @@ def quotes(text: str) -> list[tuple[int, int]]:
             if depth == 0:
                 spans.append((start, i))
     return spans
+
+
+def double_quotes(text: str) -> list[tuple[int, int]]:
+    """英文雙引號 "…"：回傳每一段裡面文字的（開始, 結束）位置。「」裡的 " 是文字，不算。"""
+    spans, depth, start = [], 0, None
+    for i, ch in enumerate(text):
+        if start is None and ch == "「":
+            depth += 1
+        elif start is None and ch == "」" and depth:
+            depth -= 1
+        elif ch == '"' and depth == 0:
+            if start is None:
+                start = i + 1
+            else:
+                spans.append((start, i))
+                start = None
+    return spans
+
+
+def values(line: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
+    """（句子裡所有引號的外框，要改的值的（開始, 結束））。
+    「」裡的值照舊整段改；"…" 裡沒有「」就整段改，有「」就只改「」裡的值（例如訊息
+    "不允許從「已付款」改為「已出貨」" 改「已付款」和「已出貨」），這時「」前面的「不」是訊息的字，不算否定。"""
+    dq = double_quotes(line)
+    masked = list(line)
+    for a, b in dq:
+        masked[a:b] = " " * (b - a)
+    corner = quotes("".join(masked))
+    found = list(corner)
+    for a, b in dq:
+        inner = quotes(line[a:b])
+        found += [(a + x, a + y) for x, y in inner] if inner else [(a, b)]
+    return sorted(corner + dq), sorted(found)
 
 
 def negated(before: str) -> bool:
@@ -166,7 +201,7 @@ def candidates(path: str, lines: list[str], start: int, end: int) -> tuple[list[
         m = STEP.match(line)
         if not m:
             continue
-        if m[1] in ("假設", "當"):
+        if m[1] in GIVEN_WHEN:
             phase = "setup"
         elif m[1] == "那麼":
             phase = "then"
@@ -176,12 +211,13 @@ def candidates(path: str, lines: list[str], start: int, end: int) -> tuple[list[
         where = {"file": path, "line": i + 1, "text": f"{m[1]} {m[2]}"}
         key = [(path, i + 1)]
         sentences.append(where)
-        spans = quotes(line)
+        spans, found = values(line)
+        # 否定看的是整個引號外框前面的字；"…" 被否定時，裡面的「」也一起不改
         negative = [(a, b) for a, b in spans if negated(line[:a - 1])]
         if negative:
             cannot.append({**where, "reason": "否定句：把預期值改掉本來就還會通過"})
-        for a, b in spans:
-            if (a, b) in negative:
+        for a, b in found:
+            if any(x <= a and b <= y for x, y in negative):
                 continue
             found = list(COLUMN.finditer(line[a:b])) if outline else []
             if found:

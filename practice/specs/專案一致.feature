@@ -20,7 +20,7 @@
       | starter/project/tools/spec_mutation.py  | practice/tools/spec_mutation.py |
 
   場景: 簡報裡的範例報表，場景數跟規格裡實際的場景數一樣
-    當 數出「practice/specs」和「practice/solutions」裡一共有幾個場景
+    當 數出「practice/specs」、「practice/solutions」和「practice/ecommerce_security」裡一共有幾個場景
     那麼 簡報範例報表寫的場景數跟它一樣
 
   場景: 中文報表和守門員，對「哪些是規格、哪些是自動關卡」的判斷一模一樣

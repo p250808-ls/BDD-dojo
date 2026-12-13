@@ -67,10 +67,10 @@ def _count_scenarios(feature: str) -> int:
     return count
 
 
-@when(parsers.re(r"數出「(?P<a>.+)」和「(?P<b>.+)」裡一共有幾個場景"))
-def _scenarios_in(found, a, b):
-    """報表算的是 CI 跑的規格：specs/（步驟在 tests/）和 solutions/ 底下的範例解答。"""
-    files = sorted((ROOT / a).rglob("*.feature")) + sorted((ROOT / b).rglob("*.feature"))
+@when(parsers.re(r"數出(?P<folders>(「[^」]+」[、和])+「[^」]+」)裡一共有幾個場景"))   # 兩個以上的資料夾
+def _scenarios_in(found, folders):
+    """報表算的是 CI 跑的規格：specs/（步驟在 tests/）、solutions/ 底下的範例解答、第 8 章的電商資安範例。"""
+    files = [f for folder in re.findall(r"「([^」]+)」", folders) for f in sorted((ROOT / folder).rglob("*.feature"))]
     found["scenarios"] = sum(_count_scenarios(f.read_text(encoding="utf-8")) for f in files)
 
 
