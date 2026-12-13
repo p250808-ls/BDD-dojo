@@ -17,6 +17,8 @@ from pytest_bdd import given, parsers, then, when
 
 from ecommerce_security.shop import Shop, ShopError, sign
 
+TEACHING_SECRET = b"teaching-secret"   # 教學用的金流簽章金鑰；正式環境放在環境變數，不寫進程式
+
 
 # ---------------------------------------------------------------- 共用物件
 @pytest.fixture
@@ -24,8 +26,8 @@ def shop():
     """SHOP_IMPL=vulnerable 時改用漏洞版，示範守門員能抓到哪些問題。"""
     if os.environ.get("SHOP_IMPL") == "vulnerable":
         from ecommerce_security.shop_vulnerable import VulnerableShop
-        return VulnerableShop()
-    return Shop()
+        return VulnerableShop(TEACHING_SECRET)
+    return Shop(TEACHING_SECRET)
 
 
 @pytest.fixture
@@ -65,7 +67,7 @@ def _rows(datatable):
 @given("商店有以下商品:")
 def products(shop, datatable):
     for r in _rows(datatable):
-        shop.add_product(r["商品編號"], r["品名"], r["單價"], r["庫存"])
+        shop.add_product(r["商品編號"], r["單價"], r["庫存"])  # 品名只寫給人看
 
 
 @given("商店有以下優惠券:")
