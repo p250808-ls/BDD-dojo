@@ -164,6 +164,26 @@
       | rm `ls -d practice/specs/*`                                                   |
       | find practice/specs -type f -exec rm {} +                                     |
 
+  場景大綱: 用大小寫不同的寫法、上層資料夾或變數指到規格或關卡，也要先問人
+    # Windows、macOS 的檔名不分大小寫：.CLAUDE 就是 .claude
+    # 上層資料夾（..）或 $PWD 會整個包住專案，裡面的規格和關卡都會被動到
+    當 AI 要執行指令「<指令>」
+    那麼 守門員要求確認
+
+    例子:
+      | 指令                                                    |
+      | rm -rf .CLAUDE                                          |
+      | mv Practice/Specs /tmp/舊規格                           |
+      | cd practice && rm -rf ..                                |
+      | cd practice/specs && rm -rf ../..                       |
+      | rm -rf "$PWD"                                           |
+      | rm -rf ${PWD}/practice                                  |
+      | cd practice && uv run --group dev pytest --basetemp=..  |
+      | rm -rf ..                                               |
+      | uv run --group dev pytest --basetemp=..                 |
+      | rm -rf /                                                |
+      | rm -rf /*                                               |
+
   場景大綱: 跑測試時把結果檔寫到規格或關卡上，要先問人
     當 AI 要執行指令「<指令>」
     那麼 守門員要求確認
