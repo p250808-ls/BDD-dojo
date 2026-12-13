@@ -37,17 +37,15 @@ ALLOWED_TRANSITIONS = {
 }
 
 
+# 商品編號、優惠券代碼是 dict 的鍵；品名程式不會讀，只寫在規格表格給人看，所以不另外存
 @dataclass
 class Product:
-    pid: str
-    name: str
     price: int
     stock: int
 
 
 @dataclass
 class Coupon:
-    code: str
     amount: int
     used_by: set = field(default_factory=set)
 
@@ -71,12 +69,13 @@ def sign(params: dict, secret: bytes) -> str:
     注意：這只是教學用的簡化版。實際串接綠界、藍新時，請使用官方 SDK
     或官方文件的 CheckMacValue／TradeSha 演算法，不要自己發明。
     """
-    message = "&".join(f"{k}={params[k]}" for k in sorted(params))
-    return hmac.new(secret, message.encode("utf-8"), hashlib.sha256).hexdigest()
+    # 分隔符號換成別的字元，算出來的簽章兩邊（送出端、驗證端）一樣跟著變，規格從外面看不出差別
+    message = "&".join(f"{k}={params[k]}" for k in sorted(params))  # pragma: no mutate
+    return hmac.new(secret, message.encode(), hashlib.sha256).hexdigest()
 
 
 class Shop:
-    def __init__(self, payment_secret: bytes = b"teaching-secret"):
+    def __init__(self, payment_secret: bytes):
         self.products: dict[str, Product] = {}
         self.members: dict[str, str] = {}          # 會員名稱 → 收件地址
         self.coupons: dict[str, Coupon] = {}
@@ -93,18 +92,17 @@ class Shop:
         比較容易被別的執行緒插隊。只有掛勾剛好夾在檢查和寫入中間時才抓得到漏洞，
         不是保證：掛勾留在鎖裡、或程式根本沒呼叫它，競態照樣測不出來。
         """
-        if self.db_delay:
-            time.sleep(self.db_delay)
+        time.sleep(self.db_delay)
 
     # ---------- 建立測試資料 ----------
-    def add_product(self, pid, name, price, stock):
-        self.products[pid] = Product(pid, name, int(price), int(stock))
+    def add_product(self, pid, price, stock):
+        self.products[pid] = Product(int(price), int(stock))
 
     def add_member(self, name, address=""):
         self.members[name] = address or f"{name}的收件地址：台北市測試路 1 號"
 
     def add_coupon(self, code, amount):
-        self.coupons[code] = Coupon(code, int(amount))
+        self.coupons[code] = Coupon(int(amount))
 
     # ---------- 下單 ----------
     @staticmethod
@@ -159,13 +157,13 @@ class Shop:
 
             lines = [(pid, qty, self.products[pid].price) for pid, qty in parsed]
             subtotal = sum(qty * price for _, qty, price in lines)
-            discount = min(coupon.amount, subtotal) if coupon else 0
+            discount = min(coupon.amount, subtotal) if coupon is not None else 0
             total = subtotal - discount
             fully_discounted = total == 0           # 全額折抵：不必等金流通知，建立時就算付清
 
             for pid, qty in parsed:
                 self.products[pid].stock -= qty
-            if coupon:
+            if coupon is not None:
                 coupon.used_by.add(user)
 
             order = Order(
@@ -194,10 +192,12 @@ class Shop:
     def handle_payment_notification(self, params: dict) -> Order:
         """金流商伺服器送來的付款通知（Webhook）。"""
         params = dict(params)
-        signature = params.pop("signature", "")
+        if "signature" not in params:
+            raise ShopError("簽章驗證失敗")
+        signature = params.pop("signature")
         expected = sign(params, self.payment_secret)
         # 先轉成 bytes 再比對：字串比對遇到中文等非 ASCII 字元會丟 TypeError，偽造的簽章就讓程式當掉
-        if not hmac.compare_digest(str(signature).encode("utf-8"), expected.encode()):
+        if not hmac.compare_digest(str(signature).encode(), expected.encode()):
             raise ShopError("簽章驗證失敗")
         # 沒有交易編號就無法防重送；不擋的話 None 會被記成「已處理」，之後別筆沒編號的通知都會被靜默略過
         if not params.get("txn_id"):
@@ -206,8 +206,9 @@ class Shop:
         order = self.orders.get(params.get("order_id"))
         if order is None:
             raise ShopError("訂單不存在")
+        # 沒有金額或不是數字都是「格式錯誤」；和「金額不符」（可能是竄改，資安警訊）分開
         try:
-            amount = int(params.get("amount", -1))
+            amount = int(params.get("amount"))
         except (TypeError, ValueError):
             raise ShopError("付款金額格式錯誤") from None
         if amount != order.total:
@@ -237,7 +238,9 @@ class Shop:
         if target == "已付款":
             raise ShopError("付款狀態只能由金流通知更新")
         with self._lock:
-            if target not in ALLOWED_TRANSITIONS.get(order.status, set()):
+            allowed = ALLOWED_TRANSITIONS.get(order.status)
+            # 不在表上的狀態（理論上不會出現）一律拒絕，不默默當成「哪裡都不能去」
+            if allowed is None or target not in allowed:
                 raise ShopError(f"不允許從「{order.status}」改為「{target}」")
             if target == "已取消":
                 # 取消的訂單把扣掉的庫存還回去（和改狀態在同一個交易裡）

@@ -39,9 +39,10 @@ target-version = "py312"
 select = ["E", "F", "W", "I", "B", "UP"]
 
 [tool.mutmut]
-source_paths = ["ledger/"]
-pytest_add_cli_args_test_selection = ["tests/"]
-also_copy = ["specs/", "tools/"]   # tools/：中文報表的規格要用到報表程式
+# 第 8 章只改壞安全版 shop.py（漏洞版本來就是壞的，只用來教學）
+source_paths = ["ledger/", "ecommerce_security/shop.py"]
+pytest_add_cli_args_test_selection = ["tests/", "ecommerce_security/"]
+also_copy = ["specs/", "tools/", "ecommerce_security/"]   # tools/：中文報表的規格要用到報表程式；ecommerce_security/：第 8 章的規格和步驟
 
 [tool.uv]
 package = false
