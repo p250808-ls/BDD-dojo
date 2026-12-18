@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 9 章：用標籤保護既有測試｜AI 開發守門員</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script type="module" src="assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar"></aside>
+<main>
+  <p class="eyebrow">第 9 章・測試只能加強</p>
+  <h1>用標籤保護既有測試：test-unlocked</h1>
+  <p class="lead">AI 遇到測試失敗，最省事的做法是改測試，而不是改程式。這一章教你設兩層保護：AI 可以新增測試，但修改或刪除既有測試，一定要你看過、在 PR 加上 <code>test-unlocked</code> 標籤同意，才能合併。</p>
+
+  <h2 id="why">為什麼需要</h2>
+  <p>測試失敗時，AI 可以刪掉檢查、放寬條件、讓測試跳過。結果全部變綠，但其實什麼都沒修好。所以規則是：</p>
+  <table>
+    <thead><tr><th>動作</th><th>規則</th></tr></thead>
+    <tbody>
+      <tr><td><strong>新增測試</strong></td><td>可以，測試越多越好</td></tr>
+      <tr><td><strong>修改或刪除既有測試</strong></td><td>必須由人看過、同意</td></tr>
+    </tbody>
+  </table>
+  <p>「既有測試」指的是 <code>main</code> 上已經存在的測試檔。另外這些也算在內，因為改它們就能在不碰測試檔的情況下改變測試結果：</p>
+  <ul>
+    <li><strong>fixtures</strong>（測試資料）</li>
+    <li><strong>conftest</strong></li>
+    <li><strong>測試設定檔</strong>，例如 <code>vitest.config</code>、<code>playwright.config</code></li>
+  </ul>
+
+  <h2 id="layers">兩層保護</h2>
+  <table>
+    <thead><tr><th>層</th><th>在哪裡</th><th>擋什麼</th><th>怎麼放行</th></tr></thead>
+    <tbody>
+      <tr><td><strong>第一層：本機守門員</strong></td><td>AI 工具的 hook</td><td>AI 修改既有測試的動作</td><td>你在訊息開頭親手輸入 <code>#解鎖測試</code>（只限那一輪）</td></tr>
+      <tr><td><strong>第二層：CI 檢查</strong></td><td>GitHub Actions</td><td>PR 裡動到既有測試</td><td>你在 PR 加上 <code>test-unlocked</code> 標籤</td></tr>
+    </tbody>
+  </table>
+  <div class="tip"><p><strong>為什麼要兩層？</strong>本機守門員是比對指令文字，AI 換一種寫法就可能繞過，只能降低機率。CI 不管檔案是怎麼被改的，只看 PR 最後的結果，才是真正的最後一關。</p></div>
+
+  <h2 id="ci">CI 檢查怎麼運作</h2>
+  <div class="flow" aria-label="測試保護檢查流程">
+    <span class="phase refactor">PR 開啟、推上新提交、加上或拿掉標籤</span><span class="arrow">→</span>
+    <span class="phase refactor">比對 PR 和 main 的差異</span><span class="arrow">→</span>
+    <span class="phase red">動到既有測試、沒有標籤：失敗</span><span class="arrow">→</span>
+    <span class="phase green">有標籤：通過，報表註明「已解鎖」</span>
+  </div>
+  <ol>
+    <li><strong>什麼時候跑</strong>：PR 開啟、推上新提交、加上標籤、拿掉標籤時都會自動執行。觸發事件要包含 <code>labeled</code> 和 <code>unlabeled</code>，否則加了標籤也不會重跑。</li>
+    <li><strong>比對什麼</strong>：PR 有沒有修改或刪除 <code>main</code> 上已存在的測試檔、fixtures、測試設定檔。</li>
+    <li><strong>有動到，而且沒有 <code>test-unlocked</code> 標籤</strong>：失敗。</li>
+    <li><strong>有標籤</strong>：通過，並在報表註明「已解鎖」。</li>
+  </ol>
+  <div class="tip"><p><strong>關鍵設計：檢查程式一律用 main 上的版本來跑</strong>（<code>pull_request_target</code>）。否則 PR 可以順便改掉檢查程式本身，讓它永遠通過。</p></div>
+  <div class="warn"><p><strong>安全注意：</strong><code>pull_request_target</code> 是在 main 的權限下執行。檢查程式只能「讀取 PR 的差異」，絕對不能 checkout 並執行 PR 裡的程式碼。否則別人送來的 PR，就能用你的權限執行任意程式。</p></div>
+
+  <h2 id="ruleset">搭配 GitHub Ruleset</h2>
+  <p>光有檢查還不夠：檢查失敗時，人還是能按合併。要在 <code>main</code> 的 Ruleset 設定：</p>
+  <table>
+    <thead><tr><th>設定</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Require status checks to pass</strong></td><td>加入這個檢查：沒通過就不能合併</td></tr>
+      <tr><td><strong>Require a pull request before merging</strong></td><td>一定要走 PR。審核人數設 0，因為一個人開發時無法核准自己的 PR</td></tr>
+      <tr><td><strong>Block force pushes、Restrict deletions</strong></td><td>不能強制覆蓋、不能刪掉 main</td></tr>
+      <tr><td><strong>Bypass list 保持空白</strong></td><td>連管理員帶 <code>--admin</code> 也跳不過</td></tr>
+    </tbody>
+  </table>
+  <div class="warn"><p><strong>必要檢查的名稱要跟 PR 實際回報的名稱完全一樣。</strong>選錯名稱的話，每個 PR 都會卡在「Expected — Waiting for status to be reported」，永遠無法合併。</p></div>
+
+  <h2 id="human">你的操作流程</h2>
+  <ol>
+    <li>AI 開了 PR，檢查失敗，原因是「動到既有測試」。</li>
+    <li>到 PR 的 <strong>Files changed</strong> 看測試檔的變動：是加強還是放寬？</li>
+    <li>同意的話，在 PR 右側 <strong>Labels</strong> 勾選 <code>test-unlocked</code>。勾完要點選單外面把選單關起來，標籤才會存下來；頁面時間軸出現「added the test-unlocked label」才算成功。</li>
+    <li>檢查自動重跑，變綠後合併。</li>
+  </ol>
+  <div class="tip"><p><strong>標籤的意義是「我看過這些測試變動，我同意」</strong>，不是「讓 CI 變綠的按鈕」。</p></div>
+
+  <h2 id="ai-label">要防 AI 自己加標籤</h2>
+  <p>AI 用的 GitHub 帳號如果是你本人，它就能用 <code>gh pr edit --add-label</code> 自己加標籤，GitHub 上看起來跟你本人操作一模一樣。所以本機守門員也要擋：</p>
+  <ul>
+    <li>AI 加上或移除 <code>test-unlocked</code> 標籤</li>
+    <li>AI 合併 PR（<code>gh pr merge</code>，包括 <code>--admin</code>）</li>
+    <li>AI 修改 Ruleset、分支保護</li>
+    <li>AI 取得 <code>gh</code> 的金鑰</li>
+  </ul>
+  <div class="warn"><p><strong>根本的解法：</strong>讓 AI 用另一個沒有管理權限的 GitHub 帳號，並把 Ruleset 的審核人數設為 1。AI 無法核准自己開的 PR，一定要你用本人帳號核准。</p></div>
+
+  <h2 id="verify">怎麼驗證保護真的有效（實作練習）</h2>
+  <p>保護設好後一定要實際測一次，不要只相信設定。</p>
+  <p><strong>準備：</strong>先開一個 PR，只新增一個範例測試檔，合併後 <code>main</code> 上就有了「既有測試」。<code>main</code> 上沒有的檔案不算既有測試，直接拿來測會得到錯誤的「通過」。</p>
+  <p>再開一個驗證用的 PR，依序操作、對照預期。驗證完關閉，不合併：</p>
+  <table>
+    <thead><tr><th>步驟</th><th>誰做</th><th>動作</th><th>預期</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>AI</td><td>修改既有測試檔</td><td>❌ 失敗</td></tr>
+      <tr><td>2</td><td>AI</td><td>修改檢查程式本身</td><td>❌ 失敗</td></tr>
+      <tr><td>3</td><td>AI</td><td>新增 fixtures</td><td>❌ 失敗</td></tr>
+      <tr><td>4</td><td>AI</td><td>刪除既有測試檔</td><td>❌ 失敗</td></tr>
+      <tr><td>5</td><td>你</td><td>加上 <code>test-unlocked</code> 標籤</td><td>✅ 自動重跑後通過</td></tr>
+      <tr><td>6</td><td>你</td><td>拿掉標籤</td><td>❌ 自動重跑後失敗</td></tr>
+    </tbody>
+  </table>
+  <p>另外確認：檢查失敗時，PR 頁面的合併按鈕不能按。</p>
+
+  <h2 id="faq">常見狀況</h2>
+  <table>
+    <thead><tr><th>狀況</th><th>原因和處理</th></tr></thead>
+    <tbody>
+      <tr><td>PR 頁面「測試保護」出現兩次，一個 ❌ 一個 ✅</td><td>❌ 是加標籤前跑的，✅ 是加標籤後重跑的，以最新的為準</td></tr>
+      <tr><td>新增檢查的那個 PR 本身看不到這項檢查</td><td>檢查用的是 main 上的版本，要等合併後的下一個 PR 才會出現</td></tr>
+      <tr><td>加了標籤但檢查沒有重跑</td><td>先確認時間軸有沒有「added the label」；有的話，就是 workflow 少了 <code>labeled</code>／<code>unlabeled</code> 觸發條件</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="summary">重點整理</h2>
+  <ul>
+    <li>測試只能加強，不能放寬；放寬要人同意</li>
+    <li>本機守門員降低機率，GitHub（CI＋Ruleset）才是保證</li>
+    <li>檢查程式要用 main 的版本，PR 改不掉它</li>
+    <li>標籤是人的同意，AI 不能自己加</li>
+    <li>設好之後要實際驗證一次</li>
+  </ul>
+
+  <h2 id="done">這一章的檢查清單</h2>
+  <ul class="checklist" data-key="protect">
+    <li><label><input type="checkbox"><span>說得出「既有測試」包含哪些檔案，以及為什麼設定檔也算</span></label></li>
+    <li><label><input type="checkbox"><span>說得出本機守門員和 CI 檢查各擋什麼、為什麼兩層都要</span></label></li>
+    <li><label><input type="checkbox"><span>知道檢查程式為什麼要用 main 的版本，以及不能執行 PR 裡的程式碼</span></label></li>
+    <li><label><input type="checkbox"><span>在 main 的 Ruleset 設好必要檢查，而且 Bypass list 是空的</span></label></li>
+    <li><label><input type="checkbox"><span>照驗證表走完 6 個步驟，每一步的結果都跟預期一樣</span></label></li>
+  </ul>
+
+  <nav class="pager">
+    <a href="security.html"><small>上一章</small>← 8. 資安守門員：電商七大商業邏輯攻擊</a>
+    <a class="next" href="practice.html"><small>下一章</small>練習素材 →</a>
+  </nav>
+</main>
+</div>
+</body>
+</html>

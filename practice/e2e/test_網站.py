@@ -21,7 +21,7 @@ CHAPTERS = {
 }
 PAGES = [
     "intro", "deck/index", "index", "ux", "stage1", "stage2", "stage3", "stage4",
-    "rules", "review", "security", "practice", "claude",
+    "rules", "review", "security", "protect", "practice", "claude",
 ]
 SPEC_BOX = "你的規格"
 
