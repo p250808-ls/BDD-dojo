@@ -192,7 +192,7 @@ jobs:
         env:
           URL: ${{ needs.deploy.outputs.url }}
         run: |
-          for page in intro.html deck/index.html index.html ux.html stage1.html stage2.html stage3.html stage4.html rules.html review.html practice.html claude.html; do
+          for page in intro.html deck/index.html index.html ux.html stage1.html stage2.html stage3.html stage4.html rules.html review.html protect.html practice.html claude.html; do
             ok=""
             for _ in 1 2 3 4 5 6; do
               if curl -fsS "${URL}${page}" | grep -q "AI 開發守門員"; then ok=1; break; fi
