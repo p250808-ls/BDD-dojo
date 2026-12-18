@@ -21,7 +21,7 @@ CHAPTERS = {
 }
 PAGES = [
     "intro", "deck/index", "index", "ux", "stage1", "stage2", "stage3", "stage4",
-    "rules", "review", "protect", "practice", "claude",
+    "rules", "review", "security", "protect", "practice", "claude",
 ]
 SPEC_BOX = "你的規格"
 
@@ -809,3 +809,8 @@ def _free_rename(page: Page, n, name):
     box = page.locator(".ux-screen").nth(int(n) - 1).get_by_label("畫面名稱")
     box.fill(name)
     box.press("Tab")
+
+
+@when(parsers.re(r"把「(?P<name>.+)」的決定選成「(?P<choice>.+)」"))
+def _note_decide(page: Page, name, choice):
+    page.get_by_test_id("ux-note-checks").get_by_label(f"「{name}」的決定").select_option(label=choice)

@@ -236,6 +236,8 @@ main.wide { max-width: 1440px; }
 .ux-n-tag.common { background: #f6e1df; color: #8a1f17; }
 .ux-n-tag.miss { background: #fbecd0; color: #7a4a00; }
 .ux-n-tag.decide { background: #e3ebf5; color: #1f4a7a; }
+.ux-n-decide { display: flex; gap: 6px; align-items: center; margin-top: 6px; font-size: 14px; color: #1f4a7a; }
+.ux-n-decide select { padding: 4px 6px; }
 .ux-n-tag.own { background: #dcefe0; color: #1f5a35; }
 /* 筆記模式：試跑與流程圖 */
 .ux-n-trial { display: flex; flex-wrap: wrap; gap: 8px; }

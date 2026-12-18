@@ -72,6 +72,8 @@ uv run --group dev pytest exercises                                 # 練習題�
 - `practice/specs/*.feature`、`practice/e2e/*.feature`、`practice/exercises/**/規格.feature`：規格（使用者的）
 - `practice/tests/`、`practice/e2e/test_*.py`：步驟定義與單元測試（你的）
 - `practice/ledger/`：記帳範例程式（你的）
+- `practice/ecommerce_security/features/*.feature`：第 8 章電商資安規格（使用者的；既有場景不可改，只能在檔尾或新檔新增場景）
+- `practice/ecommerce_security/`（features 以外）：示範商店與步驟定義（你的）；CI 只跑安全版，`SHOP_IMPL=vulnerable` 才跑漏洞版
 - `practice/tools/report.py`：中文報表（關卡的一部分）
 - `practice/tools/spec_mutation.py`：規格變異測試（關卡的一部分）
 - `.github/workflows/ci.yml`：全部檢查通過、而且是 main，才部署；部署後冒煙測試

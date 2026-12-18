@@ -46,12 +46,13 @@ uv run --group e2e pytest e2e             # E2E：用瀏覽器測這個網站
 
 | 路徑 | 內容 | 誰負責 |
 |---|---|---|
-| `site/` | 學習網站：總覽與測試方法地圖、8 章、練習素材、對 AI 說什麼；含拖拉式設計工作台、規格檢查器、紅綠重構步驟 | AI |
+| `site/` | 學習網站：總覽與測試方法地圖、9 章、練習素材、對 AI 說什麼；含拖拉式設計工作台、規格檢查器、紅綠重構步驟 | AI |
 | `practice/specs/` | 範例規格：「新增一筆支出」 | 你 |
 | `practice/ledger/`、`practice/tests/` | 記帳範例程式、步驟定義、單元測試 | AI |
 | `practice/e2e/` | E2E 規格與步驟：用 Playwright 測網站的關鍵路徑、設計工作台與無障礙檢查 | 你寫場景，AI 接程式 |
 | `practice/exercises/` | 練習題：民國生日解析（取自我的長照專案） | 你 |
 | `practice/solutions/` | 參考解答（做完再看） | — |
+| `practice/ecommerce_security/` | 第 8 章教材：電商七大商業邏輯攻擊的規格（`features/`）、安全版與漏洞版商店、步驟定義；CI 只跑安全版，`SHOP_IMPL=vulnerable` 切換漏洞版 | 規格是你的，程式 AI |
 | `practice/tools/report.py` | 中文報表 | 關卡 |
 | `practice/tools/spec_mutation.py` | 規格變異測試：故意改掉規格裡的預期值，看測試會不會變紅 | 關卡 |
 | `.github/workflows/ci.yml` | 自動關卡、部署、上線後冒煙測試 | 改動要你同意 |
