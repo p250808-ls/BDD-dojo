@@ -51,8 +51,16 @@ def _write(run, path):
 
 @when(parsers.re(r"AI 要執行指令「(?P<cmd>.+)」"))
 def _bash(run, cmd):
-    """指令從專案根目錄執行（跟 Claude Code 一樣），所以 practice/specs 這類路徑對得到真的資料夾。"""
-    _ask_guard(run, json.dumps({"tool_name": "Bash", "cwd": str(ROOT), "tool_input": {"command": cmd}}))
+    """指令從專案根目錄執行（跟 Claude Code 一樣），所以 practice/specs 這類路徑對得到真的資料夾。
+    場景前面做了假專案（「專案裡有…」）時，改在假專案裡執行，守門員才看得到兩個動作之間被改的檔案。"""
+    if "project" not in run:
+        _ask_guard(run, json.dumps({"tool_name": "Bash", "cwd": str(ROOT), "tool_input": {"command": cmd}}))
+        return
+    event = {"hook_event_name": "PreToolUse", "cwd": str(run["project"]), "tool_name": "Bash",
+             "tool_input": {"command": cmd}}
+    done = subprocess.run([sys.executable, str(GUARD)], input=json.dumps(event).encode("utf-8"),
+                          capture_output=True, env={**run["guard_env"], "CLAUDE_PROJECT_DIR": str(run["project"])})
+    run["code"], run["out"] = done.returncode, done.stdout.decode("utf-8")
 
 
 @when(parsers.re(r"守門員收到「(?P<data>.+)」"))
