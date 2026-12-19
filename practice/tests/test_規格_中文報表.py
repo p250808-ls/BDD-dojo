@@ -33,6 +33,13 @@ def _passed(run, n):
     run["passed"] = [f"場景{i + 1}" for i in range(int(n))]
 
 
+@given(parsers.re(r"跑了 (?P<n>\d+) 個場景，全部通過，規格路徑寫成「(?P<uri>.+)」"))
+def _passed_at(run, n, uri):
+    """測試報表裡規格的路徑照規格寫（例如 Windows 的反斜線 specs\\示範.feature）。"""
+    run["passed"] = [f"場景{i + 1}" for i in range(int(n))]
+    run["uri"] = uri
+
+
 @given("一個場景都沒有跑到")
 def _nothing(run):
     run["passed"] = []
@@ -301,7 +308,7 @@ def _ci_args(run, tmp_path, monkeypatch) -> list[str]:
 def _make_report(run, tmp_path, capsys, monkeypatch):
     """照 CI 的用法：cucumber 結果＋junit 結果＋變異統計的路徑（檔案不一定存在）。"""
     cucumber = [{
-        "name": "示範功能", "uri": "specs/示範.feature",
+        "name": "示範功能", "uri": run.get("uri", "specs/示範.feature"),
         "elements": [{"id": f"test_{n}", "name": n,
                       "steps": [{"keyword": "當", "name": "做一件事", "result": {"status": "passed"}}]}
                      for n in run["passed"]],

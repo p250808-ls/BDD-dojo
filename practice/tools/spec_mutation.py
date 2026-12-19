@@ -16,9 +16,12 @@
      改了以後步驟報錯或對不上（例如不接受負數），不算抓到：改用步驟接受、但比原本更嚴的值再試。
      比對沒過算抓到；一路試到步驟接受的最嚴的值都照樣通過，代表步驟沒有比對門檻，算沒抓到。
      找不到更嚴、步驟又接受的值，才列為沒辦法檢查。
+   - 「那麼」句底下的表格（例如「那麼 轉給 Claude 的對話是」接著一張表）：第一列是欄名（句型固定的字），
+     不改；之後每一格都是預期值，各改一次。「假設」「當」底下的表格是輸入，不改。
    - 場景大綱的欄位（例如 <金額>、「<回覆>」）：例子表格每一列的那一格各改一次。
      這一欄在「假設」「當」裡也用到時，表格不動（改了等於連前提一起改），改成只把「那麼」句裡的 <欄位>
      換成改過的值，輸入不動。
+     <…> 裡的名字不是例子表格的欄名時（例如代號 <身分證_1>），它只是一般文字，照樣改。
    - 否定句（「」前面緊接著「沒有」「不」等字，例如「報表沒有寫「X」」）：把 X 改掉本來就還會通過，
      不改，列為沒辦法檢查。
 3. 每改一個值，就只跑那一個場景一次：變紅算「抓到」，照樣通過算「沒抓到」。
@@ -160,7 +163,14 @@ def blocks(lines: list[str]) -> tuple[list[str], list[tuple[int, int]]]:
     starts = [i for i, line in enumerate(lines) if SCENARIO.match(line) and not line.strip().startswith("背景")]
     if not starts:
         return lines, []
-    return lines[:starts[0]], list(zip(starts, starts[1:] + [len(lines)], strict=True))
+
+    def before_tags(i: int) -> int:
+        """下一個場景上面的標籤（例如 @attack）屬於下一個場景，不能留在這個場景的結尾（單獨跑時規格會不合法）。"""
+        while i > 0 and lines[i - 1].strip().startswith("@"):
+            i -= 1
+        return i
+    ends = [before_tags(i) for i in starts[1:]] + [len(lines)]
+    return lines[:before_tags(starts[0])], list(zip(starts, ends, strict=True))
 
 
 def _outside(line: str, start: int, spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
@@ -172,14 +182,31 @@ def _outside(line: str, start: int, spans: list[tuple[int, int]]) -> list[tuple[
     return parts + [(last, len(line))]
 
 
+def examples_table(lines: list[str], start: int, end: int) -> tuple[list[str] | None, list[int]]:
+    """場景大綱的例子表格：（欄名，每一列資料的行號）。"""
+    header, rows, in_examples = None, [], False
+    for i in range(start, end):
+        if EXAMPLES.match(lines[i]):
+            in_examples, header = True, None
+        elif in_examples and lines[i].strip().startswith("|"):
+            if header is None:
+                header = [lines[i][a:b] for a, b in cells(lines[i])]
+            else:
+                rows.append(i)
+    return header, rows
+
+
 def candidates(path: str, lines: list[str], start: int, end: int) -> tuple[list[dict], list[dict], list[dict]]:
     """一個場景裡（要改的值，沒辦法檢查的句子，所有的「那麼」句）。"""
     todo, cannot, sentences = [], [], []
-    phase, in_examples, header = None, False, None
+    phase, in_examples = None, False
+    then_step: tuple[dict, list] | None = None     # 目前這句「那麼」句（它底下的表格格子也是預期值）
+    table_header = False                           # 下一列表格是不是這句的欄名（句型固定的字，不改）
     setup_columns: set[str] = set()
     then_columns: dict[str, list[tuple[dict, int, int, int]]] = {}   # 欄位：[(句子, 行, 開始, 結束)]
-    rows: list[int] = []
-    outline = "大綱" in lines[start]     # 只有場景大綱的 <…> 是例子表格的欄位；一般場景裡只是文字
+    # 只有場景大綱、而且名字是例子表格欄名的 <…> 才是欄位；其他 <…>（例如代號 <身分證_1>）只是一般文字
+    header, rows = examples_table(lines, start, end) if "大綱" in lines[start] else (None, [])
+    columns = set(header or [])
 
     def add(where: dict, r: int, a: int, b: int, keys: list, word: str | None = None) -> None:
         """word：門檻的字（例如「低於」），有的話改成不可能達到的值，不是加 1。"""
@@ -187,16 +214,28 @@ def candidates(path: str, lines: list[str], start: int, end: int) -> tuple[list[
         todo.append({**where, "edit": (r, a, b), "value": value, "keys": keys, "limit": bool(word),
                      "new": LIMIT_VALUE[word] if word else mutate(value)})
 
+    def add_value(where: dict, r: int, a: int, b: int, keys: list) -> None:
+        """「」裡或表格格子裡的值：裡面有例子表格的欄位，就改例子表格；沒有就整段當一般文字改。"""
+        found = [p for p in COLUMN.finditer(lines[r][a:b]) if p[1] in columns]
+        if found:
+            p = found[0]
+            then_columns.setdefault(p[1], []).append((where, r, a + p.start(), a + p.end(), None))
+        else:
+            add(where, r, a, b, keys)
+
     for i in range(start, end):
         line = lines[i]
         if EXAMPLES.match(line):
-            in_examples, header = True, None
+            in_examples = True
             continue
-        if in_examples and line.strip().startswith("|"):
-            if header is None:
-                header = [line[a:b] for a, b in cells(line)]
-            else:
-                rows.append(i)
+        if line.strip().startswith("|"):
+            # 「那麼」句底下的表格：第一列是欄名，之後每一格都是預期值
+            if not in_examples and then_step:
+                if table_header:
+                    table_header = False
+                else:
+                    for a, b in cells(line):
+                        add_value(*then_step[:1], i, a, b, then_step[1])
             continue
         m = STEP.match(line)
         if not m:
@@ -205,11 +244,14 @@ def candidates(path: str, lines: list[str], start: int, end: int) -> tuple[list[
             phase = "setup"
         elif m[1] == "那麼":
             phase = "then"
+        table_header = True
         if phase != "then":
-            setup_columns |= set(COLUMN.findall(line)) if outline else set()
+            setup_columns |= set(COLUMN.findall(line)) & columns
+            then_step = None
             continue
         where = {"file": path, "line": i + 1, "text": f"{m[1]} {m[2]}"}
         key = [(path, i + 1)]
+        then_step = (where, key)
         sentences.append(where)
         spans, found = values(line)
         # 否定看的是整個引號外框前面的字；"…" 被否定時，裡面的「」也一起不改
@@ -219,24 +261,20 @@ def candidates(path: str, lines: list[str], start: int, end: int) -> tuple[list[
         for a, b in found:
             if any(x <= a and b <= y for x, y in negative):
                 continue
-            found = list(COLUMN.finditer(line[a:b])) if outline else []
-            if found:
-                p = found[0]
-                then_columns.setdefault(p[1], []).append((where, i, a + p.start(), a + p.end(), None))
-            else:
-                add(where, i, a, b, key)
+            add_value(where, i, a, b, key)
         for a, b in _outside(line, m.start(2), spans):
             segment = line[a:b]
             limits = {}                                  # 門檻的值：（開始, 結束）→ 門檻的字
             for hit in LIMIT.finditer(segment):
                 group = "n" if hit["n"] else "n2"
                 limits[(hit.start(group), hit.end(group))] = hit["before"] or hit["after"]
-            placeholders = [(p.start(), p.end()) for p in COLUMN.finditer(segment)] if outline else []
-            for p in COLUMN.finditer(segment) if outline else []:
+            column_hits = [p for p in COLUMN.finditer(segment) if p[1] in columns]
+            placeholders = [(p.start(), p.end()) for p in column_hits]
+            for p in column_hits:
                 word = limits.get((p.start(), p.end()))
                 then_columns.setdefault(p[1], []).append((where, i, a + p.start(), a + p.end(), word))
             for (s, e), word in limits.items():
-                if not segment[s:e].startswith("<"):
+                if (s, e) not in placeholders:
                     add(where, i, a + s, a + e, key, word)
             taken = placeholders + list(limits)
             for hit in [*NUMBER.finditer(segment), *OPPOSITE_WORDS.finditer(segment)]:
@@ -244,9 +282,6 @@ def candidates(path: str, lines: list[str], start: int, end: int) -> tuple[list[
                     add(where, i, a + hit.start(), a + hit.end(), key)
     for name, places in then_columns.items():
         wheres = [w for w, *_ in places]
-        if header is None or name not in header:
-            cannot += [{**w, "reason": f"例子表格裡找不到「{name}」這一欄"} for w in wheres]
-            continue
         col = header.index(name)
         for r in rows:
             cell = lines[r][slice(*cells(lines[r])[col])]

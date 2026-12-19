@@ -246,5 +246,6 @@ def _own_gitignore(folder, name, tmp_path):
     """用起手包做的新專案只會帶走它自己的 .gitignore：放進一個空的 git 資料夾單獨檢查，不受外層的規則影響。"""
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     (tmp_path / ".gitignore").write_bytes((ROOT / folder / ".gitignore").read_bytes())
-    done = subprocess.run(["git", "check-ignore", "--no-index", "-q", name], cwd=tmp_path)
+    # core.excludesFile 設成空的：不看這台電腦個人的忽略清單
+    done = subprocess.run(["git", "-c", "core.excludesFile=", "check-ignore", "--no-index", "-q", name], cwd=tmp_path)
     assert done.returncode == 0, f"{folder}/.gitignore 沒有寫到 {name}"
