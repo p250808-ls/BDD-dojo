@@ -119,6 +119,7 @@
       | git add practice/specs/守門員.feature                                        |
       | git commit -m "新增 守門員.feature 的場景"                                   |
       | git switch -c fix.feature-chain                                              |
+      | git switch -c feat/新功能 origin/main                                        |
       | uv run --no-project python tools/report.py report.json --junit report.xml --coverage 100 |
       | uv run --group dev pytest tests/test_規格_守門員.py                          |
 
@@ -306,6 +307,15 @@
     而且 確認說明寫出「specs/a.feature」
     而且 確認說明寫出「這些檔案在上一個動作之後被改了（可能是你自己改的）」
     而且 確認說明沒有寫「AI 想」
+
+  場景: 兩個動作之間有規格被改了，這次要做的動作本身沒問題時，確認說明要講清楚只是為了前面的修改
+    假設 專案裡有「specs/a.feature」和「app/main.py」
+    而且 AI 執行完一個指令，沒有動到規格
+    當 「specs/a.feature」在兩個動作之間被改了
+    而且 AI 要執行指令「git switch -c feat/新功能 origin/main」
+    那麼 守門員要求確認
+    而且 確認說明寫出「specs/a.feature」
+    而且 確認說明寫出「AI 這次要做的動作本身不用確認」
 
   場景: 兩個動作之間沒有人動到規格，下一個動作照常放行
     假設 專案裡有「specs/a.feature」和「app/main.py」

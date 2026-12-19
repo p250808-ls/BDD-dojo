@@ -560,7 +560,8 @@ def main() -> None:
             save_state(project, now)
             reason = decide(event, project, set(now))
             if listing:                      # 上一個動作之後（背景指令、失敗的指令、人自己）改了規格或關卡
-                reason = between(listing) + ("\n\n" + reason if reason else "")
+                reason = between(listing) + ("\n\n" + reason if reason else
+                                             "\nAI 這次要做的動作本身不用確認，問你只是因為上面這些修改。")
         except Exception as error:  # noqa: BLE001 — 守門員出任何錯都不可以放行
             reason = confused(error)
     if reason:
