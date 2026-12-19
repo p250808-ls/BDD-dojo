@@ -55,6 +55,16 @@ def _reply_only(ctx, text):
     {check}
 
 
+@then(parsers.re(r"代號是「(?P<text>.+)」"))
+def _code(ctx, text):
+    assert text == "{code}"
+
+
+@then("回覆的清單是")
+def _list(ctx, datatable):
+    {list_check}
+
+
 @then("回覆的「固定說法」都對")
 def _fixed(ctx):
     assert ctx["out"]
@@ -189,22 +199,27 @@ def project(tmp_path):
 
 
 def _make(project, lines: list[str], checks: bool, rows: int = 0, amount: bool = True, polarity: bool = False,
-          limits: bool = True, kind_check: str = 'assert kind == ctx["kind"]', accuracy_range: str = "pass"):
+          limits: bool = True, kind_check: str = 'assert kind == ctx["kind"]', accuracy_range: str = "pass",
+          columns: list[str] | None = None):
     """做出假專案：規格只有一個場景（有例子表格時是場景大綱），步驟檔照「有沒有檢查」產生。
-    amount：記錄支出的步驟有沒有比對金額；polarity：結論的步驟只看有沒有「不能」（不比對整句）。"""
+    amount：記錄支出的步驟有沒有比對金額；polarity：結論的步驟只看有沒有「不能」（不比對整句）。
+    columns：例子表格有哪幾欄；沒給就把句子裡每個 <…> 都當成一欄。"""
     root = project["dir"]
     (root / "specs").mkdir(parents=True)
     (root / "tests").mkdir()
     head = "場景大綱" if rows else "場景"
     body = [f"    {line}" for line in lines]
     if rows:
-        columns = sorted(set(re.findall(r"<([^<>]+)>", "".join(lines))))
+        columns = columns or sorted(set(re.findall(r"<([^<>]+)>", "".join(lines))))
         body += ["", "    例子:", "      | " + " | ".join(columns) + " |"]
         body += ["      | " + " | ".join((CELLS.get(col) or ["已記錄"])[r % len(CELLS.get(col) or ["已記錄"])]
                                        for col in columns) + " |" for r in range(rows)]
     feature = ["# language: zh-TW", "功能: 示範", "", f"  {head}: 示範", *body, ""]
     (root / "specs" / "示範.feature").write_text("\n".join(feature), encoding="utf-8")
     check = 'assert text == ctx["out"]' if checks else "del text  # 沒有檢查"
+    # 「那麼 回覆的清單是」底下的表格：第一列是欄名，之後每一列要跟輸入（用「、」隔開）一樣
+    list_check = ('assert [r[0] for r in datatable[1:]] == ctx["in"].split("、")' if checks
+                  else "del datatable  # 沒有檢查")
     quoted_check = ('assert text == ctx.get("state", ctx["out"])' if rows else check) if checks else check
     # 回覆的內容就是規格「那麼 回覆「…」」寫的值（一般場景裡的 <回覆> 也照字面當成值）
     out = "已記錄" if rows else next((v for v in re.findall(r'回覆「(.+?)」|回覆 "(.+)"', "".join(lines))
@@ -213,7 +228,8 @@ def _make(project, lines: list[str], checks: bool, rows: int = 0, amount: bool =
     verdict = ('assert ("不能" in text) == ("不能" in ctx["decision"])' if polarity
                else 'assert text == ctx["decision"]')
     (root / "tests" / "test_示範.py").write_text(
-        STEPS.format(check=check, quoted_check=quoted_check, accuracy_range=accuracy_range, out=out,
+        STEPS.format(code=next(iter(re.findall(r"代號是「(.+?)」", "".join(lines))), ""), list_check=list_check,
+                     check=check, quoted_check=quoted_check, accuracy_range=accuracy_range, out=out,
                      decision=decision, verdict_check=verdict, kind_check=kind_check,
                      amount_check=AMOUNT_CHECK if amount else "del amount  # 沒有比對金額",
                      **(LIMIT_CHECKS if limits else dict.fromkeys(LIMIT_CHECKS, "del limit  # 沒有比對門檻"))),
@@ -243,6 +259,13 @@ def _bound_differently(project, lines, how):
 @given(parsers.re(r"場景大綱寫「(?P<lines>.+)」，例子表格有 (?P<n>\d+) 列，步驟(?P<c>有|沒有)檢查回覆的內容"))
 def _outline(project, lines, n, c):
     _make(project, lines.split("」和「"), c == "有", rows=int(n))
+
+
+@given(parsers.re(r"場景大綱寫「(?P<lines>.+)」，例子表格只有「(?P<col>[^「」]+)」這一欄、(?P<n>\d+) 列，"
+                  r"步驟有檢查回覆和代號"))
+def _outline_one_column(project, lines, col, n):
+    """例子表格只有指定的那一欄：句子裡其他的 <…>（例如代號 <身分證_1>）不是欄名，只是一般文字。"""
+    _make(project, lines.split("」和「"), True, rows=int(n), columns=[col])
 
 
 @given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟有檢查類別、(?P<a>有|沒有)檢查金額"))
@@ -314,6 +337,26 @@ def _verdict_scenario(project, lines):
 @given(parsers.re(r"規格寫「(?P<lines>.+)」，步驟只看結論有沒有「不能」"))
 def _polarity_scenario(project, lines):
     _make(project, lines.split("」和「"), True, polarity=True)
+
+
+@given(parsers.re(r"規格寫「(?P<lines>.+)」，表格欄名「(?P<head>[^「」]+)」，底下 \d+ 列(?P<cells>(「[^「」]+」)+)，"
+                  r"步驟(?P<c>有|沒有)檢查清單的內容"))
+def _then_table(project, lines, head, cells, c):
+    """「那麼」句底下接一張表格：第一列是欄名，之後每一格一列。"""
+    _make(project, lines.split("」和「"), c == "有")
+    feature = project["dir"] / "specs" / "示範.feature"
+    table = [f"      | {head} |", *(f"      | {v} |" for v in re.findall(r"「([^「」]+)」", cells))]
+    feature.write_text(feature.read_text(encoding="utf-8").rstrip("\n") + "\n" + "\n".join(table) + "\n",
+                       encoding="utf-8")
+
+
+@given(parsers.re(r"規格有兩個場景，都寫「(?P<line>.+)」，第二個場景上面有「(?P<tag>@[^「」]+)」標籤，步驟有檢查回覆的內容"))
+def _tagged_second(project, line, tag):
+    """第二個場景上面有標籤（例如 @攻擊）：標籤是第二個場景的，不是第一個場景的結尾。"""
+    _make(project, [line], True)
+    feature = project["dir"] / "specs" / "示範.feature"
+    feature.write_text(feature.read_text(encoding="utf-8") + f"\n  {tag}\n  場景: 示範二\n    {line}\n",
+                       encoding="utf-8")
 
 
 @given("專案裡還沒有任何規格檔")

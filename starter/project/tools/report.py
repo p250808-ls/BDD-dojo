@@ -46,6 +46,25 @@ GATES = re.compile(
 )
 
 
+def _posix(path: str) -> str:
+    """路徑統一成正斜線（Windows 的反斜線路徑也能比對），去掉開頭的 ./。"""
+    return path.replace("\\", "/").removeprefix("./")
+
+
+def unseen_features(feature_uris, seen_features) -> list[str]:
+    """測試有跑到（feature_uris）、但規格變異測試沒看到（seen_features）的規格。
+    兩邊都先轉成正斜線再比，所以在 Windows（uri 是反斜線）也不會誤判。回傳原始寫法，方便顯示。"""
+    seen = [_posix(p) for p in seen_features]
+    out = []
+    for uri in dict.fromkeys(feature_uris):
+        if not uri:
+            continue
+        here = _posix(uri)
+        if not any(p == here or p.endswith("/" + here) or here.endswith("/" + p) for p in seen):
+            out.append(uri)
+    return out
+
+
 def kind(path: str) -> str:
     """這個檔案是「規格」、「關卡」，還是一般檔案（空字串）。"""
     p = path.replace("\\", "/").lower()
@@ -361,9 +380,7 @@ def build(
         spec_lines += ["", "</details>", ""]
     if spec_mutation is not None and not spec_mutation_missing:
         # 測試有跑到、規格變異測試卻沒看到的規格（例如測試的接法工具認不得）：那些預期值沒人檢查，不能合併
-        seen = [p.removeprefix("./") for p in spec_mutation.get("features", [])]
-        unseen = [u for u in dict.fromkeys(f.get("uri", "") for f in results)
-                  if u and not any(p == u or p.endswith("/" + u.lstrip("./")) or u.endswith("/" + p) for p in seen)]
+        unseen = unseen_features((f.get("uri", "") for f in results), spec_mutation.get("features", []))
         if unseen:
             guards_ok = False
             guard_lines.append(f"| ❌ 規格預期值 | **有 {len(unseen)} 份規格測試有跑到、規格變異測試卻沒看到**："

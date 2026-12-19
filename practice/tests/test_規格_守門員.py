@@ -160,8 +160,9 @@ def _reason_says(run, text):
 @then(parsers.re(r"「(?P<folder>.+)」裡的「(?P<name>.+)」會被 git 忽略"))
 def _git_ignores(folder, name):
     # --no-index：就算這個檔案已經被提交過，也只看 .gitignore 有沒有寫
+    # core.excludesFile 設成空的：不看這台電腦個人的忽略清單，只看專案自己的 .gitignore
     result = subprocess.run(
-        ["git", "check-ignore", "--no-index", "-q", f"{folder}/{name}"],
+        ["git", "-c", "core.excludesFile=", "check-ignore", "--no-index", "-q", f"{folder}/{name}"],
         cwd=ROOT,
         capture_output=True,
     )
