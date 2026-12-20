@@ -40,7 +40,8 @@
       <tr><td><strong>第二層：CI 檢查</strong></td><td>GitHub Actions</td><td>PR 裡動到既有測試</td><td>你在 PR 加上 <code>test-unlocked</code> 標籤</td></tr>
     </tbody>
   </table>
-  <div class="tip"><p><strong>為什麼要兩層？</strong>本機守門員是比對指令文字，AI 換一種寫法就可能繞過，只能降低機率。CI 不管檔案是怎麼被改的，只看 PR 最後的結果，才是真正的最後一關。</p></div>
+  <div class="tip"><p><strong>為什麼要兩層？</strong>本機守門員在 AI 動手前比對指令文字，AI 換一種寫法（例如把路徑藏在腳本裡）就可能繞過；每一輪結束時它會再比對一次 tests/，沒解鎖就被改了會提醒你，但那時檔案已經改了。CI 不管檔案是怎麼被改的，只看 PR 最後的結果，才是真正的最後一關。</p>
+  <p>起手包已經內建第一層（<code>.claude/hooks/test_lock.py</code>）。如果不小心對「執行腳本」的指令按了「一律允許」，下一則訊息就會提醒你把那條規則刪掉。</p></div>
 
   <h2 id="ci">CI 檢查怎麼運作</h2>
   <div class="flow" aria-label="測試保護檢查流程">
