@@ -11,3 +11,4 @@ report.json
 report.xml
 report.md
 .claude/settings.local.json
+.claude/test-lock/
