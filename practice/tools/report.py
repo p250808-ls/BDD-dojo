@@ -81,7 +81,9 @@ KEYWORDS = re.compile(r"^\s*(假設|當|那麼|而且|並且|但是|Given|When|T
 
 
 def _git(root: str, *args: str) -> str | None:
-    done = subprocess.run(["git", "-c", "core.quotepath=false", *args], cwd=root, capture_output=True, text=True)
+    # git 印出的檔名和內容是 UTF-8（core.quotepath=false 時中文檔名不跳脫）：用 UTF-8 讀，Windows 才讀得懂
+    done = subprocess.run(["git", "-c", "core.quotepath=false", *args], cwd=root, capture_output=True, text=True,
+                          encoding="utf-8")
     return done.stdout if done.returncode == 0 else None
 
 
