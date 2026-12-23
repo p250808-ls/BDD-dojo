@@ -8,6 +8,7 @@
       "Edit(pyproject.toml)",
       "Edit(/tools/report.py)",
       "Edit(/tools/spec_mutation.py)",
+      "Edit(/tools/eol_check.py)",
       "Edit(CLAUDE.md)",
       "Edit(/ux/**)",
       "Edit(**/.coveragerc)",

@@ -5,8 +5,8 @@
 """
 import importlib.util
 import json
-import os
 import re
+import shlex
 import subprocess
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
@@ -239,7 +239,7 @@ def _ci_step(name: str) -> tuple[dict, str]:
         if line.strip().startswith("- name:") and len(line) - len(line.lstrip()) == indent - 2:
             break
         key = line.strip()
-        if len(line) - len(line.lstrip()) == indent and key.endswith(":") or key.startswith("run: |"):
+        if len(line) - len(line.lstrip()) == indent and key.endswith(":") or key.startswith(("run: |", "run: >")):
             mode = key.split(":")[0]
             continue
         if mode == "env" and ":" in key:
@@ -265,9 +265,15 @@ def _write(repo: Path, files: dict):
         target.write_text(text, encoding="utf-8")
 
 
+def _ci_report_command() -> str:
+    """CI「中文報表」那一步的指令（run: > 底下的幾行接成一行，照原樣）。"""
+    _, script = _ci_step("中文報表")
+    return " ".join(line.strip() for line in script.splitlines() if line.strip())
+
+
 def _ci_args(run, tmp_path, monkeypatch) -> list[str]:
-    """在暫存的 git 資料夾裡，照 CI 設定原樣跑「找出這次改到的檔案」和「中文報表」組參數的部分，
-    取得 CI 實際交給報表的參數。最後呼叫報表的那一行換成「把參數記下來」，報表在這個測試裡直接呼叫。"""
+    """在暫存的 git 資料夾裡，照 CI 設定原樣取得 CI 實際交給報表的參數（ubuntu 那一份），報表在這個測試裡直接呼叫。
+    ${{ … }} 換成 GitHub 在 PR 時會填的值：比對的版本是 base，系統是 Linux，靜態檢查和全部規格都通過。"""
     repo = tmp_path / "repo"
     (repo / "practice").mkdir(parents=True)
     _git(repo, "init", "-q")
@@ -278,20 +284,20 @@ def _ci_args(run, tmp_path, monkeypatch) -> list[str]:
     _write(repo, {**run["head"], **{p: "改過\n" for p in run["changed"]}})
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "head")
-    out = tmp_path / "github_output"
-    out.write_text("", encoding="utf-8")
-    env = {**os.environ, "GITHUB_OUTPUT": str(out), "GITHUB_STEP_SUMMARY": str(tmp_path / "summary")}
-    find_env, find_script = _ci_step("找出這次改到的檔案")
-    subprocess.run(["bash", "-e", "-c", find_script], cwd=repo / "practice", check=True,
-                   env={**env, "BASE": base})
-    outputs = dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines() if "=" in line)
-    report_env, report_script = _ci_step("中文報表")
-    for k, v in report_env.items():
-        m = re.fullmatch(r"\$\{\{ steps\.specs\.outputs\.(\w+) \}\}", v)
-        env[k] = outputs.get(m[1], "") if m else {"BASE": base}.get(k, "success")
-    call = re.compile(r"^(\s*)uv run --no-project python tools/report\.py \"\$\{args\[@\]\}\".*$", re.M)
-    assert call.search(report_script), "CI 設定裡找不到呼叫報表的那一行"
-    script = call.sub(r'\1printf "%s\\0" "${args[@]}" > args.bin; exit 0', report_script)
+    filled = {
+        "github.event.pull_request.base.sha || github.event.before": base,
+        "runner.os == 'Linux' && '--mutation mutants/mutmut-cicd-stats.json' || ''":
+            "--mutation mutants/mutmut-cicd-stats.json",
+        "steps.lint.outcome": "success",
+        "steps.tests.outcome": "success",
+    }
+    command = _ci_report_command()
+    unknown = [e for e in re.findall(r"\$\{\{ (.*?) \}\}", command) if e not in filled]
+    assert not unknown, f"CI 的報表指令裡有測試不認得的 ${{{{ }}}}：{unknown}"
+    command = re.sub(r"\$\{\{ (.*?) \}\}", lambda m: filled[m[1]], command)
+    prefix = ["uv", "run", "--no-project", "python", "tools/report.py"]
+    words = shlex.split(command)
+    assert words[:len(prefix)] == prefix, f"CI 設定裡找不到呼叫報表的那一行：{command}"
     for name in ("report.json", "report.xml", "coverage.json", "pyproject.toml", "spec-mutation.json"):
         if (tmp_path / name).is_file():
             (repo / "practice" / name).write_bytes((tmp_path / name).read_bytes())
@@ -299,9 +305,9 @@ def _ci_args(run, tmp_path, monkeypatch) -> list[str]:
         (repo / "practice" / "mutants").mkdir()
         (repo / "practice" / "mutants" / "mutmut-cicd-stats.json").write_bytes(
             (tmp_path / "mutmut-cicd-stats.json").read_bytes())
-    subprocess.run(["bash", "-e", "-c", script], cwd=repo / "practice", check=True, env=env)
     monkeypatch.chdir(repo / "practice")
-    return (repo / "practice" / "args.bin").read_text(encoding="utf-8").split("\0")[:-1]
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
+    return words[len(prefix):]
 
 
 @when("產生中文報表")

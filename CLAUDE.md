@@ -61,8 +61,11 @@ uv run --group dev ruff check .                                     # 靜態檢�
 uv run --group dev pytest --cov --cov-report=term --cov-report=json:coverage.json \
     --cucumberjson=report.json --junitxml=report.xml                # 全部規格＋覆蓋率（迴歸）
 uv run --group dev --group mutation mutmut run && uv run --group mutation mutmut export-cicd-stats   # 變異測試
+uv run --group dev python tools/spec_mutation.py --out spec-mutation.json   # 規格變異測試
 uv run --no-project python tools/report.py report.json --junit report.xml \
-    --mutation mutants/mutmut-cicd-stats.json --coverage-json coverage.json   # 中文報表（覆蓋率門檻照 pyproject.toml）
+    --mutation mutants/mutmut-cicd-stats.json --coverage-json coverage.json \
+    --spec-mutation spec-mutation.json --changed-since main                 # 中文報表（跟 CI 同一個指令；覆蓋率門檻照 pyproject.toml）
+uv run --no-project python tools/eol_check.py                            # 換行檢查（缺 .gitattributes 或有 CRLF 就沒通過）
 uv run --group e2e pytest e2e                                       # E2E（要先 playwright install chromium）
 uv run --group dev pytest exercises                                 # 練習題（一開始是紅的）
 ```
@@ -79,6 +82,8 @@ uv run --group dev pytest exercises                                 # 練習題�
 - `practice/ecommerce_security/`（features 以外）：示範商店與步驟定義（你的）；CI 只跑安全版，`SHOP_IMPL=vulnerable` 才跑漏洞版
 - `practice/tools/report.py`：中文報表（關卡的一部分）
 - `practice/tools/spec_mutation.py`：規格變異測試（關卡的一部分）
+- `practice/tools/eol_check.py`：換行檢查（關卡的一部分）
+- CI 的檢查一律寫成 Python 指令，不依賴 bash，ubuntu 和 windows 各跑一次；變異測試（mutmut）不支援 Windows，只在 ubuntu 跑。
 - `.github/workflows/ci.yml`：全部檢查通過、而且是 main，才部署；部署後冒煙測試
 - `starter/`：新專案起手包（`global/` 給使用者電腦、`project/` 給新專案）。改了守門員、報表或 CI 時，記得同步這裡的副本；
   CI 的 starter 工作會檢查它能跑，`practice/specs/專案一致.feature` 會檢查守門員、測試鎖、報表和規格變異測試的副本跟主程式一模一樣。
@@ -90,6 +95,8 @@ uv run --group dev pytest exercises                                 # 練習題�
 ## 踩過的坑
 
 - CI 裡用 git 列出中文檔名時要加 `-c core.quotepath=false`，否則路徑會變成 `\346\226...` 這種跳脫字元，比對不到檔案。
+- Windows 上直接打 `bash` 可能叫到 WSL（`C:\Windows\System32\bash.exe`），不是 Claude Code 用的 Git Bash；測試要模擬 Claude Code 時，要明確找 Git Bash。
+- Windows 讀子程式輸出、印出 ✅❌ 時預設不是 UTF-8：`subprocess` 要加 `encoding="utf-8"`，程式開頭把 stdout 改成 UTF-8。
 - repo 是私人的：CI 的部署工作要有 `permissions: contents: read` 才下載得到程式碼，不要拿掉。
 - 設計工作台預設是筆記模式（引導模式已拿掉）；畫面、拖拉、點畫布上的元件、新增和調整畫面只有自由模式才有，E2E 步驟要先切到自由模式（`practice/e2e/test_網站.py` 的 `_free_mode`）。
 - 網站內建簡報 `site/deck/index.html` 是使用者放在 claude.ai 上的面試簡報（Slides）的複本：改了這裡，要提醒使用者同步那一份。

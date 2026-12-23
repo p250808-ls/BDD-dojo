@@ -486,7 +486,14 @@ def _deploy_flow(page: Page):
     ci = _ci()
     needs = re.search(r"\n  deploy:\n(?:    .*\n)*?    needs: \[(.+?)\]", ci)
     assert needs, "ci.yml 的 deploy 工作找不到 needs"
-    names = [re.search(rf"\n  {job.strip()}:\n    name: (.+)", ci)[1].strip() for job in needs[1].split(",")]
+    names = []
+    for job in needs[1].split(","):
+        found = re.search(rf"\n  {job.strip()}:\n(?:    #.*\n)*    name: (.+)", ci)
+        assert found, f"ci.yml 的 {job.strip()} 工作找不到 name"
+        name = found[1].strip()
+        # ubuntu 和 Windows 各跑一次時，名稱寫成 ${{ … && 'Windows 的名稱' || 'ubuntu 的名稱' }}：兩個都要列出來
+        names += re.findall(r"'([^']+)'", name) if name.startswith("${{") else [name]
+    names = [n for n in names if n != "windows-latest"]       # 條件式裡比對的系統名稱，不是檢查的名稱
     flow = page.locator(".flow[aria-label='部署流程']").inner_text()
     missing = [n for n in names if n not in flow]
     assert not missing, "部署流程圖沒有列出：" + "、".join(missing)
@@ -511,11 +518,12 @@ def _deck_every_chapter(page: Page, page_texts):
 
 @when("讀出上線後檢查要打開的頁面")
 def _smoke_pages(page: Page, site_url, page_texts):
-    """上線後檢查（CI 的冒煙測試）在 .github/workflows/ci.yml 裡用一行 for 列出要打開的頁面。"""
+    """上線後檢查（CI 的冒煙測試）在 .github/workflows/ci.yml 裡用 Python 的 PAGES = [...] 列出要打開的頁面。"""
     ci = _ci()
-    m = re.search(r"for page in (.+?); do", ci)
+    smoke = ci[ci.index("\n  smoke:\n"):] if "\n  smoke:\n" in ci else ""
+    m = re.search(r"PAGES = \[(.+?)\]", smoke, re.S)
     assert m, "ci.yml 裡找不到上線後檢查的頁面清單"
-    page_texts["smoke"] = m[1].split()
+    page_texts["smoke"] = re.findall(r'"([^"]+)"', m[1])
     page.goto(f"{site_url}/index.html")
     page_texts["sidebar"] = _sidebar(page)
 

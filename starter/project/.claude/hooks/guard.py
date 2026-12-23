@@ -34,12 +34,13 @@ from pathlib import Path
 SPEC = re.compile(r"(\.feature$|(^|/)ux/.+\.json$)")
 TEST_CONFIG = r"\.coveragerc|\.?pytest\.ini|setup\.cfg|tox\.ini|conftest\.py"
 GATES = re.compile(
-    r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|tools/spec_mutation\.py$|claude\.md$|"
-    r"(" + TEST_CONFIG + r")$)"
+    r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|tools/spec_mutation\.py$|"
+    r"tools/eol_check\.py$|claude\.md$|(" + TEST_CONFIG + r")$)"
 )
 # 指令裡提到這些字，就當成「可能動到規格或關卡」
 MENTION = re.compile(
-    r"\.feature|ux/|\.github|\.claude|pyproject\.toml|report\.py|spec_mutation\.py|guard\.py|settings(\.local)?\.json|claude\.md|"
+    r"\.feature|ux/|\.github|\.claude|pyproject\.toml|report\.py|spec_mutation\.py|eol_check\.py|guard\.py|"
+    r"settings(\.local)?\.json|claude\.md|"
     + TEST_CONFIG
 )
 
@@ -184,6 +185,15 @@ def spec_mutation_safe(args: list[str], cwd: Path, protected: set[str], project:
     return not any(is_protected(v) or hits_for(v, cwd, protected, project) for v in values)
 
 
+def report_safe(args: list[str], cwd: Path, protected: set[str], project: Path) -> bool:
+    """跑中文報表是安全的（只讀結果檔），除非 --out 把報表寫到規格或關卡上。--out X 和 --out=X 兩種寫法都要看。"""
+    outs = [a.split("=", 1)[1] for a in args if a.startswith("--out=")]
+    outs += [args[i + 1] for i, a in enumerate(args[:-1]) if a == "--out"]
+    if args and args[-1] == "--out":
+        return False
+    return not any(is_protected(v) or hits_for(v, cwd, protected, project) for v in outs)
+
+
 def read_only(tokens: list[str], cwd: Path = Path("."), protected: frozenset | set = frozenset(),
               project: Path = Path(".")) -> bool:
     """這一段確定不會改檔案嗎？不確定就回傳 False。"""
@@ -217,7 +227,9 @@ def read_only(tokens: list[str], cwd: Path = Path("."), protected: frozenset | s
             return pytest_safe(rest[2:], cwd, protected, project)
         if rest and norm(rest[0]).endswith("tools/spec_mutation.py"):
             return spec_mutation_safe(rest[1:], cwd, protected, project)
-        return bool(rest) and norm(rest[0]).endswith("tools/report.py")
+        if rest and norm(rest[0]).endswith("tools/report.py"):
+            return report_safe(rest[1:], cwd, protected, project)
+        return bool(rest) and norm(rest[0]).endswith("tools/eol_check.py")     # 換行檢查只讀不改
     if name == "uv":
         if not args or args[0] != "run":
             return False

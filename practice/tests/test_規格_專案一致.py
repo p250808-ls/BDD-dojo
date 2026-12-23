@@ -118,7 +118,11 @@ def _ci_passes_all(ci):
     text = (ROOT / ci).read_text(encoding="utf-8")
     assert "'*.feature'" not in text, "CI 還在用 git diff 只挑 .feature"
     assert "--changed-specs" not in text and "--changed-gates" not in text, "CI 還在自己分規格和關卡"
-    assert re.search(r"args\+=\(--changed ", text), "CI 沒有把改到的檔案交給報表（--changed）"
+    assert "git diff" not in text and "--changed " not in text, "CI 還在自己列出改到的檔案，沒有全部交給報表去找"
+    report = next((s for s in _ci_steps(ci) if "tools/report.py" in s), "")
+    # 報表自己跟比對的版本（PR 的基準，或 push 之前的版本）比，改到的所有檔案都算
+    assert re.search(r'--changed-since "\$\{\{ github\.event\.pull_request\.base\.sha \|\| github\.event\.before \}\}"',
+                     report), "CI 沒有把改到的檔案交給報表（--changed-since）"
 
 
 @when(parsers.re(r"數出「(?P<folder>[^」]+)」裡一共有幾個場景"))
@@ -232,8 +236,11 @@ def _ci_spec_mutation(ci):
     assert runs, f"{ci} 沒有跑規格變異測試（tools/spec_mutation.py）"
     out = re.search(r"--out (\S+)", runs[0])[1]
     report = next((s for s in steps if "tools/report.py" in s), "")
-    # 不可以寫成「[ -f 結果檔 ] && 交給報表」：結果檔不在時，報表要知道，才會寫「沒有跑完」並擋下
-    assert re.search(rf"^\s*args\+=\(--spec-mutation {re.escape(out)}\)", report, re.M), \
+    # 不可以加條件（例如只在結果檔存在、或只在某個系統才交給報表）：結果檔不在時，報表要知道，才會寫「沒有跑完」並擋下
+    run = re.search(r"run: >\n((?:\s+.*\n?)+)", report)
+    assert run, f"{ci} 找不到報表的指令"
+    plain = re.sub(r"\$\{\{.*?\}\}", "", run[1])        # 拿掉 ${{ … }}：條件式裡的選項不算「一定交給報表」
+    assert re.search(rf"(^|\s)--spec-mutation {re.escape(out)}(\s|$)", plain), \
         f"{ci} 的報表沒有一定拿到規格變異測試的結果（--spec-mutation {out}）"
 
 

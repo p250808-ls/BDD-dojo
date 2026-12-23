@@ -11,10 +11,10 @@ description: 幫目前的專案套上「AI 開發守門員」起手包：中文�
 
 1. **確認目前位置**：目前資料夾要是一個 git repo。不是的話，先問使用者要不要 `git init`。
 2. **檢查會不會蓋到東西**：下列檔案或資料夾如果已經存在，先列給使用者看，問他要「保留原本的」「換成起手包的」還是「合併」，**不要直接覆蓋**：
-   `CLAUDE.md`、`.claude/`、`.github/workflows/ci.yml`、`pyproject.toml`、`.gitignore`、`specs/`、`tests/`、`app/`、`tools/report.py`、`tools/spec_mutation.py`、`ux/`
+   `CLAUDE.md`、`.claude/`、`.github/workflows/ci.yml`、`pyproject.toml`、`.gitignore`、`.gitattributes`、`specs/`、`tests/`、`app/`、`tools/report.py`、`tools/spec_mutation.py`、`tools/eol_check.py`、`ux/`
 3. **下載起手包**：在暫存資料夾執行
    `git clone --depth 1 https://github.com/p250808-ls/BDD-dojo`，起手包在其中的 `starter/project/`。
-4. **複製到專案**：照第 2 步使用者的決定，把 `starter/project/` 裡的檔案（含 `.claude/`、`.github/`、`.gitignore` 這些點開頭的）複製到專案根目錄。
+4. **複製到專案**：照第 2 步使用者的決定，把 `starter/project/` 裡的檔案（含 `.claude/`、`.github/`、`.gitignore`、`.gitattributes` 這些點開頭的）複製到專案根目錄。
 5. **專案不是 Python 時**：只複製 `CLAUDE.md`、`.claude/`（規格鎖與守門員）和 `specs/` 的寫法；用白話告訴使用者，自動關卡和中文報表需要依專案語言另外接，問他要不要現在做。
 6. **改專案名稱**：請使用者用一兩句話說明專案在做什麼，填進 `CLAUDE.md` 的 [ ] 處（改這個檔案會跳確認視窗，這是正常的）。
 7. **問要不要套用 PII Guard**（送給 AI 之前先遮個資）：先讀第 3 步下載的 `starter/optional/PII-Guard.md`，再問使用者：
