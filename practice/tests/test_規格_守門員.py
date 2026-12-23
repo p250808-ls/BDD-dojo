@@ -74,13 +74,24 @@ def _no_uv(run, tmp_path):
     run["env"] = {"PATH": str(tmp_path), "CLAUDE_PROJECT_DIR": str(ROOT)}
 
 
+def _claude_bash() -> str:
+    """Claude Code 執行守門員指令用的 bash。Windows 上是 Git Bash（可用 CLAUDE_CODE_GIT_BASH_PATH 指定），
+    不是 C:\\Windows\\System32\\bash.exe（那是 WSL，Claude Code 不會用它）。"""
+    if sys.platform != "win32":
+        return shutil.which("bash")
+    if os.environ.get("CLAUDE_CODE_GIT_BASH_PATH"):
+        return os.environ["CLAUDE_CODE_GIT_BASH_PATH"]
+    git = Path(shutil.which("git")).resolve()           # …\Git\cmd\git.exe 或 …\Git\bin\git.exe
+    return str(next(p for p in (git.parent.parent / "bin" / "bash.exe", git.parent / "bash.exe") if p.is_file()))
+
+
 @when(parsers.re(r"照「(?P<settings>.+)」的設定，AI 要寫入「(?P<path>.+)」"))
 def _hook_command(run, settings, path):
     """照設定檔裡的守門員指令，用 Claude Code 的方式（bash）執行一次。"""
     config = json.loads((ROOT / settings).read_text(encoding="utf-8"))
     command = config["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
     event = json.dumps({"tool_name": "Write", "tool_input": {"file_path": path, "content": "x"}})
-    done = subprocess.run([shutil.which("bash"), "-c", command], input=event.encode("utf-8"),
+    done = subprocess.run([_claude_bash(), "-c", command], input=event.encode("utf-8"),
                           capture_output=True, env=run["env"])
     run["code"], run["out"] = done.returncode, done.stdout.decode("utf-8")
 

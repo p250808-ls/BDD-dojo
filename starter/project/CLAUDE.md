@@ -54,8 +54,12 @@ uv run --group dev pytest --cov --cov-report=term --cov-report=json:coverage.jso
 uv run --group dev --group mutation mutmut run && uv run --group mutation mutmut export-cicd-stats
 uv run --group dev python tools/spec_mutation.py --out spec-mutation.json      # 規格變異測試
 uv run --no-project python tools/report.py report.json --junit report.xml \
-    --mutation mutants/mutmut-cicd-stats.json --coverage-json coverage.json --spec-mutation spec-mutation.json
+    --mutation mutants/mutmut-cicd-stats.json --coverage-json coverage.json --spec-mutation spec-mutation.json \
+    --changed-since main                                                       # 中文報表（跟 CI 同一個指令）
+uv run --no-project python tools/eol_check.py                                 # 換行檢查（缺 .gitattributes 或有 CRLF 就沒通過）
 ```
+
+CI 的檢查一律寫成 Python 指令，不依賴 bash，ubuntu 和 windows 各跑一次；變異測試（mutmut）不支援 Windows，只在 ubuntu 跑。
 
 變異測試有「沒抓到」的時候：先用白話告訴使用者「哪個行為改壞了也沒人發現」，建議補哪一句規格，由使用者決定。
 規格變異測試（故意改掉規格「」裡的預期值）有「沒抓到」的時候：代表那一句的步驟沒有真的在比對這個值，
@@ -67,4 +71,6 @@ uv run --no-project python tools/report.py report.json --junit report.xml \
 - `specs/`：規格（使用者的），包含 `specs/畫面.feature`
 - `tests/`：步驟定義與單元測試（你的）
 - `app/`：程式（你的）。[如果改了資料夾名稱，記得同步 pyproject.toml 的 coverage 和 mutmut 設定，並先問使用者]
-- `tools/report.py`：中文報表；`tools/spec_mutation.py`：規格變異測試；`.github/workflows/ci.yml`：自動關卡
+- `tools/report.py`：中文報表；`tools/spec_mutation.py`：規格變異測試；`tools/eol_check.py`：換行檢查；
+  `.github/workflows/ci.yml`：自動關卡
+- `.gitattributes`：換行一律 LF（Windows 批次檔 .bat、.cmd 用 CRLF），換行檢查會確認它在

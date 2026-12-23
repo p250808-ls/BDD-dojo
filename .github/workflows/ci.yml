@@ -1,5 +1,7 @@
 # 防止「改 A 壞 B」的自動關卡。
-# 每次 push 或開 PR：跑全部規格（迴歸測試）＋靜態檢查＋覆蓋率＋變異測試＋E2E，產生中文報表；起手包也一起檢查。
+# 每次 push 或開 PR：跑全部規格（迴歸測試）＋靜態檢查＋覆蓋率＋變異測試＋換行檢查＋E2E，產生中文報表；起手包也一起檢查。
+# Linux（ubuntu）和 Windows 各跑一次；變異測試（mutmut）不支援 Windows，只在 ubuntu 跑。
+# 檢查都用 Python 指令寫，不依賴 bash：本機和 CI 跑的是同一個指令。
 # 只有全部通過、而且是 main 分支，才會部署；部署後再自動打開網站檢查一次（冒煙測試）。
 name: ci
 on:
@@ -17,8 +19,13 @@ concurrency:
 
 jobs:
   check:
-    name: 規格、靜態檢查、覆蓋率、變異測試
-    runs-on: ubuntu-latest
+    # ubuntu 那一份的名稱不能改：main 的分支規則要求這個名稱的檢查通過
+    name: ${{ matrix.os == 'windows-latest' && '規格、靜態檢查、覆蓋率（Windows）' || '規格、靜態檢查、覆蓋率、變異測試' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     permissions:
       contents: read
       pull-requests: write          # 把中文報表留言在 PR 上
@@ -44,6 +51,8 @@ jobs:
           --cucumberjson=report.json --junitxml=report.xml
 
       - name: 變異測試（故意改壞程式，看測試抓不抓得到）
+        # mutmut 不支援 Windows，只在 ubuntu 跑；ubuntu 這一份照樣一定要過
+        if: runner.os == 'Linux'
         id: mutation
         continue-on-error: true
         run: |
@@ -55,64 +64,43 @@ jobs:
         continue-on-error: true
         run: uv run --group dev python tools/spec_mutation.py --out spec-mutation.json
 
-      - name: 找出這次改到的檔案
-        id: specs
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if [ -n "$BASE" ] && git cat-file -e "$BASE" 2>/dev/null; then
-            # 改到的所有檔案都交給報表，不在這裡篩選：哪些是規格（.feature、ux/ 設計檔）、
-            # 哪些是自動關卡、哪些步驟變了，由報表判斷（規則和守門員一模一樣）。
-            # 一行一個檔名寫進檔案，不用空格串起來：檔名有空格（例如 ux/記帳 v2/設計.json）才不會被拆開
-            git -c core.quotepath=false diff --name-only "$BASE" HEAD > changed.txt
-            echo "base=$BASE" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: 中文報表
+        # 改到的所有檔案都交給報表（--changed-since），不在這裡篩選：哪些是規格、哪些是自動關卡、哪些步驟變了，由報表判斷。
+        # 一定要交給報表：變異測試統計檔（ubuntu）和規格變異測試結果檔不在，代表中途出錯，報表會寫「沒有跑完」並擋下。
+        # 覆蓋率：交給報表讀實際的數字，門檻照 pyproject.toml（只在那裡設定）。
+        # 靜態檢查、全部規格那一步沒通過時，報表會在後面補一段並擋下（--lint、--tests）。
         id: report
+        run: >
+          uv run --no-project python tools/report.py report.json --junit report.xml
+          ${{ runner.os == 'Linux' && '--mutation mutants/mutmut-cicd-stats.json' || '' }}
+          --coverage-json coverage.json --spec-mutation spec-mutation.json
+          --changed-since "${{ github.event.pull_request.base.sha || github.event.before }}"
+          --lint ${{ steps.lint.outcome }} --tests ${{ steps.tests.outcome }} --out report.md
+
+      - name: 換行檢查（缺少 .gitattributes 或出現不該有的 CRLF 就亮紅燈）
+        if: always()
+        run: uv run --no-project python tools/eol_check.py
+
+      - name: 第 8 章漏洞版跑一次（失敗是預期的，結果交給下一步比對）
+        # 漏洞版只用來教學（平常不跑，不會讓 CI 變紅）
+        if: always()
+        continue-on-error: true
         env:
-          BASE: ${{ steps.specs.outputs.base }}
-          LINT: ${{ steps.lint.outcome }}
-          TESTS: ${{ steps.tests.outcome }}
-        run: |
-          args=(report.json)
-          [ -f report.xml ] && args+=(--junit report.xml)
-          # 一定要交給報表：統計檔不在，代表變異測試中途出錯，報表會寫「變異測試沒有跑完」並擋下
-          args+=(--mutation mutants/mutmut-cicd-stats.json)
-          # 覆蓋率：交給報表讀實際的數字，門檻照 pyproject.toml（只在那裡設定）
-          [ -f coverage.json ] && args+=(--coverage-json coverage.json)
-          # 規格變異測試：一定要交給報表；有值沒抓到、或結果檔不在（沒跑完），報表都會擋下
-          args+=(--spec-mutation spec-mutation.json)
-          if [ -n "$BASE" ] && [ -f changed.txt ]; then
-            mapfile -t changed < changed.txt
-            args+=(--changed "${changed[@]}" --base "$BASE")
-          fi
-          set +e
-          uv run --no-project python tools/report.py "${args[@]}" > report.md
-          code=$?
-          if [ "$LINT" != "success" ]; then
-            printf '\n### ❌ 靜態檢查沒通過\n程式碼有錯字或沒用到的東西。請 AI 執行 `uv run --group dev ruff check .` 並修正。\n' | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
-            code=1
-          fi
-          if [ "$TESTS" != "success" ] && [ "$code" = "0" ]; then
-            printf '\n### ❌ 測試程式本身出錯\n請 AI 查看這次執行的紀錄（Actions → 這次執行 → 全部規格）並修正。\n' | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
-            code=1
-          fi
-          exit $code
+          SHOP_IMPL: vulnerable
+        run: uv run --group dev pytest ecommerce_security -q -p no:cacheprovider --junitxml=vulnerable.xml
 
       - name: 第 8 章漏洞版的失敗數要跟網站、簡報寫的一樣
-        # 漏洞版只用來教學（平常不跑，不會讓 CI 變紅）；這一步確認網站和簡報上寫的數字沒有悄悄變錯。
-        # 對不上時在中文報表加一段 ❌，並讓這一關變紅。
+        # 確認網站和簡報上寫的數字沒有悄悄變錯；對不上時在中文報表加一段 ❌，並讓這一關變紅。
         if: always()
+        shell: python
         run: |
-          SHOP_IMPL=vulnerable uv run --group dev pytest ecommerce_security -p no:cacheprovider --junitxml=vulnerable.xml > /dev/null || true
-          python3 - <<'EOF'
           import os
           import re
           import sys
           import xml.etree.ElementTree as ET
           from pathlib import Path
 
+          sys.stdout.reconfigure(encoding="utf-8")
           PAGES = {"../site/security.html": r"漏洞版</strong></td><td>(\d+) 失敗、(\d+) 通過",
                    "../site/deck/index.html": r"漏洞版</b></td><td>(\d+) 失敗、(\d+) 通過"}
           problems = []
@@ -140,19 +128,24 @@ jobs:
                       with open(out, "a", encoding="utf-8") as f:
                           f.write(text)
               sys.exit(1)
-          EOF
 
       - name: 在 PR 留言中文報表
-        if: always() && github.event_name == 'pull_request' && hashFiles('practice/report.md') != ''
+        # 只用 ubuntu 那一份留言；Windows 那一份的報表看「Actions → 這次執行」的摘要
+        if: always() && runner.os == 'Linux' && github.event_name == 'pull_request' && hashFiles('practice/report.md') != ''
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: gh pr comment "$PR" --body-file report.md --edit-last || gh pr comment "$PR" --body-file report.md
+        run: >
+          gh pr comment ${{ github.event.pull_request.number }} --body-file report.md --edit-last
+          || gh pr comment ${{ github.event.pull_request.number }} --body-file report.md
 
   e2e:
-    name: E2E（用瀏覽器走一遍關鍵流程）
-    runs-on: ubuntu-latest
+    name: ${{ matrix.os == 'windows-latest' && 'E2E（Windows）' || 'E2E（用瀏覽器走一遍關鍵流程）' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: practice
@@ -165,8 +158,12 @@ jobs:
         run: uv run --group e2e pytest e2e
 
   starter:
-    name: 起手包本身也要能跑
-    runs-on: ubuntu-latest
+    name: ${{ matrix.os == 'windows-latest' && '起手包本身也要能跑（Windows）' || '起手包本身也要能跑' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: starter/project
@@ -180,18 +177,21 @@ jobs:
           uv run --group dev pytest --cov --cov-report=term --cov-report=json:coverage.json
           --cucumberjson=report.json --junitxml=report.xml
       - name: 起手包的中文報表也要是全綠
-        run: >
-          uv run --no-project python tools/report.py report.json --junit report.xml
-          --coverage "$(python3 -c "import json;print(json.load(open('coverage.json'))['totals']['percent_covered'])")"
+        # 覆蓋率讀 coverage.json 的實際數字，門檻照 pyproject.toml
+        run: uv run --no-project python tools/report.py report.json --junit report.xml --coverage-json coverage.json
+      - name: 換行檢查
+        run: uv run --no-project python tools/eol_check.py
       - name: 變異測試
+        # mutmut 不支援 Windows，只在 ubuntu 跑
+        if: runner.os == 'Linux'
         run: |
           uv run --group dev --group mutation mutmut run
           uv run --group mutation mutmut export-cicd-stats
-          python3 -c "import json,sys;d=json.load(open('mutants/mutmut-cicd-stats.json'));print(d);sys.exit(1 if d['survived'] or d['no_tests'] else 0)"
+          uv run --no-project python -c "import json,sys;d=json.load(open('mutants/mutmut-cicd-stats.json',encoding='utf-8'));print(d);sys.exit(1 if d['survived'] or d['no_tests'] else 0)"
       - name: 規格變異測試（範例規格的預期值改掉，每一個都要抓到）
         run: |
           uv run --group dev python tools/spec_mutation.py --out spec-mutation.json
-          python3 -c "import json,sys;d=json.load(open('spec-mutation.json'));print({k: d[k] for k in ('total', 'killed')});sys.exit(1 if d['survived'] or not d['total'] else 0)"
+          uv run --no-project python -c "import json,sys;d=json.load(open('spec-mutation.json',encoding='utf-8'));print({k: d[k] for k in ('total', 'killed')});sys.exit(1 if d['survived'] or not d['total'] else 0)"
 
   deploy:
     name: 部署網站（只有全部通過才會跑）
@@ -220,7 +220,10 @@ jobs:
         continue-on-error: true
       - name: 第一次部署沒成功，等 20 秒再試
         if: steps.deployment.outcome == 'failure'
-        run: sleep 20
+        shell: python
+        run: |
+          import time
+          time.sleep(20)
       - id: deployment_retry
         if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
@@ -233,17 +236,34 @@ jobs:
       - name: 每一頁都打得開
         env:
           URL: ${{ needs.deploy.outputs.url }}
+        shell: python
         run: |
-          for page in intro.html deck/index.html index.html ux.html stage1.html stage2.html stage3.html stage4.html rules.html review.html security.html protect.html practice.html claude.html; do
-            ok=""
-            for _ in 1 2 3 4 5 6; do
-              if curl -fsS "${URL}${page}" | grep -q "AI 開發守門員"; then ok=1; break; fi
-              sleep 10
-            done
-            if [ -z "$ok" ]; then
-              echo "### ❌ 上線後 ${page} 打不開" >> "$GITHUB_STEP_SUMMARY"
-              echo "請 AI 查看這次部署，必要時把 main 退回上一版。" >> "$GITHUB_STEP_SUMMARY"
-              exit 1
-            fi
-          done
-          echo "### ✅ 上線後檢查：每一頁都打得開" >> "$GITHUB_STEP_SUMMARY"
+          import os
+          import sys
+          import time
+          import urllib.request
+
+          PAGES = ["intro.html", "deck/index.html", "index.html", "ux.html", "stage1.html", "stage2.html", "stage3.html",
+                   "stage4.html", "rules.html", "review.html", "security.html", "protect.html", "practice.html", "claude.html"]
+          summary = os.environ["GITHUB_STEP_SUMMARY"]
+
+
+          def opens(url: str) -> bool:
+              for _ in range(6):            # 剛部署完可能還沒生效：最多試 6 次，每次等 10 秒
+                  try:
+                      with urllib.request.urlopen(url, timeout=30) as r:
+                          if "AI 開發守門員" in r.read().decode("utf-8", "replace"):
+                              return True
+                  except Exception:
+                      pass
+                  time.sleep(10)
+              return False
+
+
+          for page in PAGES:
+              if not opens(os.environ["URL"] + page):
+                  with open(summary, "a", encoding="utf-8") as f:
+                      f.write(f"### ❌ 上線後 {page} 打不開\n請 AI 查看這次部署，必要時把 main 退回上一版。\n")
+                  sys.exit(1)
+          with open(summary, "a", encoding="utf-8") as f:
+              f.write("### ✅ 上線後檢查：每一頁都打得開\n")

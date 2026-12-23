@@ -41,8 +41,8 @@ from pathlib import Path
 SPEC = re.compile(r"(\.feature$|(^|/)ux/.+\.json$)")
 TEST_CONFIG = r"\.coveragerc|\.?pytest\.ini|setup\.cfg|tox\.ini|conftest\.py"
 GATES = re.compile(
-    r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|tools/spec_mutation\.py$|claude\.md$|"
-    r"(" + TEST_CONFIG + r")$)"
+    r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|tools/spec_mutation\.py$|"
+    r"tools/eol_check\.py$|claude\.md$|(" + TEST_CONFIG + r")$)"
 )
 
 
@@ -475,7 +475,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--base")
     ap.add_argument("--spec-mutation")
     ap.add_argument("--title", default="測試報表")
+    # 以下是 CI 和本機共用的選項（以前寫在 CI 的 bash 裡，現在改由報表自己做，Windows 和 Linux 都一樣）
+    ap.add_argument("--changed-since", help="跟這個版本比，這次改到的所有檔案都交給報表（版本不存在就當沒改）")
+    ap.add_argument("--lint", help="靜態檢查的結果（success 以外都算沒通過）")
+    ap.add_argument("--tests", help="跑全部規格那一步的結果（success 以外都算出錯）")
+    ap.add_argument("--out", help="報表另外寫進這個檔案（UTF-8）")
     args = ap.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):     # Windows 導出輸出時預設不是 UTF-8，印不出 ✅、❌
+        sys.stdout.reconfigure(encoding="utf-8")
+    # 結果檔不在時，跟以前 CI 的「[ -f 檔案 ] && 才交給報表」一樣：當成沒給
+    if args.junit and not Path(args.junit).is_file():
+        args.junit = None
+    if args.coverage_json and not Path(args.coverage_json).is_file():
+        args.coverage_json = None
+    if args.changed_since and _git(".", "cat-file", "-e", args.changed_since) is not None:
+        listed = _git(".", "diff", "--name-only", args.changed_since, "HEAD") or ""
+        args.changed = [*args.changed, *listed.splitlines()]
+        args.base = args.base or args.changed_since
 
     results = json.loads(Path(args.results).read_text(encoding="utf-8"))
     # 有指定變異統計、檔案卻不在：代表變異測試中途出錯，要算沒通過，不可以當成「沒做這項檢查」。
@@ -504,6 +520,23 @@ def main(argv: list[str] | None = None) -> int:
     if summary:
         with open(summary, "a", encoding="utf-8") as f:
             f.write(text + "\n")
+    # 報表以外的兩關：沒通過時在報表後面補一段，而且一定擋下
+    extra = []
+    if args.lint is not None and args.lint != "success":
+        extra.append("\n### ❌ 靜態檢查沒通過\n程式碼有錯字或沒用到的東西。"
+                     "請 AI 執行 `uv run --group dev ruff check .` 並修正。\n")
+        ok = False
+    elif args.tests is not None and args.tests != "success" and ok:
+        extra.append("\n### ❌ 測試程式本身出錯\n請 AI 查看這次執行的紀錄（Actions → 這次執行 → 全部規格）並修正。\n")
+    if args.tests is not None and args.tests != "success":
+        ok = False
+    for part in extra:
+        print(part, end="")
+        if summary:
+            with open(summary, "a", encoding="utf-8") as f:
+                f.write(part)
+    if args.out:
+        Path(args.out).write_text(text + "\n" + "".join(extra), encoding="utf-8", newline="\n")
     return 0 if ok else 1
 
 
