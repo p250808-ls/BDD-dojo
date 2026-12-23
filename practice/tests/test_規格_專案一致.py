@@ -98,7 +98,9 @@ EXTRA_PATHS = ["ux/記帳/設計.json", "UX/流程/設計.JSON", "a/ux/b/c.json"
 def _ask_both(found):
     guard = _load("guard", ROOT / ".claude" / "hooks" / "guard.py")
     report = _load("report", ROOT / "practice" / "tools" / "report.py")
-    files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+    # git 用 UTF-8 印中文檔名：指定 UTF-8 讀，Windows 預設編碼（例如 cp950）讀不懂時輸出才不會變成 None
+    files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+                           check=True).stdout.split()
     paths = files + EXTRA_PATHS
     found["guard"] = {p: ("規格" if guard.SPEC.search(guard.norm(p)) else "關卡" if guard.is_protected(p) else "")
                       for p in paths}
@@ -202,7 +204,7 @@ def _glob(pattern: str) -> re.Pattern:
 def _gate_files(found, project):
     guard = _load("guard", ROOT / ".claude" / "hooks" / "guard.py")
     files = subprocess.run(["git", "-c", "core.quotepath=false", "ls-files", "--", "."], cwd=ROOT / project,
-                           capture_output=True, text=True, check=True).stdout.splitlines()
+                           capture_output=True, text=True, encoding="utf-8", check=True).stdout.splitlines()
     found["gates"] = [p for p in files if guard.is_protected(p) and not guard.SPEC.search(guard.norm(p))]
     assert found["gates"], f"{project} 裡找不到任何自動關卡的檔案"
 
