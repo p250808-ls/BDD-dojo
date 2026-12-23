@@ -119,6 +119,7 @@
       <tr><td><code>starter/global/CLAUDE.md</code></td><td>你電腦的 <code>~/.claude/CLAUDE.md</code>（只放一次）</td></tr>
       <tr><td><code>starter/global/skills/apply-gatekeeper/</code></td><td>你電腦的 <code>~/.claude/skills/apply-gatekeeper/</code>（只放一次）</td></tr>
       <tr><td><code>starter/project/</code> 裡的所有檔案</td><td>每個新專案的根目錄：專案 CLAUDE.md、設定、守門員、自動關卡、中文報表、範例規格</td></tr>
+      <tr><td><code>starter/optional/PII-Guard.md</code></td><td>選配，不用自己放：程式會把個資送給 AI 時才需要，套用時會問你</td></tr>
     </tbody>
   </table>
   <p><strong>第一次：把全域的東西裝到你的電腦。</strong>在 Claude Code 說：</p>
@@ -128,7 +129,7 @@
 做完告訴我放在哪裡。</pre></div>
   <p><strong>之後每個新專案：</strong>在專案根目錄打開 Claude Code，說：</p>
   <div class="code"><span class="label">給 Claude Code 的指令</span><pre>幫這個專案套上守門員。</pre></div>
-  <p>它會先檢查會不會蓋到你原本的檔案、問你專案在做什麼，最後跑一次範例規格給你看中文報表。推上 GitHub 後，記得替 <code>main</code> 開分支保護（見<a href="stage3.html#flow">第 4 章</a>）。</p>
+  <p>它會先檢查會不會蓋到你原本的檔案、問你專案在做什麼、要不要套用 PII Guard（送給 AI 之前先遮個資），最後跑一次範例規格給你看中文報表。推上 GitHub 後，記得替 <code>main</code> 開分支保護（見<a href="stage3.html#flow">第 4 章</a>）。</p>
 
   <h2 id="done">這一章的檢查清單</h2>
   <ul class="checklist" data-key="rules">
