@@ -66,6 +66,7 @@ uv run --no-project python tools/report.py report.json --junit report.xml \
     --mutation mutants/mutmut-cicd-stats.json --coverage-json coverage.json \
     --spec-mutation spec-mutation.json --changed-since main                 # 中文報表（跟 CI 同一個指令；覆蓋率門檻照 pyproject.toml）
 uv run --no-project python tools/eol_check.py                            # 換行檢查（缺 .gitattributes 或有 CRLF 就沒通過）
+python tools/check_env.py                                                # 環境檢查：uv、git 有沒有裝（只列出 winget 安裝指令，不會自己裝）
 uv run --group e2e pytest e2e                                       # E2E（要先 playwright install chromium）
 uv run --group dev pytest exercises                                 # 練習題（一開始是紅的）
 ```
