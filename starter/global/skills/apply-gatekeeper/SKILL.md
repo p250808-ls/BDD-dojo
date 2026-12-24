@@ -40,14 +40,19 @@ description: 幫目前的專案套上「AI 開發守門員」起手包：中文�
    - 還不確定：在專案 `CLAUDE.md` 記一句「PII Guard 還沒決定；第一次寫呼叫 AI 的程式之前，先問使用者」。
    完成：使用者選了「要」「不用」或「還不確定」，而且照他的選擇做完。
 7. **跑一次確認會動**（Python 專案）：照專案 `CLAUDE.md`〈指令〉跑測試、規格變異測試、中文報表和換行檢查（`tools/eol_check.py`），把報表貼給使用者。範例規格「成績等第」應該 15 個檢查全綠，規格預期值每一個改掉都抓得到，換行檢查通過。不是全綠就停下來說明原因，不可以改規格或關卡讓它變綠。完成：使用者看到報表。
-8. **刪掉暫存的 clone**。完成：暫存資料夾已經不在。
-9. **說明接下來**：
+8. **問要不要啟用「提交前檢查金鑰」**（Python 專案）：說明它會在每次提交前找金鑰，要先裝 gitleaks，沒裝就不能提交，而且每台電腦要各做一次；不啟用時，仍有 CI 的資安檢查把關。
+   - 要：電腦沒有 gitleaks 時，先給使用者安裝指令（Windows：`winget install --id Gitleaks.Gitleaks -e --source winget`；Mac、Linux 看 https://github.com/gitleaks/gitleaks#installing ），同意才裝；再執行 `git config core.hooksPath .githooks`。專案原本就有設定 `core.hooksPath` 時，先告訴使用者，不要直接蓋掉。
+   - 不要：不用做任何事。
+   完成：使用者選了要或不要，而且照他的選擇做完。
+9. **刪掉暫存的 clone**。完成：暫存資料夾已經不在。
+10. **說明接下來**：
    - 範例 `specs/成績等第.feature` 和 `app/grade.py` 只是示範，可以請 AI 換成真正的功能。
    - 有畫面的功能，照 `ux/README.md` 到設計工作台畫好畫面；沒有 `ux/README.md` 的專案，直接給設計工作台網址 https://p250808-ls.github.io/BDD-dojo/ux.html。
      畫好後，把下載的 `設計.json` 放到 `ux/`、`畫面.feature` 放到 `specs/`。
    - 推上 GitHub 後，到 Settings → Rules → Rulesets 替 `main` 開分支保護（這一步要使用者自己按）：Active、目標 default branch，
      勾 Restrict deletions、Block force pushes、Require a pull request（Required approvals 設 0）、Require status checks
-     （用 Add checks 打字搜尋，加入 CI 每個工作的名稱）。私人 repo 要 GitHub Pro 才能用；免費的私人 repo 只能靠一律開 PR。
+     （用 Add checks 打字搜尋，加入 CI 每個工作的名稱，包含「資安檢查」）。私人 repo 要 GitHub Pro 才能用；免費的私人 repo 只能靠一律開 PR。
+   - 資安檢查還沒有網頁檢查：專案有網頁檔時，中文報表會寫「尚未開始」，那不是通過，可以請 AI 接上。
    - 守門員要在 Claude Code 從專案根目錄開啟時才會生效。
 
 不要 commit `report.json`、`report.xml`、`mutants/`、`spec-mutation.json`、`spec-mutants/` 這些產生出來的檔案（`.gitignore` 已經排除）。

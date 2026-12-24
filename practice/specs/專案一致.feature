@@ -19,6 +19,7 @@
       | starter/project/.claude/hooks/guard.py  | .claude/hooks/guard.py   |
       | starter/project/tools/spec_mutation.py  | practice/tools/spec_mutation.py |
       | starter/project/.claude/hooks/test_lock.py | .claude/hooks/test_lock.py |
+      | starter/project/tools/security.py       | practice/tools/security.py |
 
   場景: 簡報裡的範例報表，場景數跟規格裡實際的場景數一樣
     當 數出「practice/specs」、「practice/solutions」和「practice/ecommerce_security」裡一共有幾個場景
@@ -63,6 +64,15 @@
       | .               | spec-mutants/            |
       | starter/project | spec-mutation.json       |
       | starter/project | spec-mutants/            |
+
+  場景: 起手包不會把放金鑰的 .env 提交到 git
+    那麼 只看「starter/project」自己的 .gitignore，「.env」也會被 git 忽略
+
+  場景: 起手包的 CI 會跑資安檢查，結果一定交給報表
+    那麼 「starter/project/.github/workflows/ci.yml」有跑資安檢查，並把結果交給報表
+
+  場景: 起手包的暫時接受清單一開始是空的
+    那麼 「starter/project/security-accept.toml」一開始暫時接受 0 個漏洞
 
   場景: 簡報提到 E2E 有幾個場景時，跟 E2E 規格裡實際的場景數一樣
     當 數出「practice/e2e」裡一共有幾個場景

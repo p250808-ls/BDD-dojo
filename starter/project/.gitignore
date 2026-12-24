@@ -1,3 +1,7 @@
+# 放金鑰的檔案不可以提交；範本 .env.example 可以
+.env
+.env.*
+!.env.example
 __pycache__/
 .pytest_cache/
 .venv/
@@ -10,5 +14,6 @@ coverage.json
 report.json
 report.xml
 report.md
+security.json
 .claude/settings.local.json
 .claude/test-lock/

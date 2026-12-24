@@ -85,6 +85,19 @@ CI 的檢查一律寫成 Python 指令，不依賴 bash，ubuntu 和 windows 各
 規格變異測試（故意改掉規格「」裡的預期值）有「沒抓到」的時候：代表那一句的步驟沒有真的在比對這個值，
 要修的是步驟，不是規格；先用白話說明是哪一句，再修。
 
+## 資安檢查
+
+CI 的「資安檢查」工作跑 gitleaks（全部歷史的金鑰）、`.env` 檢查、bandit（Python 寫法）、pip-audit（套件漏洞）、zizmor（自動化設定），
+由 `tools/security.py` 整理成白話放進中文報表；每週再檢查一次金鑰和套件漏洞。
+
+- 工具沒跑完等於沒通過。報表不可以印出金鑰內容，只寫檔案和行數。
+- 密碼和金鑰不寫進程式：本機放 `.env`（不提交），CI 放 GitHub Secrets，不要請使用者貼在對話裡。
+- 金鑰已經推上 GitHub 時，先請使用者到該服務的後台停用，再處理檔案；只刪掉檔案不夠。
+- 工具誤報時不可以關掉檢查：說明是哪一行、為什麼是誤報，由使用者決定後只排除那一行，並在旁邊寫原因。
+- 套件漏洞有修正版就升級。暫時接受由使用者決定，寫進 `security-accept.toml`（編號、範圍、到期日，最多 30 天），過期自動擋下，不可以自動延長。
+- **還沒有網頁檢查**：專案有網頁檔時報表會寫「尚未開始」，不是通過；要主動告訴使用者，問要不要接上。
+- 提交前檢查金鑰是選用的，每台電腦做一次：先裝 gitleaks，再執行 `git config core.hooksPath .githooks`。
+
 ## 結構
 
 - `ux/設計.json`：畫面與流程設計（使用者用設計工作台做的）
@@ -93,4 +106,6 @@ CI 的檢查一律寫成 Python 指令，不依賴 bash，ubuntu 和 windows 各
 - `app/`：程式（你的）。[如果改了資料夾名稱，記得同步 pyproject.toml 的 coverage 和 mutmut 設定，並先問使用者]
 - `tools/report.py`：中文報表；`tools/spec_mutation.py`：規格變異測試；`tools/eol_check.py`：換行檢查；
   `.github/workflows/ci.yml`：自動關卡
+- `tools/security.py`：把資安工具的結果整理成白話；`security-accept.toml`：暫時接受的漏洞；
+  `.github/workflows/security-weekly.yml`：每週資安檢查；`.githooks/pre-commit`：提交前檢查金鑰（選用）
 - `.gitattributes`：換行一律 LF（Windows 批次檔 .bat、.cmd 用 CRLF），換行檢查會確認它在

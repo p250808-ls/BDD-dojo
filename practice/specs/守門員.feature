@@ -37,6 +37,29 @@
       | echo "[run]" > practice/.coveragerc       |
       | cp /tmp/x.py practice/tests/conftest.py   |
 
+  場景大綱: 新增或修改資安檢查的設定檔，要先問人
+    當 AI 要寫入「<檔案>」
+    那麼 守門員要求確認
+
+    例子:
+      | 檔案                       |
+      | practice/tools/security.py |
+      | security-accept.toml       |
+      | .githooks/pre-commit       |
+      | .gitleaks.toml             |
+      | .gitleaksignore            |
+      | zizmor.yml                 |
+
+  場景大綱: 用指令改資安檢查的設定檔，也要先問人
+    當 AI 要執行指令「<指令>」
+    那麼 守門員要求確認
+
+    例子:
+      | 指令                                    |
+      | echo "x" > security-accept.toml         |
+      | rm .githooks/pre-commit                 |
+      | cp /tmp/x.py practice/tools/security.py |
+
   場景大綱: 守門員看不懂收到的資料時，先問人
     當 守門員收到「<資料>」
     那麼 守門員要求確認

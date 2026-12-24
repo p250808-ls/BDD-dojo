@@ -13,6 +13,11 @@ dev = [
     "ruff>=0.8",            # 靜態檢查
 ]
 mutation = ["mutmut>=3"]    # 變異測試
+security = [
+    "bandit>=1.8",          # 找程式裡的資安寫法問題
+    "pip-audit>=2.7",       # 找套件的已知漏洞
+    "zizmor>=1.5",          # 檢查 .github/workflows/ 的自動化設定
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

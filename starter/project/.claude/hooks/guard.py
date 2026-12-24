@@ -33,14 +33,17 @@ from pathlib import Path
 # ---- 哪些檔案是規格或關卡（路徑一律先轉小寫、反斜線換成 /）----
 SPEC = re.compile(r"(\.feature$|(^|/)ux/.+\.json$)")
 TEST_CONFIG = r"\.coveragerc|\.?pytest\.ini|setup\.cfg|tox\.ini|conftest\.py"
+# 資安檢查的設定檔：提交前的檢查、整理結果的程式、暫時接受清單、各工具的排除設定
+SECURITY_CONFIG = (r"\.githooks/|tools/security\.py$|security-accept\.toml$|\.gitleaks\.toml$|\.gitleaksignore$|"
+                   r"zizmor\.ya?ml$")
 GATES = re.compile(
     r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|tools/spec_mutation\.py$|"
-    r"tools/eol_check\.py$|claude\.md$|(" + TEST_CONFIG + r")$)"
+    r"tools/eol_check\.py$|claude\.md$|" + SECURITY_CONFIG + r"|(" + TEST_CONFIG + r")$)"
 )
 # 指令裡提到這些字，就當成「可能動到規格或關卡」
 MENTION = re.compile(
     r"\.feature|ux/|\.github|\.claude|pyproject\.toml|report\.py|spec_mutation\.py|eol_check\.py|guard\.py|"
-    r"settings(\.local)?\.json|claude\.md|"
+    r"settings(\.local)?\.json|claude\.md|\.githooks|security\.py|security-accept|\.gitleaks|zizmor\.ya?ml|"
     + TEST_CONFIG
 )
 

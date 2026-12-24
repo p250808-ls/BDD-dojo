@@ -1,0 +1,55 @@
+# 每週資安檢查：就算沒人改程式也檢查。套件可能在這週被公布新漏洞，暫時接受的漏洞也可能到期。
+# 沒通過時 GitHub 會寄信通知。不使用任何 GitHub Secrets；action 一律固定到完整的 commit SHA。
+name: security-weekly
+on:
+  schedule:
+    - cron: "0 1 * * 1"             # 每週一 01:00 UTC（台灣時間早上 9 點）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  weekly:
+    name: 每週資安檢查
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: 金鑰外流（gitleaks，全部提交歷史）
+        continue-on-error: true
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git . --redact --no-banner --log-opts="--all" \
+            --report-format json --report-path "$RUNNER_TEMP/gitleaks.json"
+
+      - name: 套件漏洞（pip-audit：uv.lock；有 requirements.txt 也一起查）
+        continue-on-error: true
+        run: |
+          uv export --all-groups --no-hashes --no-emit-project --format requirements-txt --quiet -o "$RUNNER_TEMP/project.txt"
+          if [ -f requirements.txt ]; then uv pip compile requirements.txt --quiet -o "$RUNNER_TEMP/requirements.txt"; fi
+          for name in project requirements; do
+            if [ -f "$RUNNER_TEMP/$name.txt" ]; then
+              uv run --only-group security pip-audit -r "$RUNNER_TEMP/$name.txt" --no-deps --disable-pip \
+                -f json -o "$RUNNER_TEMP/pip-audit-$name.json" || true
+            fi
+          done
+
+      - name: 整理結果（白話、不印出金鑰）；有問題或沒跑完就擋下
+        shell: bash                 # 有 pipefail：左邊沒通過時，這一步也算沒通過
+        run: >
+          uv run --no-project python tools/security.py --out security.json
+          --gitleaks "$RUNNER_TEMP/gitleaks.json" --env
+          --pip-audit "專案套件=$RUNNER_TEMP/pip-audit-project.json"
+          ${{ hashFiles('requirements.txt') != '' && '--pip-audit "requirements.txt=$RUNNER_TEMP/pip-audit-requirements.json"' || '' }}
+          --accept security-accept.toml
+          | tee -a "$GITHUB_STEP_SUMMARY"

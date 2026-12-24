@@ -40,9 +40,11 @@ from pathlib import Path
 # ---- 哪些檔案是規格或關卡：和守門員（.claude/hooks/guard.py）一模一樣，路徑先轉小寫、反斜線換成 / ----
 SPEC = re.compile(r"(\.feature$|(^|/)ux/.+\.json$)")
 TEST_CONFIG = r"\.coveragerc|\.?pytest\.ini|setup\.cfg|tox\.ini|conftest\.py"
+SECURITY_CONFIG = (r"\.githooks/|tools/security\.py$|security-accept\.toml$|\.gitleaks\.toml$|\.gitleaksignore$|"
+                   r"zizmor\.ya?ml$")
 GATES = re.compile(
     r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|tools/spec_mutation\.py$|"
-    r"tools/eol_check\.py$|claude\.md$|(" + TEST_CONFIG + r")$)"
+    r"tools/eol_check\.py$|claude\.md$|" + SECURITY_CONFIG + r"|(" + TEST_CONFIG + r")$)"
 )
 
 
@@ -220,8 +222,10 @@ def junit_skipped(path: str | None) -> list[str]:
     """被跳過的測試名稱（去掉開頭的 test_）。跳過的場景不會出現在 cucumber 結果裡，只有這裡看得到。"""
     if not path:
         return []
+    # bandit B314 誤報（使用者同意只排除這一行）：讀的是同一次檢查裡 pytest 剛產生的 report.xml，不是外面來的檔案
     return [re.sub(r"^test_", "", case.get("name", ""))
-            for case in ET.parse(path).getroot().iter("testcase") if case.find("skipped") is not None]
+            for case in ET.parse(path).getroot().iter("testcase")  # nosec B314
+            if case.find("skipped") is not None]
 
 
 def junit_failures(path: str | None) -> dict[str, str]:
@@ -229,7 +233,8 @@ def junit_failures(path: str | None) -> dict[str, str]:
     if not path:
         return {}
     failures = {}
-    for case in ET.parse(path).getroot().iter("testcase"):
+    # bandit B314 誤報（使用者同意只排除這一行）：讀的是同一次檢查裡 pytest 剛產生的 report.xml，不是外面來的檔案
+    for case in ET.parse(path).getroot().iter("testcase"):  # nosec B314
         for tag in ("failure", "error"):
             node = case.find(tag)
             if node is not None:
@@ -275,6 +280,8 @@ def build(
     steps: tuple[list[str], list[str]] = ([], []),
     spec_mutation: dict | None = None,
     spec_mutation_missing: bool = False,
+    security: dict | None = None,
+    security_missing: bool = False,
 ) -> tuple[str, bool]:
     skipped = skipped or []
     changed_specs = [p for p in changed if kind(p) == "規格"]
@@ -399,10 +406,26 @@ def build(
         guard_lines.append(f"| {'✅' if ok else '❌'} 覆蓋率 | 有 {shown:g}% 的程式被測試跑到"
                            + ("" if ok else f"（門檻 {fail_under:g}%）：沒跑到的程式碼沒人把關") + " |")
 
+    # 資安檢查（tools/security.py 的結果）：沒有結果、或任何一項沒通過、沒跑完，都不能合併
+    security_text: list[str] = []
+    waiting = False
+    if security_missing:
+        guards_ok = False
+        security_text = ["### ❌ 資安檢查沒有跑完", "",
+                         "沒有產生資安檢查的結果：不知道有沒有金鑰外流、漏洞或危險寫法，算沒通過。", ""]
+    elif security is not None:
+        checks = security.get("checks", [])
+        if not checks or any(c.get("status") not in ("passed", "not_started") for c in checks):
+            guards_ok = False
+        waiting = any(c.get("status") == "not_started" for c in checks)
+        security_text = [_security_render(checks), ""]
+
     nothing_ran = passed_total + failed_total == 0
     all_ok = failed_total == 0 and guards_ok and not skipped and not nothing_ran and not others
     if all_ok:
         verdict = "✅ **這一關全部通過。** 還要等 GitHub 上其他的檢查也全綠（例如 E2E），才可以合併、上線。"
+        if waiting:
+            verdict += "\n\n⏸️ 下面標「尚未開始」的項目還沒有檢查，**不是通過**。"
     else:
         verdict = "❌ **有問題，不能合併，也不會上線。** 把下面的內容貼給 AI，請它修正。"
     out += [f"## {title}", "", verdict, "",
@@ -451,7 +474,16 @@ def build(
     if guard_lines:
         out += ["### 防止「改 A 壞 B」的自動檢查", "", "| 檢查 | 結果 |", "|---|---|", *guard_lines, ""]
     out += spec_lines
+    out += security_text
     return "\n".join(out), all_ok
+
+
+def _security_render(checks: list[dict]) -> str:
+    """資安結果的白話表格：和 tools/security.py 印出來的一模一樣（共用同一段程式）。"""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from security import render  # noqa: PLC0415 — 只有給了 --security 才需要
+
+    return render(checks)
 
 
 def read_fail_under(pyproject: str) -> float:
@@ -474,6 +506,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--changed", nargs="*", default=[])
     ap.add_argument("--base")
     ap.add_argument("--spec-mutation")
+    ap.add_argument("--security", help="tools/security.py 的結果；有指定、檔案卻不在或看不懂，就是沒跑完，不能合併")
     ap.add_argument("--title", default="測試報表")
     # 以下是 CI 和本機共用的選項（以前寫在 CI 的 bash 裡，現在改由報表自己做，Windows 和 Linux 都一樣）
     ap.add_argument("--changed-since", help="跟這個版本比，這次改到的所有檔案都交給報表（版本不存在就當沒改）")
@@ -506,6 +539,12 @@ def main(argv: list[str] | None = None) -> int:
     spec = None
     if args.spec_mutation and not spec_missing:
         spec = json.loads(Path(args.spec_mutation).read_text(encoding="utf-8"))
+    security = None
+    if args.security and Path(args.security).is_file():
+        try:
+            security = json.loads(Path(args.security).read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            security = None
     coverage = args.coverage
     if args.coverage_json:
         coverage = json.loads(Path(args.coverage_json).read_text(encoding="utf-8"))["totals"]["percent_covered"]
@@ -513,7 +552,8 @@ def main(argv: list[str] | None = None) -> int:
                      skipped=junit_skipped(args.junit), mutation_missing=mutation_missing,
                      fail_under=read_fail_under(args.pyproject),
                      steps=step_changes(changed, args.base) if args.base else ([], []),
-                     spec_mutation=spec, spec_mutation_missing=spec_missing)
+                     spec_mutation=spec, spec_mutation_missing=spec_missing,
+                     security=security, security_missing=bool(args.security) and security is None)
 
     print(text)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
