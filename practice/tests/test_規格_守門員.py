@@ -81,8 +81,12 @@ def _claude_bash() -> str:
         return shutil.which("bash")
     if os.environ.get("CLAUDE_CODE_GIT_BASH_PATH"):
         return os.environ["CLAUDE_CODE_GIT_BASH_PATH"]
-    git = Path(shutil.which("git")).resolve()           # …\Git\cmd\git.exe 或 …\Git\bin\git.exe
-    return str(next(p for p in (git.parent.parent / "bin" / "bash.exe", git.parent / "bash.exe") if p.is_file()))
+    # 不看先找到哪個 git.exe（可能是 Git\cmd、Git\ucrt64\bin 或 scoop 的捷徑），直接問 git 裝在哪裡：
+    # 回答是 …\Git\mingw64（或 ucrt64）\libexec\git-core，往上三層就是 Git 的資料夾
+    exec_path = subprocess.run(["git", "--exec-path"], capture_output=True, text=True, encoding="utf-8",
+                               check=True).stdout.strip()
+    root = Path(exec_path).parents[2]
+    return str(next(p for p in (root / "bin" / "bash.exe", root / "usr" / "bin" / "bash.exe") if p.is_file()))
 
 
 @when(parsers.re(r"照「(?P<settings>.+)」的設定，AI 要寫入「(?P<path>.+)」"))
