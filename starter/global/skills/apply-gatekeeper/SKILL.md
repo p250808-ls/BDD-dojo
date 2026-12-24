@@ -1,6 +1,6 @@
 ---
 name: apply-gatekeeper
-description: 幫目前的專案套上「AI 開發守門員」起手包：中文規格直接執行、規格鎖、自動關卡與中文報表。使用者說「套上守門員」「套用守門員」「apply gatekeeper」或要替新專案加上規格與自動檢查時使用。
+description: 幫目前的專案套上「AI 開發守門員」起手包：中文規格直接執行、規格鎖、自動關卡與中文報表。使用者說「套上守門員」、「套用守門員」、「apply gatekeeper」，或要替新專案加上規格與自動檢查時使用。
 ---
 
 # 套上 AI 開發守門員
@@ -9,34 +9,45 @@ description: 幫目前的專案套上「AI 開發守門員」起手包：中文�
 
 ## 步驟
 
-1. **確認目前位置**：目前資料夾要是一個 git repo。不是的話，先問使用者要不要 `git init`。
-2. **檢查會不會蓋到東西**：下列檔案或資料夾如果已經存在，先列給使用者看，問他要「保留原本的」「換成起手包的」還是「合併」，**不要直接覆蓋**：
-   `CLAUDE.md`、`.claude/`、`.github/workflows/ci.yml`、`pyproject.toml`、`.gitignore`、`.gitattributes`、`specs/`、`tests/`、`app/`、`tools/report.py`、`tools/spec_mutation.py`、`tools/eol_check.py`、`ux/`
-3. **下載起手包**：在暫存資料夾執行
-   `git clone --depth 1 https://github.com/p250808-ls/BDD-dojo`，起手包在其中的 `starter/project/`。
-4. **複製到專案**：照第 2 步使用者的決定，把 `starter/project/` 裡的檔案（含 `.claude/`、`.github/`、`.gitignore`、`.gitattributes` 這些點開頭的）複製到專案根目錄。
-5. **專案不是 Python 時**：只複製 `CLAUDE.md`、`.claude/`（規格鎖與守門員）和 `specs/` 的寫法；用白話告訴使用者，自動關卡和中文報表需要依專案語言另外接，問他要不要現在做。
-6. **改專案名稱**：請使用者用一兩句話說明專案在做什麼，填進 `CLAUDE.md` 的 [ ] 處（改這個檔案會跳確認視窗，這是正常的）。
-7. **問要不要套用 PII Guard**（送給 AI 之前先遮個資）：先讀第 3 步下載的 `starter/optional/PII-Guard.md`，再問使用者：
+1. **確認環境**：執行 `git --version` 和 `uv --version`。守門員每個動作都靠 uv 執行，沒有 uv 會擋下所有修改；下載起手包要用 git。
+   缺了就停下來，把缺什麼、安裝指令和來源列給使用者，**使用者同意才裝，不要自己裝**：
+
+   | 程式 | 安裝指令（Windows，來源是微軟官方的 winget） | Mac、Linux |
+   |---|---|---|
+   | uv | `winget install --id astral-sh.uv -e --source winget` | 官方安裝說明 https://docs.astral.sh/uv/getting-started/installation/ |
+   | git | `winget install --id Git.Git -e --source winget` | 官方安裝說明 https://git-scm.com/downloads |
+
+   裝好後請使用者關掉再重開終端機和 Claude Code，再檢查一次。
+   Python 套件不用在這裡裝：第 7 步跑檢查時，uv 只從 PyPI 下載，照 `uv.lock` 記的指紋核對（`uv sync --locked`），對不上就停下來、不會裝。
+   複製到專案以後，`tools/check_env.py` 是同一份檢查，換電腦時可以跑 `python tools/check_env.py` 再檢查一次。
+   接著確認目前資料夾是 git repo，不是的話先問使用者要不要 `git init`。
+   完成：`git --version` 和 `uv --version` 都有版本號，目前資料夾是 git repo。
+2. **下載起手包**：在暫存資料夾執行 `git clone --depth 1 https://github.com/p250808-ls/BDD-dojo`，起手包在 `starter/project/`。失敗就停下來告訴使用者。完成：`starter/project/` 存在。
+3. **檢查會不會蓋到東西**：拿 `starter/project/` 裡的每個檔案（含點開頭的，例如 `.gitattributes`；也包含 `tools/eol_check.py`、`tools/check_env.py`）和專案比對，已經存在的列給使用者，每一個都問他要「保留原本的」「換成起手包的」還是「合併」，不要直接覆蓋。完成：每個重複的檔案都有使用者的決定。
+4. **複製到專案**：專案裡有 `.py`、`pyproject.toml`、`requirements.txt`，或是全新的空資料夾，就算 Python 專案。
+   - Python 專案：照第 3 步的決定，複製 `starter/project/` 的全部檔案（含 `.claude/`、`.github/`、`.gitignore`、`.gitattributes` 這些點開頭的）。
+     `.gitattributes` 讓換行在每台電腦都一樣，`tools/eol_check.py` 會檢查它。
+   - 不是 Python：只複製 `CLAUDE.md` 和 `.claude/`（規格鎖與守門員）；`specs/` 不複製，照它的寫法替這個專案寫規格。
+     用白話告訴使用者原因：起手包的範例規格和步驟是給 Python 專案用的，直接複製到別種專案跑不起來，所以只參考寫法、替這個專案重新寫。
+     也告訴他：自動關卡和中文報表要依專案語言另外接，問他要不要現在做。
+   完成：列出複製了哪些檔案。
+5. **填專案說明**：請使用者用一兩句話說明專案在做什麼，填進 `CLAUDE.md` 的 [ ] 處（改這個檔案會跳確認視窗，這是正常的）。完成：`CLAUDE.md` 裡沒有剩下 [ ]。
+6. **問要不要套用 PII Guard**（送給 AI 之前先遮個資）：先讀第 2 步下載的 `starter/optional/PII-Guard.md`，再問使用者：
    「這個專案的程式會不會把文字送給 Claude 或 OpenAI？內容可能有姓名、身分證、電話、地址或生日嗎？」
    依文件的表格給建議，由使用者選「要」「不用」「還不確定」，**不要自己決定**。同時告訴他：目前是訓練用、只能用假個資，也不保證全部抓到。
    - 要：照文件的「給 AI 的套用步驟」做。
    - 不用：不加任何東西。
    - 還不確定：在專案 `CLAUDE.md` 記一句「PII Guard 還沒決定；第一次寫呼叫 AI 的程式之前，先問使用者」。
-8. **跑一次確認會動**（需要先裝 uv）：
-   ```bash
-   uv run --group dev pytest --cov --cov-report=json:coverage.json --cucumberjson=report.json --junitxml=report.xml
-   uv run --group dev python tools/spec_mutation.py --out spec-mutation.json
-   uv run --no-project python tools/report.py report.json --junit report.xml --coverage-json coverage.json \
-       --spec-mutation spec-mutation.json
-   ```
-   把中文報表貼給使用者，應該是全綠（範例規格「成績等第」15 個檢查；規格預期值每一個改掉都抓到）。
+   完成：使用者選了「要」「不用」或「還不確定」，而且照他的選擇做完。
+7. **跑一次確認會動**（Python 專案）：照專案 `CLAUDE.md`〈指令〉跑測試、規格變異測試、中文報表和換行檢查（`tools/eol_check.py`），把報表貼給使用者。範例規格「成績等第」應該 15 個檢查全綠，規格預期值每一個改掉都抓得到，換行檢查通過。不是全綠就停下來說明原因，不可以改規格或關卡讓它變綠。完成：使用者看到報表。
+8. **刪掉暫存的 clone**。完成：暫存資料夾已經不在。
 9. **說明接下來**：
    - 範例 `specs/成績等第.feature` 和 `app/grade.py` 只是示範，可以請 AI 換成真正的功能。
-   - 有畫面的功能，先到 https://p250808-ls.github.io/BDD-dojo/ux.html 用設計工作台畫好畫面，把下載的 `設計.json` 放到 `ux/`、`畫面.feature` 放到 `specs/`。
+   - 有畫面的功能，照 `ux/README.md` 到設計工作台畫好畫面；沒有 `ux/README.md` 的專案，直接給設計工作台網址 https://p250808-ls.github.io/BDD-dojo/ux.html。
+     畫好後，把下載的 `設計.json` 放到 `ux/`、`畫面.feature` 放到 `specs/`。
    - 推上 GitHub 後，到 Settings → Rules → Rulesets 替 `main` 開分支保護（這一步要使用者自己按）：Active、目標 default branch，
      勾 Restrict deletions、Block force pushes、Require a pull request（Required approvals 設 0）、Require status checks
      （用 Add checks 打字搜尋，加入 CI 每個工作的名稱）。私人 repo 要 GitHub Pro 才能用；免費的私人 repo 只能靠一律開 PR。
    - 守門員要在 Claude Code 從專案根目錄開啟時才會生效。
 
-刪掉暫存的 clone。不要 commit `report.json`、`report.xml`、`mutants/`、`spec-mutation.json`、`spec-mutants/` 這些產生出來的檔案（`.gitignore` 已經排除）。
+不要 commit `report.json`、`report.xml`、`mutants/`、`spec-mutation.json`、`spec-mutants/` 這些產生出來的檔案（`.gitignore` 已經排除）。
