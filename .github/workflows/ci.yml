@@ -228,20 +228,85 @@ jobs:
         if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
 
-  smoke:
-    name: 上線後冒煙測試
-    needs: deploy
+  # 同一份網站也放到 Cloudflare Pages（免費的 pages.dev 網址）。跟上面一樣，全部檢查通過、而且是 main 才會跑。
+  # 金鑰只放在 GitHub Secrets：CLOUDFLARE_API_TOKEN（權限只給 Cloudflare Pages 的 Edit）、CLOUDFLARE_ACCOUNT_ID。
+  deploy_cloudflare:
+    name: 部署到 Cloudflare（只有全部通過才會跑）
+    needs: [check, e2e, starter]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      url: ${{ steps.upload.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: upload
+        name: 上傳到 Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: python
+        run: |
+          import json
+          import os
+          import subprocess
+          import sys
+          import urllib.error
+          import urllib.request
+
+          PROJECT = "bdd-dojo"
+          token, account = os.environ["CLOUDFLARE_API_TOKEN"], os.environ["CLOUDFLARE_ACCOUNT_ID"]
+          if not token or not account:
+              sys.exit("❌ 還沒在 GitHub Secrets 設定 CLOUDFLARE_API_TOKEN 和 CLOUDFLARE_ACCOUNT_ID")
+          api = f"https://api.cloudflare.com/client/v4/accounts/{account}/pages/projects"
+
+
+          def call(url: str, body: dict | None = None) -> dict:
+              data = json.dumps(body).encode("utf-8") if body else None
+              req = urllib.request.Request(url, data=data, method="POST" if body else "GET",
+                                           headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return json.loads(r.read().decode("utf-8"))["result"]
+
+
+          try:                                   # 第一次部署時，Cloudflare 上還沒有這個網站專案：先建立
+              project = call(f"{api}/{PROJECT}")
+          except urllib.error.HTTPError as e:
+              if e.code != 404:
+                  raise
+              project = call(api, {"name": PROJECT, "production_branch": "main"})
+          subprocess.run(["npx", "--yes", "wrangler@4", "pages", "deploy", "site", "--project-name", PROJECT,
+                          "--branch", "main", "--commit-dirty=true"], check=True)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"url=https://{project['subdomain']}/\n")
+
+  smoke:
+    name: ${{ matrix.site == 'cloudflare' && '上線後冒煙測試（Cloudflare）' || '上線後冒煙測試' }}
+    needs: [deploy, deploy_cloudflare]
+    # 一邊部署失敗，另一邊照樣檢查；部署失敗的那一邊網址是空的，會在下面亮紅燈
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [github, cloudflare]
     steps:
       - name: 每一頁都打得開
         env:
-          URL: ${{ needs.deploy.outputs.url }}
+          URL: ${{ matrix.site == 'cloudflare' && needs.deploy_cloudflare.outputs.url || needs.deploy.outputs.url }}
         shell: python
         run: |
           import os
           import sys
           import time
           import urllib.request
+
+          if not os.environ["URL"]:
+              sys.exit("❌ 這個網站這次沒有部署成功，請看上面的部署工作")
 
           PAGES = ["intro.html", "deck/index.html", "index.html", "ux.html", "stage1.html", "stage2.html", "stage3.html",
                    "stage4.html", "rules.html", "review.html", "security.html", "protect.html", "practice.html", "claude.html"]
