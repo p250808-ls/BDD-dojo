@@ -25,7 +25,8 @@ _spec.loader.exec_module(report)
 def run():
     return {"passed": [], "skipped": [], "unit_failed": [], "collect_errors": [], "mutation": None,
             "mutation_missing": False, "fail_under": None, "covered": None, "changed": [],
-            "base": {}, "head": {}, "spec": None, "spec_missing": False}
+            "base": {}, "head": {}, "spec": None, "spec_missing": False,
+            "security": None, "security_missing": False}
 
 
 @given(parsers.re(r"跑了 (?P<n>\d+) 個場景，全部通過"))
@@ -220,6 +221,18 @@ def _mutation_missing(run):
     run["mutation_missing"] = True
 
 
+@given(parsers.re(r"資安檢查的「(?P<name>.+)」這一項是「(?P<status>通過|沒通過|沒跑完|尚未開始)」"))
+def _security(run, name, status):
+    codes = {"通過": "passed", "沒通過": "failed", "沒跑完": "incomplete", "尚未開始": "not_started"}
+    run["security"] = {"checks": [{"name": name, "tool": "示範工具", "status": codes[status], "summary": "示範",
+                                   "findings": [], "notes": []}]}
+
+
+@given("資安檢查中途出錯，沒有產生結果")
+def _security_missing(run):
+    run["security_missing"] = True
+
+
 def _repo_root() -> Path:
     for folder in Path(__file__).resolve().parents:
         if (folder / "CLAUDE.md").is_file() and (folder / "starter").is_dir():
@@ -341,6 +354,11 @@ def _make_report(run, tmp_path, capsys, monkeypatch):
         if run["spec"] is not None:
             spec.write_text(json.dumps(run["spec"], ensure_ascii=False), encoding="utf-8")
         args += ["--spec-mutation", str(spec)]
+    if run["security"] is not None or run["security_missing"]:
+        security = tmp_path / "security.json"
+        if run["security"] is not None:
+            security.write_text(json.dumps(run["security"], ensure_ascii=False), encoding="utf-8")
+        args += ["--security", str(security)]
     if run["covered"] is None:
         args += ["--coverage", "100"]
     else:   # 照 CI 的用法：pytest 產生的 coverage.json，門檻寫在 pyproject.toml
@@ -425,4 +443,3 @@ def _same_section_pattern(run, item):
 @then(parsers.re(r"同一段列出受影響的規格「(?P<path>[^」]+)」的「(?P<line>.+)」"))
 def _same_section_spec(run, path, line):
     assert any(path in row and line in row for row in run["section"]), run["text"]
-

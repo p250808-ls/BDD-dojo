@@ -118,10 +118,11 @@
     <tbody>
       <tr><td><code>starter/global/CLAUDE.md</code></td><td>你電腦的 <code>~/.claude/CLAUDE.md</code>（只放一次）</td></tr>
       <tr><td><code>starter/global/skills/apply-gatekeeper/</code></td><td>你電腦的 <code>~/.claude/skills/apply-gatekeeper/</code>（只放一次）</td></tr>
-      <tr><td><code>starter/project/</code> 裡的所有檔案</td><td>每個新專案的根目錄：專案 CLAUDE.md、設定、守門員、自動關卡、中文報表、範例規格</td></tr>
+      <tr><td><code>starter/project/</code> 裡的所有檔案</td><td>每個新專案的根目錄：專案 CLAUDE.md、設定、守門員、自動關卡、資安檢查、中文報表、範例規格</td></tr>
       <tr><td><code>starter/optional/PII-Guard.md</code></td><td>選配，不用自己放：程式會把個資送給 AI 時才需要，套用時會問你</td></tr>
     </tbody>
   </table>
+  <p>起手包的<strong>資安檢查</strong>會在每次開 PR 和每週，自動找金鑰外流、危險的 Python 寫法、套件漏洞和自動化設定的問題，結果寫進中文報表；有問題或沒檢查完，就不能合併。它還不會檢查網頁，專案有網頁時報表會寫「尚未開始」。</p>
   <p><strong>第一次：把全域的東西裝到你的電腦。</strong>在 Claude Code 說：</p>
   <div class="code"><span class="label">給 Claude Code 的指令</span><pre>請從 https://github.com/p250808-ls/BDD-dojo 的 starter/global 安裝到我的電腦：
 - CLAUDE.md 放到 ~/.claude/CLAUDE.md。如果我已經有這個檔案，先給我看兩邊的差別，問我要怎麼合併，不要直接覆蓋。

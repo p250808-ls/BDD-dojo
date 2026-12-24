@@ -5,6 +5,7 @@
 import importlib.util
 import re
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -258,3 +259,22 @@ def _own_gitignore(folder, name, tmp_path):
     # core.excludesFile 設成空的：不看這台電腦個人的忽略清單
     done = subprocess.run(["git", "-c", "core.excludesFile=", "check-ignore", "--no-index", "-q", name], cwd=tmp_path)
     assert done.returncode == 0, f"{folder}/.gitignore 沒有寫到 {name}"
+
+
+@then(parsers.re(r"「(?P<ci>.+)」有跑資安檢查，並把結果交給報表"))
+def _ci_security(ci):
+    """每一項都要交給整理程式；整理的結果一定交給報表，不可以加條件（結果不在時報表才會寫「沒有跑完」並擋下）。"""
+    steps = _ci_steps(ci)
+    summary = next((s for s in steps if "tools/security.py --out security.json" in s), "")
+    missing = [o for o in ("--gitleaks", "--env", "--bandit", "--pip-audit", "--accept", "--zizmor", "--web")
+               if not re.search(rf"\s{o}(\s|$)", summary)]
+    assert not missing, f"{ci} 的資安檢查少了：{missing}"
+    report = next((s for s in steps if "tools/report.py" in s), "")
+    plain = re.sub(r"\$\{\{.*?\}\}", "", report)      # 拿掉 ${{ … }}：條件式裡的選項不算「一定交給報表」
+    assert re.search(r"\s--security security\.json(\s|$)", plain), f"{ci} 的報表沒有一定拿到資安檢查的結果"
+
+
+@then(parsers.re(r"「(?P<path>.+)」一開始暫時接受 (?P<n>\d+) 個漏洞"))
+def _accept_empty(path, n):
+    listed = tomllib.loads((ROOT / path).read_text(encoding="utf-8")).get("accept", [])
+    assert str(sum(len(e["ids"]) for e in listed)) == n, listed
