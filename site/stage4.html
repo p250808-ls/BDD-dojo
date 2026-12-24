@@ -29,7 +29,7 @@
       <span style="background:var(--accent-soft);color:var(--accent)">E2E（Windows）</span>
       <span style="background:var(--accent-soft);color:var(--accent)">起手包本身也要能跑（Windows）</span>
     </span><span class="arrow">→</span>
-    <span style="background:var(--green-soft);color:var(--green)">部署</span><span class="arrow">→</span>
+    <span style="background:var(--green-soft);color:var(--green)">部署（GitHub Pages 和 Cloudflare）</span><span class="arrow">→</span>
     <span style="background:var(--green-soft);color:var(--green)">上線後冒煙測試</span>
   </div>
   <p>六個檢查是同時跑的，名稱跟 GitHub 的 Actions 頁面上看到的一樣：同樣的檢查在 Linux 和 Windows 各跑一次，兩種電腦都不會壞（變異測試只在 Linux 跑，因為它不支援 Windows）。<strong>六個都綠了才會部署</strong>；任何一個紅了，後面就不會跑。紅燈的版本不會出現在網站上。</p>
@@ -44,7 +44,7 @@
   <div class="tip"><p><strong>只挑 3–5 條最重要的流程。</strong>E2E 慢，而且畫面一改就容易壞。規則的細節交給前面的規格，E2E 只保護「這條路斷了就完蛋」的流程，例如登入、送出表單、付款。</p></div>
 
   <h2 id="smoke">上線後冒煙測試</h2>
-  <p>部署完成後，自動流程會再打開正式網址，確認每一頁都打得開。上線環境和測試環境總有一點不同（網址、設定、快取），這一步抓的是「測試都過了，但上線後打不開」這種事。</p>
+  <p>同一份網站會放到兩個地方：GitHub Pages 和 Cloudflare Pages。部署完成後，自動流程會分別打開兩邊的正式網址，確認每一頁都打得開。上線環境和測試環境總有一點不同（網址、設定、快取），這一步抓的是「測試都過了，但上線後打不開」這種事。</p>
 
   <h2 id="rollback">出事怎麼辦：退回上一版</h2>
   <p>如果冒煙測試紅了，或使用者回報問題，對 AI 說：</p>
