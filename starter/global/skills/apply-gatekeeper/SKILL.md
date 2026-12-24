@@ -23,7 +23,7 @@ description: 幫目前的專案套上「AI 開發守門員」起手包：中文�
    接著確認目前資料夾是 git repo，不是的話先問使用者要不要 `git init`。
    完成：`git --version` 和 `uv --version` 都有版本號，目前資料夾是 git repo。
 2. **下載起手包**：在暫存資料夾執行 `git clone --depth 1 https://github.com/p250808-ls/BDD-dojo`，起手包在 `starter/project/`。失敗就停下來告訴使用者。完成：`starter/project/` 存在。
-3. **檢查會不會蓋到東西**：拿 `starter/project/` 裡的每個檔案（含點開頭的，例如 `.gitattributes`；也包含 `tools/eol_check.py`、`tools/check_env.py`）和專案比對，已經存在的列給使用者，每一個都問他要「保留原本的」「換成起手包的」還是「合併」，不要直接覆蓋。完成：每個重複的檔案都有使用者的決定。
+3. **檢查會不會蓋到東西**：拿 `starter/project/` 裡的每個檔案（含點開頭的，例如 `.gitattributes`；也包含 `tools/eol_check.py`、`tools/check_env.py`）和專案比對，已經存在的列給使用者，每一個都問他要「保留原本的」「換成起手包的」還是「合併」，不要直接覆蓋。專案原本就有審查員（`.claude/agents/` 裡的審查或審核員）時，建議「合併」：保留原本的專案重點，不要變成兩個審查員。完成：每個重複的檔案都有使用者的決定。
 4. **複製到專案**：專案裡有 `.py`、`pyproject.toml`、`requirements.txt`，或是全新的空資料夾，就算 Python 專案。
    - Python 專案：照第 3 步的決定，複製 `starter/project/` 的全部檔案（含 `.claude/`、`.github/`、`.gitignore`、`.gitattributes` 這些點開頭的）。
      `.gitattributes` 讓換行在每台電腦都一樣，`tools/eol_check.py` 會檢查它。
@@ -53,6 +53,8 @@ description: 幫目前的專案套上「AI 開發守門員」起手包：中文�
      勾 Restrict deletions、Block force pushes、Require a pull request（Required approvals 設 0）、Require status checks
      （用 Add checks 打字搜尋，加入 CI 每個工作的名稱，包含「資安檢查」）。私人 repo 要 GitHub Pro 才能用；免費的私人 repo 只能靠一律開 PR。
    - 資安檢查還沒有網頁檢查：專案有網頁檔時，中文報表會寫「尚未開始」，那不是通過，可以請 AI 接上。
+   - 開 PR 前，AI 會請審查員（`.claude/agents/reviewer.md`）檢查這次的改動，並用白話說明模組；也可以自己說「請用 reviewer 審查這次的改動」。
+     剛套用完要重開 Claude Code，才找得到審查員。
    - 守門員要在 Claude Code 從專案根目錄開啟時才會生效。
 
 不要 commit `report.json`、`report.xml`、`mutants/`、`spec-mutation.json`、`spec-mutants/` 這些產生出來的檔案（`.gitignore` 已經排除）。
