@@ -316,7 +316,9 @@ jobs:
           def opens(url: str) -> bool:
               for _ in range(6):            # 剛部署完可能還沒生效：最多試 6 次，每次等 10 秒
                   try:
-                      with urllib.request.urlopen(url, timeout=30) as r:
+                      # Cloudflare 會把預設的「Python-urllib」當成機器人擋掉（403）：換一個名稱自我介紹，檢查內容不變
+                      req = urllib.request.Request(url, headers={"User-Agent": "smoke-test/1.0"})
+                      with urllib.request.urlopen(req, timeout=30) as r:
                           if "AI 開發守門員" in r.read().decode("utf-8", "replace"):
                               return True
                   except Exception:
