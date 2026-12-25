@@ -2,7 +2,7 @@
 
 有畫面的功能，寫程式之前先設計使用體驗：
 
-1. 打開設計工作台：https://p250808-ls.github.io/BDD-dojo/ux.html
+1. 打開設計工作台：https://p250808-ls.github.io/BDD-dojo/ux.html（打不開時用同一份的 https://bdd-dojo.pages.dev/ux）
 2. 拖拉畫出畫面、五種狀態（正常、空的、載入中、錯誤、成功）和按鈕流程，直到「UX 檢查」沒有 ✗。
 3. 找 3～5 個人試用，依卡住的地方修改。
 4. 「下載設計檔」→ 存成這個資料夾的 `設計.json`；「下載畫面規格」→ 檢查修改後存成 `specs/畫面.feature`。

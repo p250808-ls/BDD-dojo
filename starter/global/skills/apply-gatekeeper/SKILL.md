@@ -47,7 +47,7 @@ description: 幫目前的專案套上「AI 開發守門員」起手包：中文�
 9. **刪掉暫存的 clone**。完成：暫存資料夾已經不在。
 10. **說明接下來**：
    - 範例 `specs/成績等第.feature` 和 `app/grade.py` 只是示範，可以請 AI 換成真正的功能。
-   - 有畫面的功能，照 `ux/README.md` 到設計工作台畫好畫面；沒有 `ux/README.md` 的專案，直接給設計工作台網址 https://p250808-ls.github.io/BDD-dojo/ux.html。
+   - 有畫面的功能，照 `ux/README.md` 到設計工作台畫好畫面；沒有 `ux/README.md` 的專案，直接給設計工作台網址 https://p250808-ls.github.io/BDD-dojo/ux.html（打不開時用同一份的 https://bdd-dojo.pages.dev/ux）。
      畫好後，把下載的 `設計.json` 放到 `ux/`、`畫面.feature` 放到 `specs/`。
    - 推上 GitHub 後，到 Settings → Rules → Rulesets 替 `main` 開分支保護（這一步要使用者自己按）：Active、目標 default branch，
      勾 Restrict deletions、Block force pushes、Require a pull request（Required approvals 設 0）、Require status checks
