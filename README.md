@@ -17,7 +17,9 @@
 
 ## 打開網站
 
-線上版：<https://p250808-ls.github.io/BDD-dojo/>（合併到 main、全部檢查通過後自動發佈）
+線上版（兩個網址內容一樣；合併到 main、全部檢查通過後自動發佈）：
+- GitHub Pages：<https://p250808-ls.github.io/BDD-dojo/>
+- Cloudflare Pages：<https://bdd-dojo.pages.dev/>
 
 本機開（網站是純 HTML／CSS／JS，不用安裝套件）：
 
