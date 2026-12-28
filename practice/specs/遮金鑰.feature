@@ -23,6 +23,10 @@
       | sid=FAKE0fake1FAKE2fake3              | sid=（已隱藏）             |
       | 密鑰：FAKE0fake1FAKE2fake3            | 密鑰：（已隱藏）           |
       | password=FAKE0fake1FAKE2fake3         | password=（已隱藏）        |
+      | AZURE_STORAGE_KEY=FAKE0fake1FAKE2fake3 | AZURE_STORAGE_KEY=（已隱藏） |
+      | DEPLOY_KEY_STAGING=FAKE0fake1FAKE2fake3 | DEPLOY_KEY_STAGING=（已隱藏） |
+      | Invalid API key FAKE0fake1FAKE2fake3  | Invalid API key （已隱藏） |
+      | password=correcthorsebattery          | password=（已隱藏）        |
 
   場景大綱: 普通句子一字不差
     當 整理錯誤訊息「<原文>」
@@ -37,6 +41,12 @@
       | API key: 必填                                 |
       | sort_key=created_at_2026                      |
       | assert {'KEY': 'Enter'} == {'KEY': 'Escape'} |
+      | password: required                            |
+      | api_key: required                             |
+      | SyntaxError: Unexpected token: identifier     |
+      | basic validation failed                       |
+      | Bearer authentication required                |
+      | PRIMARY_KEY=order_id_2026                     |
 
   場景大綱: 電腦上的路徑只留檔名
     當 整理錯誤訊息「<原文>」

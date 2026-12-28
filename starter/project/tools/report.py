@@ -23,7 +23,7 @@
   新增的句型列出來；改掉或刪掉已經存在的句型（包括它用到的共用程式被改了）特別標出來，
   並列出用到這個句型的規格句子。兩種都只標出來，不會擋下合併
 
-錯誤訊息都先經過 tools/clean_error.py（遮住金鑰、拿掉電腦上的資料夾位置），再截短、寫進報表。
+錯誤訊息、測試名稱和規格句子都先經過 tools/clean_error.py（遮住金鑰、拿掉電腦上的資料夾位置），再寫進報表。
 
 結果印在畫面上；在 GitHub Actions 裡會另外寫進該次執行的摘要頁。
 """
@@ -225,6 +225,12 @@ def explain(error: str) -> str:
     return f"結果和規格不一樣：{detail}" if detail else "結果和規格不一樣"
 
 
+def safe_name(name: str) -> str:
+    """印在報表上的名稱和句子：先遮住金鑰。只用來顯示，判斷通不通過一律用原本的名稱。"""
+    text = clean(name)
+    return text + "]" if name.endswith("]") and not text.endswith("]") else text      # 名稱[測試資料]：括號補回來
+
+
 def junit_skipped(path: str | None) -> list[str]:
     """被跳過的測試名稱（去掉開頭的 test_）。跳過的場景不會出現在 cucumber 結果裡，只有這裡看得到。"""
     if not path:
@@ -252,8 +258,8 @@ def junit_failures(path: str | None) -> dict[str, str]:
 def describe_other(name: str, error: str) -> str:
     """不屬於任何規格場景的錯誤：載入失敗的測試檔、單元測試……換成看得懂的一行。"""
     if "collection failure" in error:
-        return f"`{name.replace('.', '/')}.py`：測試檔載入失敗，裡面的測試一個都沒有跑"
-    return f"{re.sub(r'^test_', '', name)}：{explain(error)}"
+        return f"`{safe_name(name.replace('.', '/'))}.py`：測試檔載入失敗，裡面的測試一個都沒有跑"
+    return f"{safe_name(re.sub(r'^test_', '', name))}：{explain(error)}"
 
 
 def scenario_status(element: dict, junit_error: str | None) -> tuple[str, str, str]:
@@ -305,15 +311,16 @@ def build(
         for el in feature.get("elements", []):
             status, step, why = scenario_status(el, failures.get(el.get("id", "")))
             example = re.search(r"\[(.*)\]$", el.get("id", ""))
-            name = el["name"] + (f"（{example[1]}）" if example else "")
+            name = safe_name(el["name"]) + (f"（{safe_name(example[1])}）" if example else "")
             if status == "passed":
                 rows_ok.append(name)
             else:
-                rows_bad.append((name, step, why))
+                rows_bad.append((name, safe_name(step), why))
         passed_total += len(rows_ok)
         failed_total += len(rows_bad)
         mark = "✅" if not rows_bad else "❌"
-        part = [f"### {mark} 功能：{feature['name']}（{len(rows_ok)} / {len(rows_ok) + len(rows_bad)} 通過）",
+        part = [f"### {mark} 功能：{safe_name(feature['name'])}"
+                f"（{len(rows_ok)} / {len(rows_ok) + len(rows_bad)} 通過）",
                 f"規格檔：`{feature.get('uri', '')}`", ""]
         if rows_bad:
             part += ["| 沒通過的場景 | 卡在哪一句 | 原因 |", "|---|---|---|"]
@@ -448,7 +455,7 @@ def build(
     if skipped:
         out += [f"### ❌ 有 {len(skipped)} 個測試被跳過", "",
                 "被跳過的測試沒有真的檢查，不能算通過。跳過測試是削弱關卡，請 AI 說明原因、由你決定：", ""]
-        out += [f"- {n}" for n in skipped]
+        out += [f"- {safe_name(n)}" for n in skipped]
         out.append("")
 
     if changed_specs:

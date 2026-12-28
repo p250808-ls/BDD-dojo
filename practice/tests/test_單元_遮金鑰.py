@@ -254,6 +254,10 @@ LONG_TEXTS = {
     "個人資料夾黏在一起": "/home/amy",
     "KEY 和等號": "KEY=", "底線 KEY": "_KEY=", "API key": "API key: ", "key 接空格": "key   ",
     "數字接冒號": "tokens=1:", "密鑰": "密鑰：", "機器人網址": "/bot123456:", "通知網址": "/webhooks/123456/",
+    "儲存空間金鑰": "STORAGE_KEY=", "排序欄位接冒號": "sort_key:", "排序欄位和單字": "sort_key=ab_",
+    "KEY 接很多字": "_KEY_A", "KEY 接單字": "_key-ab-12", "API key 接空格": "API key ",
+    "說明字": "password: required ", "說明字黏在一起": "token:required",
+    "basic 接說明字": "basic validation ", "說明字和標點": "token:required..",
 }
 
 
@@ -406,3 +410,134 @@ def test_有引號的金鑰_中間有空格也整段遮住_後面的內容留著
 ])
 def test_更多普通句子一字不差(text):
     assert clean(text, NO_ENV) == text
+
+
+# ── KEY 前後接了別的字：名稱留著，值像亂碼就遮 ──
+
+RANDOM_VALUES = {"大小寫和數字": "FAKE0fake1FAKE2fake3", "十六進位": "0fa1ce2fa3ce4fa5ce6fa7ce",
+                 "分成幾段": "fa1ce000-0fa1-4ce2-8fa3-0ce4fa5ce6fa", "結尾是等號": "FAKE0fake1+FAKE2/fake3=="}
+
+
+@pytest.mark.parametrize("name", [
+    "AZURE_STORAGE_KEY", "STORAGE_KEY", "PRIMARY_KEY", "PUBLIC_KEY", "GROUP_KEY", "CACHE_KEY", "ORDER_KEY", "INDEX_KEY",
+    "SORT_KEY", "PARTITION_KEY", "FOREIGN_KEY", "UNIQUE_KEY", "ROW_KEY", "storage-key", "STORAGE_KEY_2",
+    "DEPLOY_KEY_STAGING", "DEPLOY_KEY_BACKUP", "DEPLOY_KEY_EU_WEST_1", "KEY_STAGING", "deploy-key-staging",
+    "STORAGE_KEY_BACKUP",
+])
+@pytest.mark.parametrize("value", RANDOM_VALUES.values(), ids=RANDOM_VALUES.keys())
+def test_KEY前後接別的字_值像亂碼就遮住(name, value):
+    for before, after in (("=", ""), (": ", ""), (" = ", ""), ("='", "'"), ('": "', '"'), ('\\": \\"', '\\"')):
+        assert clean(f"連線失敗 {name}{before}{value}{after} 請重試", NO_ENV) \
+            == f"連線失敗 {name}{before}{HIDDEN}{after} 請重試"
+
+
+@pytest.mark.parametrize("text", [
+    "PRIMARY_KEY=order_id_2026",
+    "assert {'primary_key': 'order_id_2026'} == {'primary_key': 'order_id_2027'}",
+    "partition_key: region-tw-2026-12",
+    "cache_key=user:12345:profile",
+    "group_key=createdAt2026",
+    "sort_key_name=created_at_2026",
+    "primary_key_column=order_item_id_2",
+    "找不到 DEPLOY_KEY_STAGING 這個環境變數",
+    "DEPLOY_KEY_STAGING: required",
+    "AZURE_STORAGE_KEY=None",
+])
+def test_看得出單字的名稱和說明會留著(text):
+    assert clean(text, NO_ENV) == text
+
+
+# ── 說明字留著，其他的值照樣遮 ──
+
+@pytest.mark.parametrize("text", [
+    "password: required",
+    "password: incorrect",
+    "password: required.",
+    "(password: required)",
+    "Password: Required, email: optional",
+    "api_key: required",
+    "token: undefined",
+    "secret=undefined",
+    "token: expired, please log in again",
+    "SyntaxError: Unexpected token: identifier",
+    "SyntaxError: Unexpected token: punctuation",
+    "test_password=AssertionError",
+    "assert 'password: required' == 'password: incorrect'",
+    "assert 'api_key: required\\n' == 'api_key: undefined\\n'",
+    '{"password": "incorrect"}',
+    "basic validation failed",
+    "Basic authentication is disabled",
+    "Bearer authentication required",
+])
+def test_說明字會留著(text):
+    assert clean(text, NO_ENV) == text
+
+
+@pytest.mark.parametrize("before, value", [
+    ("password=", "correcthorsebattery"), ("password: ", "correcthorsebattery"), ("api_key=", "fakefakefakefake"),
+    ("password=", "required2026"), ("password=", "requiredcorrecthorse"), ("password=", "required.correcthorse"),
+    ("password=", "required-correcthorse"), ("token: ", "identifierFAKE0fake1"), ("secret=", "xrequired"),
+    ("Basic ", "correcthorsebattery"), ("Bearer ", "authenticationFAKE0fake1"), ("Bearer ", "validation.FAKE0fake1"),
+    ("Basic ", "validation=="),
+])
+def test_不是整個都是說明字_照樣遮住(before, value):
+    assert clean(f"連線失敗 {before}{value} 請重試", NO_ENV) == f"連線失敗 {before}{HIDDEN} 請重試"
+
+
+@pytest.mark.parametrize("before", ["Invalid API key ", "API key ", "api-key ", "ApiKey "])
+def test_API_key後面直接接金鑰也會被遮住(before):
+    assert clean(f"{before}{FAKE_BODY} 不對", NO_ENV) == f"{before}{HIDDEN} 不對"
+
+
+# ── 報表上的名稱也要先遮，而且不影響通過或沒通過 ──
+
+def _report_with(name: str, step: str, status: str) -> tuple[str, bool]:
+    """一份只有一個場景的報表；功能名稱、場景名稱、例子名稱和句子都放進同一段字。"""
+    steps = [{"keyword": "當", "name": step, "result": {"status": status, "error_message": "E   assert 1 == 2"}}]
+    feature = {"name": name, "uri": "specs/示範.feature",
+               "elements": [{"id": f"test_示範[{name}]", "name": name, "steps": steps}]}
+    failures = {f"test_示範[{name}]": "E   assert 1 == 2"} if status == "failed" else {}
+    return _load("report").build([feature], failures, None, None, [], "測試報表")
+
+
+NAMED_KEY, NAMED_HIDDEN = f"API key: {FAKE_BODY}", f"API key: {HIDDEN}"
+
+
+def test_通過的場景_名稱先遮住_仍然算通過():
+    text, ok = _report_with(NAMED_KEY, "做一件事", "passed")
+    assert FAKE_BODY not in text
+    assert f"- ✅ {NAMED_HIDDEN}（{NAMED_HIDDEN}）" in text
+    assert ok and "1 個通過、0 個沒通過" in text
+
+
+@pytest.mark.parametrize("status", ["failed", "skipped"])
+def test_沒通過的場景_名稱和卡在哪一句先遮住_仍然算沒通過(status):
+    text, ok = _report_with(NAMED_KEY, f"輸入 {NAMED_KEY}", status)
+    assert FAKE_BODY not in text
+    assert f"| {NAMED_HIDDEN}（{NAMED_HIDDEN}） | 當 輸入 {NAMED_HIDDEN} |" in text
+    assert not ok and "0 個通過、1 個沒通過" in text
+
+
+def test_步驟還沒接上時_卡在哪一句先遮住():
+    error = f'StepDefinitionNotFoundError: Step definition is not found: When "輸入 {NAMED_KEY}". Line 5'
+    feature = {"name": "示範", "elements": [{"id": "test_示範", "name": "示範", "steps": []}]}
+    text, ok = _load("report").build([feature], {"test_示範": error}, None, None, [], "測試報表")
+    assert FAKE_BODY not in text and f"| 輸入 {NAMED_HIDDEN} |" in text
+    assert not ok
+
+
+def test_被跳過和載入失敗的測試_名稱先遮住_仍然算沒通過():
+    report = _load("report")
+    feature = {"name": "示範", "elements": [{"id": "test_a", "name": "示範", "steps": [
+        {"keyword": "當", "name": "做一件事", "result": {"status": "passed"}}]}]}
+    text, ok = report.build([feature], {}, None, None, [], "測試報表", skipped=[f"讀設定[{NAMED_KEY}]"])
+    assert FAKE_BODY not in text and f"- 讀設定[{NAMED_HIDDEN}]" in text
+    assert not ok
+    assert FAKE_BODY not in report.describe_other(f"tests/{NAMED_KEY}", "collection failure")
+
+
+def test_兩個名稱遮完變成一樣_還是分開算():
+    names = [f"test_讀設定[API key: {FAKE_BODY}{i}]" for i in range(2)]
+    text, ok = _load("report").build([], {n: "E   assert 1 == 2" for n in names}, None, None, [], "測試報表")
+    assert FAKE_BODY not in text and "測試程式本身出錯（2 個）" in text
+    assert not ok
