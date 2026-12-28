@@ -124,6 +124,7 @@ CI 的「資安檢查」工作跑 gitleaks（全部歷史的金鑰）、`.env` �
 - `.claude/agents/reviewer.md`：審查員，開 PR 前檢查這次的改動，並用白話說明模組
 - `.claude/agents/design-reviewer.md`：畫面審查員，有改到畫面時，拿截圖和定案的設計比對（沒有畫面的專案不會有這個檔案）
 - `tools/report.py`：中文報表；`tools/spec_mutation.py`：規格變異測試；`tools/eol_check.py`：換行檢查；
+  `tools/clean_error.py`：錯誤訊息寫進報表前，先遮住金鑰和電腦路徑；
   `.github/workflows/ci.yml`：自動關卡
 - `tools/security.py`：把資安工具的結果整理成白話；`security-accept.toml`：暫時接受的漏洞；
   `.github/workflows/security-weekly.yml`：每週資安檢查；`.githooks/pre-commit`：提交前檢查金鑰（選用）

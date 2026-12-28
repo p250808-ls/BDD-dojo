@@ -49,6 +49,7 @@
       | .gitleaks.toml             |
       | .gitleaksignore            |
       | zizmor.yml                 |
+      | practice/tools/clean_error.py |
 
   場景大綱: 用指令改資安檢查的設定檔，也要先問人
     當 AI 要執行指令「<指令>」
@@ -59,6 +60,7 @@
       | echo "x" > security-accept.toml         |
       | rm .githooks/pre-commit                 |
       | cp /tmp/x.py practice/tools/security.py |
+      | cp /tmp/x.py practice/tools/clean_error.py |
 
   場景大綱: 守門員看不懂收到的資料時，先問人
     當 守門員收到「<資料>」

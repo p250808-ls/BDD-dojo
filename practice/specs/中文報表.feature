@@ -43,6 +43,7 @@
       | 檔案                             |
       | .github/workflows/ci.yml         |
       | practice/tools/spec_mutation.py  |
+      | practice/tools/clean_error.py    |
 
   場景: 變異測試沒跑完，不可以算通過
     假設 跑了 3 個場景，全部通過
@@ -334,3 +335,27 @@
     當 產生中文報表
     那麼 報表寫「⏸️ 網頁與 JavaScript 寫法」
     而且 報表寫「**不是通過**」
+
+  場景: 場景沒通過時，報表上的錯誤要先遮住金鑰和電腦路徑
+    假設 跑了 3 個場景，全部通過
+    而且 變異測試把程式改壞 10 次，抓到 10 次
+    而且 場景「結帳」沒通過，錯誤是「ValueError: 讀不到 /home/amy/proj/main.py，API key: FAKE0fake1FAKE2fake3」
+    當 產生中文報表
+    那麼 報表寫「讀不到 …/main.py，API key: （已隱藏）」
+    而且 結論是「不能合併」
+
+  場景: 不屬於任何規格場景的測試沒通過時，報表上的錯誤也要先遮住金鑰和電腦路徑
+    假設 跑了 3 個場景，全部通過
+    而且 變異測試把程式改壞 10 次，抓到 10 次
+    而且 單元測試「讀設定」沒通過，錯誤是「ValueError: 讀不到 /home/amy/proj/main.py，API key: FAKE0fake1FAKE2fake3」
+    當 產生中文報表
+    那麼 報表寫「讀不到 …/main.py，API key: （已隱藏）」
+    而且 結論是「不能合併」
+
+  場景: 測試名稱裡有金鑰時，報表上的名稱也要遮住
+    假設 跑了 3 個場景，全部通過
+    而且 變異測試把程式改壞 10 次，抓到 10 次
+    而且 單元測試「讀設定[API key: FAKE0fake1FAKE2fake3]」沒通過
+    當 產生中文報表
+    那麼 報表寫「讀設定[API key: （已隱藏）]」
+    而且 結論是「不能合併」
