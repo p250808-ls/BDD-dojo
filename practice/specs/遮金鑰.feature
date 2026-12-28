@@ -27,6 +27,8 @@
       | DEPLOY_KEY_STAGING=FAKE0fake1FAKE2fake3 | DEPLOY_KEY_STAGING=（已隱藏） |
       | Invalid API key FAKE0fake1FAKE2fake3  | Invalid API key （已隱藏） |
       | password=correcthorsebattery          | password=（已隱藏）        |
+      | DEPLOY_KEYS=FAKE0fake1FAKE2fake3      | DEPLOY_KEYS=（已隱藏）     |
+      | api_key == 'FAKE0fake1FAKE2fake3'     | api_key == '（已隱藏）'    |
 
   場景大綱: 普通句子一字不差
     當 整理錯誤訊息「<原文>」
@@ -47,6 +49,10 @@
       | basic validation failed                       |
       | Bearer authentication required                |
       | PRIMARY_KEY=order_id_2026                     |
+      | 分類是餐飲/交通/娛樂                          |
+      | 日期是１１５/３/１                            |
+      | sort_keys=created_at_2026                     |
+      | assert 'password' == 'content-type'           |
 
   場景大綱: 電腦上的路徑只留檔名
     當 整理錯誤訊息「<原文>」
@@ -56,6 +62,7 @@
       | 原文                             | 結果             |
       | 讀不到 C:\Users\amy\proj\main.py | 讀不到 …/main.py |
       | 讀不到 /home/amy/proj/main.py    | 讀不到 …/main.py |
+      | 讀不到/home/amy/x/main.py        | 讀不到…/main.py  |
 
   場景: 很長的錯誤訊息不會卡住，最後面的金鑰照樣遮住
     當 整理一段 200000 個字的錯誤訊息，最後面是「API key: FAKE0fake1FAKE2fake3」

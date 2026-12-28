@@ -258,6 +258,9 @@ LONG_TEXTS = {
     "KEY 接很多字": "_KEY_A", "KEY 接單字": "_key-ab-12", "API key 接空格": "API key ",
     "說明字": "password: required ", "說明字黏在一起": "token:required",
     "basic 接說明字": "basic validation ", "說明字和標點": "token:required..",
+    "中文斜線": "餐飲/交通/", "中文斜線接標點": "餐飲/交通/娛樂！", "KEYS 和等號": "_KEYS=", "兩個等號": "api_key == ",
+    "兩個等號和引號": "api_key == '",
+    "KEYS 接資料夾": "_KEYS=/home/a1/", "KEYS 接中文資料夾": "_KEYS=/home/a1/小明 ",
 }
 
 
@@ -541,3 +544,43 @@ def test_兩個名稱遮完變成一樣_還是分開算():
     text, ok = _load("report").build([], {n: "E   assert 1 == 2" for n in names}, None, None, [], "測試報表")
     assert FAKE_BODY not in text and "測試程式本身出錯（2 個）" in text
     assert not ok
+
+
+# ── 中文斜線、複數的 KEYS、兩個等號 ──
+
+@pytest.mark.parametrize("text", [
+    "分類 餐飲/交通/娛樂 不對", "餐飲/交通/娛樂！", "日期 １１５/３/１ 不對", "assert '餐飲/交通/娛樂' == '餐飲/交通'",
+    "json.dumps(sort_keys=True)", "primary_keys=order_id_2026", "expected_keys=3", "monkeys=business2026",
+    "assert 'password' == 'content-type'", "assert 'api_key' == 'token'", "assert token == 'required'",
+    "assert sort_key == 'created_at_2026'", "assert session == '3'",
+])
+def test_中文斜線_KEYS_兩個等號_普通句子一字不差(text):
+    assert clean(text, NO_ENV) == text
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("讀不到/home/amy/x/main.py", "讀不到…/main.py"),
+    ("讀不到/家/小明/main.py", "讀不到…/main.py"),
+    ("讀不到/home/小明/專案", "讀不到…/專案"),
+    ("讀不到 /家/小明/專案", "讀不到 …/專案"),
+    ("讀不到：/家/小明/專案", "讀不到：…/專案"),
+    ("DEPLOY_KEYS=/home/user1/小明/k.json", "DEPLOY_KEYS=…/k.json"),
+    ("DEPLOY_KEYS: C:\\Users\\amy1\\小明\\k.json", "DEPLOY_KEYS: …/k.json"),
+    ("分類是餐飲/交通/娛樂，讀不到/home/amy/x/main.py", "分類是餐飲/交通/娛樂，讀不到…/main.py"),
+])
+def test_黏著中文字的真路徑仍然拿掉(text, expected):
+    assert clean(text, NO_ENV) == expected
+
+
+@pytest.mark.parametrize("name", ["DEPLOY_KEYS", "DEPLOY_KEYS_STAGING", "deploy-keys", "KEYS", "API_KEYS"])
+@pytest.mark.parametrize("before, after", [("=", ""), (": ", ""), ("='", "'"), (" == '", "'"), ('": "', '"')])
+def test_複數的KEYS也會被遮住(name, before, after):
+    assert clean(f"連線失敗 {name}{before}{FAKE_BODY}{after} 請重試", NO_ENV) \
+        == f"連線失敗 {name}{before}{HIDDEN}{after} 請重試"
+
+
+@pytest.mark.parametrize("name", ["api_key", "settings.api_key", "password", "DEPLOY_KEY", "token"])
+@pytest.mark.parametrize("before, after", [(" == '", "'"), ("=='", "'"), (' == "', '"'), (" == b'", "'")])
+def test_兩個等號後面有引號的值也會被遮住(name, before, after):
+    assert clean(f"assert {name}{before}{FAKE_BODY}{after} 不對", NO_ENV) \
+        == f"assert {name}{before}{HIDDEN}{after} 不對"

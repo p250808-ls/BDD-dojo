@@ -65,7 +65,7 @@ _KEY_WORDS = r"(?:api|access|secret|private|signing|encryption|account|master)\s
 _KEY_NAME = ("(?:" + _KEY_WORDS + "|" + _DATA_KEY + "[_-]key" + _KEY_END
              + r"|(?-i:(?<![A-Za-z0-9_-])KEY)|(?:account|signing|encryption)_?key)")
 # KEY 前後接了別的字（STORAGE_KEY、KEY_STAGING、DEPLOY_KEY_EU_1）：值像亂碼就遮
-_ANY_KEY = (r"(?:[_-]key|(?-i:(?<![A-Za-z0-9_-])KEY))" + _KEY_END + r"(?:[_-][A-Za-z0-9]{1,20}){0,4}")
+_ANY_KEY = (r"(?:[_-]keys?|(?-i:(?<![A-Za-z0-9_-])KEYS?))" + _KEY_END + r"(?:[_-][A-Za-z0-9]{1,20}){0,4}")
 # 由單字和短數字組成的值（created_at_2026、createdAt2026）；用來判斷值是不是亂碼
 _CAMEL = r"[A-Z]?[a-z]{1,20}(?:[A-Z][a-z]{1,20})"
 _PIECE = r"(?:\d{1,8}|" + _CAMEL + r"{0,4}\d{0,4}|[A-Z]{1,20}\d{0,4})"
@@ -74,10 +74,13 @@ WORDS = re.compile(_WORDS)
 _RANDOM = r"(?!b?[=>\\\"'「]{0,4}[_-]?" + _WORDS + _VALUE_END + ")" + _MIXED
 _OPEN = r"\s{0,3}b?\\*[「\"']?"
 _IS = r"\\*[\"']?\s{0,3}(?:=>|[=:：]|是|為)" + _OPEN
+# 值是有中文資料夾的路徑時，交給後面的路徑規則，只留檔名
+_NOT_CHINESE_FOLDER = (r"(?![\"']?(?:[A-Za-z]:[\\/]|/)[^\s'\"<>|，。；：、「」（）()\[\]]{0,200}"
+                       r"[\\/][^\W\x00-\x7f])")
 KEY_RULES = (
     "(" + _KEY_WORDS + "(?: provided)?" + _IS + ")" + _MIXED + _VALUE + "{8,}",
     "(" + _KEY_NAME + _IS + ")" + _MIXED + _VALUE + "{8,}",
-    "(" + _ANY_KEY + _IS + ")" + _RANDOM + _VALUE + "{8,}",
+    "(" + _ANY_KEY + _IS + ")" + _NOT_CHINESE_FOLDER + _RANDOM + _VALUE + "{8,}",
     r"((?<![A-Za-z0-9_-])key\s{0,3}=" + _OPEN + ")" + _MIXED + _VALUE + "{20,}",
     r"((?<![A-Za-z])(?:auth|jwt|sid)\\*[\"']?\s{0,3}[=:]" + _OPEN + ")" + _MIXED + _VALUE + "{8,}",
 )
@@ -85,7 +88,7 @@ KEY_RULES = (
 # 有引號的值：遮到同一種引號為止，中間可以有空格；引號前面可以有反斜線（錯誤訊息裡的 JSON）
 QUOTED = re.compile(
     r"(?P<name>(?:" + _NAME + "|" + _SHORT_NAME + r")[\w-]{0,40}|" + _KEY_NAME + "|(?P<any_key>" + _ANY_KEY + "))"
-    r"(?P<sep>\\*[\"']?\s*(?:=>|=|:|：)\s*b?)"
+    r"(?P<sep>(?:\\*[\"']?\s*(?:=>|=|:|：)|\s*==)\s*b?)"
     r"(?P<q>\\*[\"'])(?P<value>[^\n]{1,500}?)(?<!\\)(?P=q)", re.IGNORECASE)
 # ('x-api-key', '值')、(b'x-api-key', b'值')
 PAIR = re.compile(r"((?:" + _NAME + "|" + _SHORT_NAME + r")[\w-]{0,40}[\"'],\s*b?[\"'])" + _MIXED + r"[^\s\"']{8,}",
@@ -124,6 +127,10 @@ _WORD = r"[^\s\\/'\"<>|:，。；：、]+"
 # 找檔名時一次最多往後看 200 個字，很長的訊息才不會卡住；更長的路徑也會拿掉
 _INNER = r"(?:[\\/]+(?!" + _REST + r"{0,200}\.\w{1,6}[\s:])" + _WORD + "(?: " + _WORD + r")*(?=[\\/]))*"
 BARE_PATH = re.compile(r"(?<![A-Za-z0-9_:/.\\…-])" + _START + _REST + "+")
+# 餐飲/交通/娛樂、１１５/３/１：斜線黏在中文或全形字後面，而且整段沒有英文字母和半形數字，是一般句子，不是路徑
+_NOT_ASCII = r"[^\W\x00-\x7f]"
+SLASH_WORDS = re.compile("(?:/" + _NOT_ASCII + r"+)+/?[^\w/\\]*")
+AFTER_WORD = re.compile(_NOT_ASCII)
 
 
 def _name(path: str) -> str:
@@ -132,6 +139,13 @@ def _name(path: str) -> str:
     if len(parts) < 2 or parts[-2].lower() in ("users", "home"):
         return "…"
     return "…/" + parts[-1]
+
+
+def _hide_path(m: re.Match) -> str:
+    """路徑只留檔名；用斜線隔開的中文字原樣留著。"""
+    if AFTER_WORD.fullmatch(m.string[max(m.start() - 1, 0):m.start()]) and SLASH_WORDS.fullmatch(m[0]):
+        return m[0]
+    return _name(m[0])
 
 
 def _folders(env: Mapping[str, str]) -> list[str]:
@@ -189,7 +203,7 @@ def clean(text: str, env: Mapping[str, str] | None = None) -> str:
         pattern = (r"(?<![\\/])" if folder[0] in "\\/" else "") + pattern
         pattern += r"(?![A-Za-z0-9_-])" + _INNER + r"(?:[\\/]" + _REST + "*)?"
         text = re.sub(pattern, lambda m: _name(m[0]), text, flags=re.IGNORECASE)
-    return BARE_PATH.sub(lambda m: _name(m[0]), text)
+    return BARE_PATH.sub(_hide_path, text)
 
 
 def one_line(text: str, limit: int = LIMIT) -> str:
