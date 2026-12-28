@@ -20,6 +20,7 @@
       | starter/project/tools/spec_mutation.py  | practice/tools/spec_mutation.py |
       | starter/project/.claude/hooks/test_lock.py | .claude/hooks/test_lock.py |
       | starter/project/tools/security.py       | practice/tools/security.py |
+      | starter/project/tools/clean_error.py    | practice/tools/clean_error.py |
 
   場景: 簡報裡的範例報表，場景數跟規格裡實際的場景數一樣
     當 數出「practice/specs」、「practice/solutions」和「practice/ecommerce_security」裡一共有幾個場景

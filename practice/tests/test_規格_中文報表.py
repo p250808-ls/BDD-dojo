@@ -9,7 +9,7 @@ import re
 import shlex
 import subprocess
 from pathlib import Path
-from xml.sax.saxutils import quoteattr
+from xml.sax.saxutils import escape, quoteattr
 
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -26,7 +26,7 @@ def run():
     return {"passed": [], "skipped": [], "unit_failed": [], "collect_errors": [], "mutation": None,
             "mutation_missing": False, "fail_under": None, "covered": None, "changed": [],
             "base": {}, "head": {}, "spec": None, "spec_missing": False,
-            "security": None, "security_missing": False}
+            "security": None, "security_missing": False, "errors": {}, "failed": []}
 
 
 @given(parsers.re(r"跑了 (?P<n>\d+) 個場景，全部通過"))
@@ -158,6 +158,12 @@ def _cosmetic(run, what):
 @given(parsers.re(r"單元測試「(?P<name>.+)」沒通過"))
 def _unit_failed(run, name):
     run["unit_failed"].append(name)
+
+
+@given(parsers.re(r"(?P<what>場景|單元測試)「(?P<name>[^」]+)」沒通過，錯誤是「(?P<error>.+)」"))
+def _failed_with(run, what, name, error):
+    run["failed" if what == "場景" else "unit_failed"].append(name)
+    run["errors"][name] = error
 
 
 @given(parsers.re(r"測試檔「(?P<path>.+)」載入失敗"))
@@ -330,14 +336,18 @@ def _make_report(run, tmp_path, capsys, monkeypatch):
         "name": "示範功能", "uri": run.get("uri", "specs/示範.feature"),
         "elements": [{"id": f"test_{n}", "name": n,
                       "steps": [{"keyword": "當", "name": "做一件事", "result": {"status": "passed"}}]}
-                     for n in run["passed"]],
+                     for n in run["passed"]]
+                    + [{"id": f"test_{n}", "name": n,
+                        "steps": [{"keyword": "當", "name": "做一件事",
+                                   "result": {"status": "failed", "error_message": f"E   {run['errors'][n]}"}}]}
+                       for n in run["failed"]],
     }]
     cases = [f"<testcase classname={quoteattr('tests.示範')} name={quoteattr('test_' + n)} />" for n in run["passed"]]
     cases += [f"<testcase classname={quoteattr('tests.示範')} name={quoteattr('test_' + n)}>"
               f"<skipped message={quoteattr('跳過')} /></testcase>" for n in run["skipped"]]
     cases += [f"<testcase classname={quoteattr('tests.test_單元')} name={quoteattr('test_' + n)}>"
-              f"<failure message={quoteattr('assert 1 == 2')}>E   assert 1 == 2</failure></testcase>"
-              for n in run["unit_failed"]]
+              f"<failure message={quoteattr(error)}>{escape('E   ' + error)}</failure></testcase>"
+              for n in run["unit_failed"] + run["failed"] for error in [run["errors"].get(n, "assert 1 == 2")]]
     # pytest 載入測試檔失敗時，junit 裡是一個 classname 空白、name 是模組名稱（tests.test_x）的 error
     cases += [f"<testcase classname={quoteattr('')} name={quoteattr(p.removesuffix('.py').replace('/', '.'))}>"
               f"<error message={quoteattr('collection failure')}>SyntaxError: invalid syntax</error></testcase>"

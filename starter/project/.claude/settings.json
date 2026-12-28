@@ -9,6 +9,7 @@
       "Edit(/tools/report.py)",
       "Edit(/tools/spec_mutation.py)",
       "Edit(/tools/eol_check.py)",
+      "Edit(/tools/clean_error.py)",
       "Edit(/tools/security.py)",
       "Edit(/security-accept.toml)",
       "Edit(/.githooks/**)",

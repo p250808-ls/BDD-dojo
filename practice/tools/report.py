@@ -23,6 +23,8 @@
   新增的句型列出來；改掉或刪掉已經存在的句型（包括它用到的共用程式被改了）特別標出來，
   並列出用到這個句型的規格句子。兩種都只標出來，不會擋下合併
 
+錯誤訊息都先經過 tools/clean_error.py（遮住金鑰、拿掉電腦上的資料夾位置），再截短、寫進報表。
+
 結果印在畫面上；在 GitHub Actions 裡會另外寫進該次執行的摘要頁。
 """
 import argparse
@@ -37,6 +39,10 @@ import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+if str(Path(__file__).resolve().parent) not in sys.path:      # 從別的地方載入報表時，也找得到同資料夾的 clean_error.py
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from clean_error import clean, one_line  # noqa: E402
+
 # ---- 哪些檔案是規格或關卡：和守門員（.claude/hooks/guard.py）一模一樣，路徑先轉小寫、反斜線換成 / ----
 SPEC = re.compile(r"(\.feature$|(^|/)ux/.+\.json$)")
 TEST_CONFIG = r"\.coveragerc|\.?pytest\.ini|setup\.cfg|tox\.ini|conftest\.py"
@@ -44,7 +50,7 @@ SECURITY_CONFIG = (r"\.githooks/|tools/security\.py$|security-accept\.toml$|\.gi
                    r"zizmor\.ya?ml$")
 GATES = re.compile(
     r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|tools/spec_mutation\.py$|"
-    r"tools/eol_check\.py$|claude\.md$|" + SECURITY_CONFIG + r"|(" + TEST_CONFIG + r")$)"
+    r"tools/eol_check\.py$|tools/clean_error\.py$|claude\.md$|" + SECURITY_CONFIG + r"|(" + TEST_CONFIG + r")$)"
 )
 
 
@@ -212,10 +218,11 @@ def explain(error: str) -> str:
         return "這句規格還沒有對應的程式：請 AI 補上步驟（不可以改規格）"
     if "NotImplementedError" in error:
         return "功能還沒寫：請 AI 寫程式讓它通過"
+    error = clean(error)      # 一定要先遮整段，再挑出一行、截短：順序反過來，剩下半段金鑰會認不出來
     lines = [ln[2:].strip() for ln in error.splitlines() if ln.startswith("E ")]
     detail = lines[0] if lines else error.strip().splitlines()[-1] if error.strip() else ""
-    detail = re.sub(r"^(AssertionError|assert)\s*:?\s*", "", detail)
-    return f"結果和規格不一樣：{detail}"[:300] if detail else "結果和規格不一樣"
+    detail = one_line(re.sub(r"^(AssertionError|assert)\s*:?\s*", "", detail))
+    return f"結果和規格不一樣：{detail}" if detail else "結果和規格不一樣"
 
 
 def junit_skipped(path: str | None) -> list[str]:

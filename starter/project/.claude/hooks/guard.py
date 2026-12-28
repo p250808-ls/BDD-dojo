@@ -38,12 +38,12 @@ SECURITY_CONFIG = (r"\.githooks/|tools/security\.py$|security-accept\.toml$|\.gi
                    r"zizmor\.ya?ml$")
 GATES = re.compile(
     r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|tools/spec_mutation\.py$|"
-    r"tools/eol_check\.py$|claude\.md$|" + SECURITY_CONFIG + r"|(" + TEST_CONFIG + r")$)"
+    r"tools/eol_check\.py$|tools/clean_error\.py$|claude\.md$|" + SECURITY_CONFIG + r"|(" + TEST_CONFIG + r")$)"
 )
 # 指令裡提到這些字，就當成「可能動到規格或關卡」
 MENTION = re.compile(
     r"\.feature|ux/|\.github|\.claude|pyproject\.toml|report\.py|spec_mutation\.py|eol_check\.py|guard\.py|"
-    r"settings(\.local)?\.json|claude\.md|\.githooks|security\.py|security-accept|\.gitleaks|zizmor\.ya?ml|"
+    r"clean_error\.py|settings(\.local)?\.json|claude\.md|\.githooks|security\.py|security-accept|\.gitleaks|zizmor\.ya?ml|"
     + TEST_CONFIG
 )
 
