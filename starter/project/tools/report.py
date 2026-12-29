@@ -18,7 +18,7 @@
   判斷規則和守門員（.claude/hooks/guard.py）一模一樣
 - --spec-mutation：tools/spec_mutation.py 產生的結果（故意改掉規格裡的預期值，看測試會不會變紅）。
   有值改掉以後測試照樣通過、或結果檔不在（沒跑完），都不能合併；
-  沒被檢查的「那麼」句和句型固定的字只列出來（數字分開寫），不擋合併
+  沒被檢查的「那麼」句、跑太久的值和句型固定的字只列出來（數字分開寫），不擋合併
 - --base：這次修改是跟哪個版本比（git 的版本代號）。有給的話，報表會比對改到的步驟檔：
   新增的句型列出來；改掉或刪掉已經存在的句型（包括它用到的共用程式被改了）特別標出來，
   並列出用到這個句型的規格句子。兩種都只標出來，不會擋下合併
@@ -221,14 +221,46 @@ def explain(error: str) -> str:
     error = clean(error)      # 一定要先遮整段，再挑出一行、截短：順序反過來，剩下半段金鑰會認不出來
     lines = [ln[2:].strip() for ln in error.splitlines() if ln.startswith("E ")]
     detail = lines[0] if lines else error.strip().splitlines()[-1] if error.strip() else ""
+    what = failure_kind(detail)
     detail = one_line(re.sub(r"^(AssertionError|assert)\s*:?\s*", "", detail))
-    return f"結果和規格不一樣：{detail}" if detail else "結果和規格不一樣"
+    return f"{what}：{detail}" if detail else what
+
+
+def failure_kind(detail: str) -> str:
+    """這個錯誤是哪一種。由上往下比，符合第一個就停；只影響報表怎麼寫，不影響有沒有通過。"""
+    if re.match(r"(AssertionError|assert)\b", detail):
+        return "結果和規格不一樣"
+    if "net::ERR_" in detail:
+        return "網頁打不開"
+    if (re.match(r"[\w.]*Timeout(Error|Expired|Exception)?\b|Failed: Timeout", detail)
+            or re.search(r"Timeout \d+ms exceeded", detail)):
+        return "等太久"
+    if re.match(r"Failed\b", detail):                     # pytest.fail、該報錯卻沒有報錯
+        return "結果和規格不一樣"
+    if re.match(r"[A-Za-z_][\w.]*(:|$)", detail):         # 開頭是錯誤的名稱，例如 ValueError:
+        return "步驟出錯"
+    return "結果和規格不一樣"
 
 
 def safe_name(name: str) -> str:
     """印在報表上的名稱和句子：先遮住金鑰。只用來顯示，判斷通不通過一律用原本的名稱。"""
     text = clean(name)
     return text + "]" if name.endswith("]") and not text.endswith("]") else text      # 名稱[測試資料]：括號補回來
+
+
+def _as_code(text: str) -> str:
+    """錯誤原文：先遮金鑰，再用程式碼的樣子顯示，不會被當成排版符號。"""
+    return "`" + one_line(text).replace("`", "'") + "`"
+
+
+def _too_long(timeouts: list[dict], note: str = "") -> list[str]:
+    """跑太久的值：列出是哪一句、改成什麼、跑了幾秒。"""
+    if not timeouts:
+        return []
+    return [f"### ⏱️ 規格預期值：有 {len(timeouts)} 個跑太久{note}", "",
+            "跑到時間上限還沒跑完，就停掉了。這不是步驟出錯，也不能算抓到，所以列進「沒被檢查」：", "",
+            *(f"- `{s['file']}` 第 {s['line']} 行：{s['text']}（{s['changed']}，跑了 {s['seconds']} 秒）"
+              for s in timeouts), ""]
 
 
 def junit_skipped(path: str | None) -> list[str]:
@@ -372,10 +404,12 @@ def build(
         guards_ok = False
         guard_lines.append("| ❌ 規格預期值 | **規格預期值一次都沒有改掉**：專案裡有規格，卻沒有真的檢查到"
                            "「改掉預期值時測試抓不抓得到」，請 AI 查明原因 |")
+        spec_lines += _too_long(spec_mutation.get("timeouts", []))
     elif spec_mutation is not None:
         total, caught = spec_mutation.get("total", 0), spec_mutation.get("killed", 0)
         missed = spec_mutation.get("survived", [])
         unchecked, fixed = spec_mutation.get("unchecked", []), spec_mutation.get("fixed", [])
+        timeouts = spec_mutation.get("timeouts", [])
         ok = not missed
         guards_ok &= ok
         sentences = ""
@@ -385,7 +419,8 @@ def build(
         mark = "✅" if ok else "❌"
         guard_lines.append(f"| {mark} 規格預期值 | 規格預期值：改掉 {total} 個，抓到 {caught} 個{sentences}"
                            + ("" if ok else f"，**有 {len(missed)} 個沒抓到**：改掉以後測試照樣通過，"
-                                            "代表那一句的步驟沒有真的在檢查這個值") + " |")
+                                            "代表那一句的步驟沒有真的在檢查這個值")
+                           + (f"；**有 {len(timeouts)} 個跑太久**，沒辦法檢查" if timeouts else "") + " |")
         if missed:
             spec_lines += [f"### ❌ 規格預期值：有 {len(missed)} 個改掉以後，測試照樣通過", "",
                            "把規格裡的預期值改掉，測試應該要變紅。下面這些改了還是通過，"
@@ -393,9 +428,13 @@ def build(
             spec_lines += [f"- `{s['file']}` 第 {s['line']} 行：{s['text']}（「{s['value']}」改成"
                            f"「{s.get('changed_to', '')}」照樣通過）" for s in missed]
             spec_lines.append("")
-        # 下面兩種只列出來、不擋合併；數字分開寫
+        # 下面三種只列出來、不擋合併；數字分開寫
+        spec_lines += _too_long(timeouts, "（只列出，不擋合併）")
         spec_lines += [f"<details><summary>那麼句沒被檢查：{len(unchecked)} 句（只列出，不擋合併）</summary>", ""]
-        spec_lines += [f"- `{s['file']}` 第 {s['line']} 行：{s['text']}（{s.get('reason', '')}）" for s in unchecked]
+        for s in unchecked:
+            spec_lines.append(f"- `{s['file']}` 第 {s['line']} 行：{s['text']}（{s.get('reason', '')}）")
+            if s.get("error"):
+                spec_lines.append(f"  - 原本的錯誤：{_as_code(s['error'])}")
         spec_lines += ["", "</details>", ""]
         spec_lines += [f"<details><summary>句型固定的字：{len(fixed)} 處（改了只會對不上步驟，不是預期值）</summary>",
                        ""]
