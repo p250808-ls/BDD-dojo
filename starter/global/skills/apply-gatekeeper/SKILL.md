@@ -66,6 +66,7 @@ description: 幫目前的專案套上「AI 開發守門員」起手包：中文�
    - 開 PR 前，AI 會請審查員（`.claude/agents/reviewer.md`）檢查這次的改動，並用白話說明模組；也可以自己說「請用 reviewer 審查這次的改動」。
    - 有改到畫面時，AI 還會請畫面審查員（`.claude/agents/design-reviewer.md`）拿截圖和定案的設計比對；也可以自己說「請用 design-reviewer 檢查現有畫面」。
      剛套用完要重開 Claude Code，才找得到這兩位審查員；叫不到就先重開，不要用一般代理代替。
-   - 守門員要在 Claude Code 從專案根目錄開啟時才會生效。
+   - 守門員要在 Claude Code 從專案根目錄開啟時才會生效。重開以後，第一次會說「修改先停下來」：請使用者看過清單，
+     在訊息開頭自己打 `#同意關卡`（換電腦、重新下載專案時也一樣）。其他關鍵字寫在專案 `CLAUDE.md`〈守門員故障或誤擋時〉。
 
 不要 commit `report.json`、`report.xml`、`mutants/`、`spec-mutation.json`、`spec-mutants/` 這些產生出來的檔案（`.gitignore` 已經排除）。

@@ -45,12 +45,17 @@ from clean_error import clean, one_line  # noqa: E402
 
 # ---- 哪些檔案是規格或關卡：和守門員（.claude/hooks/guard.py）一模一樣，路徑先轉小寫、反斜線換成 / ----
 SPEC = re.compile(r"(\.feature$|(^|/)ux/.+\.json$)")
-TEST_CONFIG = r"\.coveragerc|\.?pytest\.ini|setup\.cfg|tox\.ini|conftest\.py"
+TEST_CONFIG = r"\.coveragerc|\.?pytest\.(ini|toml)|\.?ruff\.toml|setup\.cfg|tox\.ini|conftest\.py"
+# 資安檢查的設定檔：提交前的檢查、整理結果的程式、各工具的排除設定
 SECURITY_CONFIG = (r"\.githooks/|tools/security\.py$|security-accept\.toml$|\.gitleaks\.toml$|\.gitleaksignore$|"
-                   r"zizmor\.ya?ml$")
+                   r"\.semgrepignore$|zizmor\.ya?ml$")
+# 套件清單和鎖定檔、JavaScript 檢查（Biome、StrykerJS）的設定、哪些檔案不提交
+PACKAGE_CONFIG = (r"package\.json|package-lock\.json|npm-shrinkwrap\.json|\.npmrc|uv\.lock|\.gitignore|"
+                  r"biome\.jsonc?|\.?stryker\.(conf|config)\.(json|js|mjs|cjs)")
 GATES = re.compile(
     r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|tools/spec_mutation\.py$|"
-    r"tools/eol_check\.py$|tools/clean_error\.py$|claude\.md$|" + SECURITY_CONFIG + r"|(" + TEST_CONFIG + r")$)"
+    r"tools/eol_check\.py$|tools/clean_error\.py$|claude\.md$|" + SECURITY_CONFIG
+    + r"|(" + TEST_CONFIG + r"|" + PACKAGE_CONFIG + r")$)"
 )
 
 
