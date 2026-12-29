@@ -12,7 +12,7 @@ const PAGES = [
   { href: "security.html", step: "8", title: "資安守門員：電商七大商業邏輯攻擊", key: "security" },
   { href: "protect.html", step: "9", title: "用標籤保護既有測試", key: "protect" },
   { sep: "練習" },
-  { href: "practice.html", step: "練", title: "練習素材：我的長照專案", key: "practice" },
+  { href: "practice.html", step: "練", title: "練習素材：員工名冊匯入", key: "practice" },
   { href: "claude.html", step: "AI", title: "對 AI 說什麼", key: "claude" },
 ];
 const STORE = "bdd-dojo:progress";

@@ -52,7 +52,7 @@ uv run --group e2e pytest e2e             # E2E：用瀏覽器測這個網站
 | `practice/specs/` | 範例規格：「新增一筆支出」 | 你 |
 | `practice/ledger/`、`practice/tests/` | 記帳範例程式、步驟定義、單元測試 | AI |
 | `practice/e2e/` | E2E 規格與步驟：用 Playwright 測網站的關鍵路徑、設計工作台與無障礙檢查 | 你寫場景，AI 接程式 |
-| `practice/exercises/` | 練習題：民國生日解析（取自我的長照專案） | 你 |
+| `practice/exercises/` | 練習題：民國生日解析（改編自我工作中寫過的功能，情境換成軟體公司） | 你 |
 | `practice/solutions/` | 參考解答（做完再看） | — |
 | `practice/ecommerce_security/` | 第 8 章教材：電商七大商業邏輯攻擊的規格（`features/`）、安全版與漏洞版商店、步驟定義；CI 只跑安全版，`SHOP_IMPL=vulnerable` 切換漏洞版 | 規格是你的，程式 AI |
 | `practice/tools/report.py` | 中文報表 | 關卡 |
