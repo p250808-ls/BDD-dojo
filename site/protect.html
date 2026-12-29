@@ -36,11 +36,17 @@
   <table>
     <thead><tr><th>層</th><th>在哪裡</th><th>擋什麼</th><th>怎麼放行</th></tr></thead>
     <tbody>
-      <tr><td><strong>第一層：本機守門員</strong></td><td>AI 工具的 hook</td><td>AI 修改既有測試的動作</td><td>你在訊息開頭親手輸入 <code>#解鎖測試</code>（只限那一輪）</td></tr>
+      <tr><td><strong>第一層：本機守門員</strong></td><td>AI 工具的 hook</td><td>AI 新增、修改、刪除 <code>tests/</code> 裡的檔案</td><td>你在訊息最開頭親手輸入 <code>#解鎖測試 檔名</code>（只限那一輪、只開放寫出的檔案）</td></tr>
       <tr><td><strong>第二層：CI 檢查</strong></td><td>GitHub Actions</td><td>PR 裡動到既有測試</td><td>你在 PR 加上 <code>test-unlocked</code> 標籤</td></tr>
     </tbody>
   </table>
-  <div class="tip"><p><strong>為什麼要兩層？</strong>本機守門員在 AI 動手前比對指令文字，AI 換一種寫法（例如把路徑藏在腳本裡）就可能繞過；每一輪結束時它會再比對一次 tests/，沒解鎖就被改了會提醒你，但那時檔案已經改了。CI 不管檔案是怎麼被改的，只看 PR 最後的結果，才是真正的最後一關。</p>
+  <h3 id="unlock">第一層平常怎麼用</h3>
+  <ul>
+    <li><strong>要讓 AI 改測試檔</strong>：打 <code>#解鎖測試 檔名</code>。寫出的檔案可以直接改；其他測試檔要改，會先跳視窗問你。沒寫檔名，每個測試檔都會先問。這一輪結束就自動鎖回。</li>
+    <li><strong>測試檔沒經過你同意就變了</strong>：後面的修改全部先停下來。內容沒問題打 <code>#同意測試</code>；不要這些修改打 <code>#還原測試</code>，由 AI 改回你上次同意的內容。這時打 <code>#解鎖測試</code> 沒有作用。</li>
+    <li><strong>關鍵字要你自己打在訊息最開頭</strong>，貼上的不算。全部 5 個關鍵字見<a href="claude.html#keywords">對 AI 說什麼</a>。</li>
+  </ul>
+  <div class="tip"><p><strong>為什麼要兩層？</strong>第一層在你的電腦上，防的是 AI 粗心：動手前先擋，每個動作做完再比對一次內容。但是它只管這台電腦上的 Claude Code，不能保證什麼都擋得住。CI 不管檔案是怎麼被改的，只看 PR 最後的結果，才是真正的最後一關。</p>
   <p>起手包已經內建第一層（<code>.claude/hooks/test_lock.py</code>）。如果不小心對「執行腳本」的指令按了「一律允許」，下一則訊息就會提醒你把那條規則刪掉。</p></div>
 
   <h2 id="ci">CI 檢查怎麼運作</h2>
@@ -82,13 +88,16 @@
   <div class="tip"><p><strong>標籤的意義是「我看過這些測試變動，我同意」</strong>，不是「讓 CI 變綠的按鈕」。</p></div>
 
   <h2 id="ai-label">要防 AI 自己加標籤</h2>
-  <p>AI 用的 GitHub 帳號如果是你本人，它就能用 <code>gh pr edit --add-label</code> 自己加標籤，GitHub 上看起來跟你本人操作一模一樣。所以本機守門員也要擋：</p>
-  <ul>
-    <li>AI 加上或移除 <code>test-unlocked</code> 標籤</li>
-    <li>AI 合併 PR（<code>gh pr merge</code>，包括 <code>--admin</code>）</li>
-    <li>AI 修改 Ruleset、分支保護</li>
-    <li>AI 取得 <code>gh</code> 的金鑰</li>
-  </ul>
+  <p>AI 用的 GitHub 帳號如果是你本人，它就能用 <code>gh pr edit --add-label</code> 自己加標籤，GitHub 上看起來跟你本人操作一模一樣。所以專案的 <code>CLAUDE.md</code> 要寫清楚：<strong>標籤只能由你加上或拿掉</strong>。其他能放寬保護的動作，起手包的守門員這樣處理：</p>
+  <table>
+    <thead><tr><th>AI 想做的事</th><th>守門員怎麼做</th></tr></thead>
+    <tbody>
+      <tr><td>合併 PR（<code>gh pr merge</code>，包括 <code>--admin</code>）</td><td>先跳視窗問你</td></tr>
+      <tr><td>修改或停用 Ruleset、分支保護</td><td>先跳視窗問你</td></tr>
+      <tr><td>刪除 Ruleset、分支保護</td><td>直接擋下</td></tr>
+      <tr><td>讀出 <code>gh</code> 的登入憑證</td><td>先跳視窗問你</td></tr>
+    </tbody>
+  </table>
   <div class="warn"><p><strong>根本的解法：</strong>讓 AI 用另一個沒有管理權限的 GitHub 帳號，並把 Ruleset 的審核人數設為 1。AI 無法核准自己開的 PR，一定要你用本人帳號核准。</p></div>
 
   <h2 id="verify">怎麼驗證保護真的有效（實作練習）</h2>

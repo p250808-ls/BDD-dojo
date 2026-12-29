@@ -37,6 +37,7 @@
   <p>這時應該全部是紅的，原因是「功能還沒寫」或「這句規格還沒有對應的程式」。如果是後者，先請 AI 補上步驟：</p>
   <div class="code"><span class="label">給 Claude Code 的指令</span><pre>報表說有幾句規格還沒有對應的程式。請補上步驟，讓它們可以被執行。
 不可以改 .feature 檔。補完再給我一次報表（這時應該變成「功能還沒寫」）。</pre></div>
+  <div class="tip"><p><strong>步驟放在 <code>tests/</code> 時，平常是鎖住的。</strong>AI 會先列出要改哪些測試檔，你在下一則訊息的最開頭自己打 <code>#解鎖測試 檔名</code>，它才能改（見<a href="#keywords">5 個關鍵字</a>）。</p></div>
 
   <h2 id="step3">3. 請 AI 寫程式到全綠</h2>
   <div class="code"><span class="label">給 Claude Code 的指令</span><pre>請寫程式讓報表全綠。
@@ -46,7 +47,17 @@
 - 測試不可以連真的外部服務（資料庫、LINE、網路）
 - 覆蓋率要 100%、變異測試要全部抓到
 - 完成後給我中文報表</pre></div>
-  <div class="tip"><p><strong>報表裡有「結果和規格不一樣」時</strong>，整段貼回給 AI：「這是報表，請修到全綠，不可以改規格。」你不需要理解錯在哪一行程式。</p></div>
+  <p><strong>報表是紅的時候</strong>，把整段貼回給 AI，再照報表寫的原因加上一句話。你不需要理解錯在哪一行程式：</p>
+  <table>
+    <thead><tr><th>報表寫的原因</th><th>意思</th><th>你對 AI 說</th></tr></thead>
+    <tbody>
+      <tr><td>結果和規格不一樣</td><td>程式做出來的，跟你寫的不同</td><td>「請修到全綠，不可以改規格」</td></tr>
+      <tr><td>網頁打不開</td><td>測試要開網頁，但是連不上</td><td>「先查網站有沒有啟動、網址對不對，告訴我原因再修，不可以跳過這個場景」</td></tr>
+      <tr><td>等太久</td><td>等到時間上限，還沒等到結果</td><td>「先查卡在哪一步、為什麼，告訴我原因再修。不可以只把等待時間加長，也不可以只靠重跑」</td></tr>
+      <tr><td>步驟出錯</td><td>檢查做到一半就出錯，還沒比對到結果</td><td>「先告訴我是程式還是步驟出錯、原因是什麼，再修。不可以改規格」</td></tr>
+    </tbody>
+  </table>
+  <p>其他原因見<a href="stage2.html#read">第 3 章「怎麼讀報表」</a>。</p>
 
   <h2 id="step4">4. 請 AI 重構</h2>
   <div class="code"><span class="label">給 Claude Code 的指令</span><pre>報表全綠了。請重構程式讓它更好讀、好改，行為完全不變、
@@ -58,7 +69,22 @@
   <p>幾分鐘後 PR 上會出現自動留言的中文報表。全綠、而且「動到了規格」那一段（如果有）都是你同意的改動，才按 Merge。合併後會自動部署。</p>
 
   <h2 id="guard">當視窗跳出來時</h2>
-  <p>AI 想修改規格或關卡設定時，Claude Code 會先停下來問你（守門員設定在 <code>.claude/</code>）。判斷方式：</p>
+  <p>AI 用編輯工具改規格或關卡，或要做合併 PR 這類重要的動作時，會先跳視窗問你。用指令改規格或關卡，會直接擋下，不會跳視窗（完整清單見<a href="rules.html#block-or-ask">第 6 章</a>）。</p>
+
+  <h3 id="marks">先看記號</h3>
+  <p>守門員寫的說明是一行白話，格式固定，例如：</p>
+  <div class="code"><span class="label">視窗裡的說明</span><pre>🔴合併 PR 3（GitHub）｜問你是因為：合併由你決定</pre></div>
+  <table>
+    <thead><tr><th>記號</th><th>意思</th><th>怎麼做</th></tr></thead>
+    <tbody>
+      <tr><td><strong>🔴 要特別小心</strong></td><td>有危險動作，例如刪除、合併、推送、讀登入憑證、改規格或關卡；或是看不懂，但出現這類的字</td><td>確定是你要的才同意</td></tr>
+      <tr><td><strong>❓ 看不懂</strong></td><td>守門員說不出這個指令會做什麼</td><td>建議拒絕，請 AI 拆短再問一次</td></tr>
+      <tr><td><strong>🟡 一般動作</strong></td><td>每一段都認得，沒看到危險動作</td><td>看一下是不是你請它做的事。<strong>不代表保證安全</strong>，所以沒有綠色</td></tr>
+    </tbody>
+  </table>
+  <div class="warn"><p><strong>視窗最上面那行灰字是 AI 自己寫的，沒有查證過</strong>，只能參考。要看的是有記號的那一行。</p></div>
+
+  <h3 id="judge">再判斷要不要同意</h3>
   <table>
     <thead><tr><th>情況</th><th>怎麼做</th></tr></thead>
     <tbody>
@@ -66,10 +92,29 @@
       <tr><td>它想改預期結果，因為「測試過不了」</td><td><strong>拒絕</strong>，請它改程式</td></tr>
       <tr><td>它想降低覆蓋率門檻、拿掉某個檢查</td><td><strong>拒絕</strong>，請它說明為什麼過不了</td></tr>
       <tr><td>它說規格互相矛盾</td><td>先看它指出的兩個場景，由你決定留哪個</td></tr>
-      <tr><td>動作做完後跳出「守門員事後檢查」的提醒</td><td>看清單裡的檔案是不是你同意改的；不是的話，跟它說「還原」，並請它說明原因</td></tr>
-      <tr><td>視窗寫「這些檔案在上一個動作之後被改了（可能是你自己改的）」</td><td>是你自己改的、或你知道的修改，就同意；不知道是誰改的，先拒絕，請它說明或還原</td></tr>
+      <tr><td>它要合併 PR</td><td>你看過報表、也說了要合併，才同意</td></tr>
     </tbody>
   </table>
+
+  <h2 id="keywords">當 AI 說「修改先停下來」時：5 個關鍵字</h2>
+  <p>規格、關卡或測試檔變了，而且不是你同意過的內容，後面的修改就會先停下來。訊息會列出是哪些檔案。先請 AI 用白話說明改了什麼、為什麼，再由你決定：</p>
+  <table>
+    <thead><tr><th>你打的字</th><th>作用</th><th>什麼時候用</th></tr></thead>
+    <tbody>
+      <tr><td><code>#同意關卡</code></td><td>記住規格和關卡現在的內容，可以繼續</td><td>停下來的是規格或關卡，內容沒問題</td></tr>
+      <tr><td><code>#還原關卡</code></td><td>這一輪只開放 AI 把規格和關卡改回你上次同意的內容</td><td>停下來的是規格或關卡，你不要這些修改</td></tr>
+      <tr><td><code>#同意測試</code></td><td>記住測試檔現在的內容，可以繼續</td><td>停下來的是測試檔，內容沒問題</td></tr>
+      <tr><td><code>#還原測試</code></td><td>這一輪只開放 AI 把測試檔改回你上次同意的內容</td><td>停下來的是測試檔，你不要這些修改</td></tr>
+      <tr><td><code>#解鎖測試 檔名</code></td><td>這一輪開放 AI 改你寫出的測試檔；其他測試檔要改，會先問你</td><td>平常要讓 AI 改測試檔的時候。已經停下來時沒有作用，要先選同意或還原</td></tr>
+    </tbody>
+  </table>
+  <div class="warn"><p><strong>關鍵字要你自己打，而且放在訊息的最開頭。</strong>貼上的不算，寫在句子中間也不算。這樣別人的文件或網頁裡剛好有這些字，就不會變成你的同意。</p></div>
+  <ul>
+    <li><strong>兩邊都停下來</strong>：寫在同一行，例如 <code>#同意關卡 #同意測試</code>。</li>
+    <li><strong>不知道是誰改的</strong>：先不要打關鍵字，直接問 AI。它這時還可以看檔案。</li>
+    <li><strong>你看過清單以後，檔案又變了</strong>：剛才的同意不算，會重新列給你看。</li>
+    <li><strong>第一次使用或換電腦</strong>：規格和關卡會停一次，屬於正常。</li>
+  </ul>
 
   <h2 id="why">為什麼這樣分工</h2>
   <table>

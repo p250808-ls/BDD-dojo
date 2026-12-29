@@ -26,7 +26,7 @@
       <tr><td><strong>自動檢查</strong>（GitHub Actions）</td><td>每次修改都重跑全部規格；任何一項沒過，就不准合併、不准上線</td><td>你不用讀程式碼，也知道 AI 有沒有做對、有沒有改壞別的地方</td></tr>
     </tbody>
   </table>
-  <div class="tip"><p><strong>關鍵是「規格直接執行」。</strong>你寫的中文規格檔（<code>.feature</code>）本身就是測試：引號「」裡的輸入和預期結果，電腦會照字面拿去檢查。AI 只能改程式去符合你的規格，不能反過來改規格去配合程式——想改規格時，系統會跳出視窗請你同意。</p></div>
+  <div class="tip"><p><strong>關鍵是「規格直接執行」。</strong>你寫的中文規格檔（<code>.feature</code>）本身就是測試：引號「」裡的輸入和預期結果，電腦會照字面拿去檢查。AI 只能改程式去符合你的規格，不能反過來改規格去配合程式。想改規格時，會先跳視窗問你，或直接擋下；沒經過你同意就變了，後面的修改會先停下來。</p></div>
 
   <h2 id="route">學習路線</h2>
   <div class="grid">
@@ -80,7 +80,7 @@
       <tr><td><code>practice/ledger/</code>、<code>practice/tests/</code></td><td>程式，以及把規格接到程式的步驟</td><td>AI</td></tr>
       <tr><td><code>practice/e2e/</code></td><td>E2E 規格：用瀏覽器測這個網站本身</td><td>你寫場景，AI 接程式</td></tr>
       <tr><td><code>.github/workflows/ci.yml</code></td><td>自動關卡：測試、報表、部署、上線後檢查</td><td>改動要你同意</td></tr>
-      <tr><td><code>.claude/</code></td><td>守門員：AI 想改規格或關卡時，先跳視窗問你</td><td>改動要你同意</td></tr>
+      <tr><td><code>.claude/</code></td><td>守門員和測試鎖：規格、關卡、測試檔沒有你同意就不能改</td><td>改動要你同意</td></tr>
       <tr><td><code>starter/</code></td><td>新專案起手包：全域 CLAUDE.md、套用守門員的技能、專案範本</td><td>帶到你自己的專案</td></tr>
       <tr><td><code>site/</code></td><td>這個網站（純 HTML／CSS／JS）</td><td>AI</td></tr>
     </tbody>

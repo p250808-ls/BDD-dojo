@@ -117,7 +117,7 @@ html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
 <table class="tbl">
 <tr><th>風險</th><th>對策</th></tr>
 <tr><td>AI 自己猜需求</td><td><b>中文規格先行</b>：人用 假設／當／那麼 寫清楚，AI 照做</td></tr>
-<tr><td>AI 改測試讓測試通過</td><td><b>規格直接執行＋規格鎖</b>：預期結果寫在規格裡；AI 要改規格先跳視窗</td></tr>
+<tr><td>AI 改測試讓測試通過</td><td><b>規格直接執行＋規格鎖</b>：預期結果寫在規格裡；AI 要改規格，先問人或直接擋下</td></tr>
 <tr><td>改 A 的時候弄壞 B</td><td><b>迴歸測試</b>：每次修改都重跑全部規格</td></tr>
 <tr><td>測試看起來有，其實抓不到錯</td><td><b>變異測試</b>：故意改壞程式，看測試抓不抓得到</td></tr>
 <tr><td>測試過了，上線卻壞了</td><td><b>全綠才部署＋上線後冒煙測試</b></td></tr>
@@ -129,9 +129,9 @@ html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
 <p class="eyebrow">02 · 成果</p>
 <h2 class="head">一個學習網站，加上一套真的在 CI 上跑的關卡</h2>
 <div class="stats">
-<div class="stat fade-up"><p class="num">43</p><p class="label">個中文規格檢查</p><p class="sub">範例規格與參考解答，展開例子表格後的數量</p></div>
+<div class="stat fade-up"><p class="num">533</p><p class="label">個中文規格檢查</p><p class="sub">範例、守門員、中文報表、電商資安等，展開例子表格後的數量</p></div>
 <div class="stat fade-up d1"><p class="num">5</p><p class="label">道自動關卡</p><p class="sub">迴歸、規格鎖、變異測試、覆蓋率、靜態檢查</p></div>
-<div class="stat fade-up d2"><p class="num">74/74</p><p class="label">變異全部抓到</p><p class="sub">故意改壞範例程式 74 次，測試全部抓到</p></div>
+<div class="stat fade-up d2"><p class="num">74/74</p><p class="label">變異全部抓到</p><p class="sub">只算記帳範例程式：故意改壞 74 次，測試全部抓到</p></div>
 <div class="stat fade-up d3"><p class="num">100%</p><p class="label">覆蓋率</p><p class="sub">低於 100% 就不准合併</p></div>
 </div>
 <p class="note" style="margin-top:64px">E2E 也用中文規格寫，用 Playwright 測網站本身的 57 個關鍵場景（含無障礙、手機不跑版、每頁標示作者）；全部通過、而且在 main，才部署到 GitHub Pages。</p>
@@ -216,7 +216,7 @@ html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
 <h2 class="head">五道自動關卡，任何一道沒過就不准合併</h2>
 <div class="list">
 <div class="gate"><p class="no">1</p><p class="what">迴歸測試</p><p class="why">每次修改都重跑全部規格，不是只跑新的</p></div>
-<div class="gate"><p class="no">2</p><p class="what">規格鎖</p><p class="why">AI 改規格、CI、覆蓋率門檻前，Claude Code 先跳視窗問人</p></div>
+<div class="gate"><p class="no">2</p><p class="what">規格鎖</p><p class="why">AI 用編輯工具改規格或關卡，先跳視窗問人；用指令改，直接擋下</p></div>
 <div class="gate"><p class="no">3</p><p class="what">變異測試</p><p class="why">故意把程式改壞，檢查測試本身有沒有用</p></div>
 <div class="gate"><p class="no">4</p><p class="what">覆蓋率 100%</p><p class="why">沒被任何場景跑到的程式，等於沒人把關</p></div>
 <div class="gate"><p class="no">5</p><p class="what">靜態檢查</p><p class="why">ruff 抓錯字、沒用到的變數、明顯寫錯</p></div>
@@ -225,7 +225,7 @@ html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
 
 </section>
 <section aria-roledescription="投影片" aria-label="第 9 頁，共 21 頁" id="mutation" class="dark">
-<p class="eyebrow">變異測試找到的真實漏洞</p>
+<p class="eyebrow">變異測試找到的真實漏洞（只算記帳範例程式）</p>
 <h2 class="head">74 次故意改壞，第一次只抓到 73 次</h2>
 <div class="row" style="align-items:stretch">
 <div class="col">
@@ -266,7 +266,7 @@ html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
 </div>
 <p class="lead" style="margin-top:64px">不只寫在 CLAUDE.md 裡，還用機制強制：</p>
 <ul class="lead" style="margin:16px 0 0;padding-left:40px">
-<li>Claude Code hook：AI 修改規格或關卡設定前，一定跳視窗請人確認</li>
+<li>守門員：沒經過人同意的改動，後面的修改先停下來，由人自己打關鍵字決定</li>
 <li>步驟的預期值一律從規格傳入，不寫死在程式裡</li>
 <li>變異測試沒抓到時，AI 要先用白話說明漏洞，由人決定補哪句規格</li>
 </ul>
@@ -279,7 +279,7 @@ html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
 <tr><th style="width:30%">放在哪裡</th><th>放什麼</th><th style="width:12%">力道</th></tr>
 <tr><td><b>全域 CLAUDE.md</b></td><td>每個專案都一樣的合作原則：中文白話、需求不清楚就問、不能改規格過測試</td><td>拜託</td></tr>
 <tr><td><b>專案 CLAUDE.md</b></td><td>這個專案在做什麼、規格放哪、檢查指令</td><td>拜託</td></tr>
-<tr class="hl"><td><b>.claude/settings.json</b></td><td>權限 ask 規則＋守門員 Hook：改規格、關卡、CLAUDE.md 前一定跳視窗</td><td>強制</td></tr>
+<tr class="hl"><td><b>.claude/settings.json</b></td><td>權限 ask 規則＋守門員 Hook：規格、關卡、CLAUDE.md 沒有人同意就不能改</td><td>強制</td></tr>
 </table>
 <div class="cards" style="margin-top:48px">
 <div class="card"><p class="k">新專案起手包</p><p class="txt">專案範本、全域 CLAUDE.md、自動關卡、中文報表一起打包；CI 也檢查起手包本身能跑。</p></div>
@@ -321,7 +321,7 @@ html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
 <h2 class="head">測試只能加強：改或刪既有測試，要人同意</h2>
 <table class="tbl" style="font-size:26px">
 <tr><th style="width:24%">層</th><th>擋什麼</th><th style="width:34%">怎麼放行</th></tr>
-<tr><td><b>第一層：本機守門員</b></td><td>AI 修改既有測試的動作；只能降低機率</td><td>你在訊息開頭親手輸入 #解鎖測試</td></tr>
+<tr><td><b>第一層：本機守門員</b></td><td>AI 新增、修改、刪除 tests/ 裡的檔案；只能降低機率</td><td>你在訊息最開頭親手輸入 #解鎖測試 檔名</td></tr>
 <tr class="hl"><td><b>第二層：CI 檢查</b></td><td>PR 裡動到既有測試；檢查程式用 main 的版本，PR 改不掉</td><td>你在 PR 加上 test-unlocked 標籤</td></tr>
 </table>
 <div class="cards" style="margin-top:48px">
@@ -422,7 +422,7 @@ html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
 <p class="lead" style="margin-top:40px"><b>AI程式設計者 張司憲</b></p>
 </div>
 <div class="col">
-<p class="report"><span class="ok">✅ 這一關全部通過。</span><br>你寫的場景：533 個通過、0 個沒通過。<br><br><span class="ok">✅</span> 變異測試：改壞 74 次，抓到 74 次<br><span class="ok">✅</span> 覆蓋率：100%</p>
+<p class="report"><span class="ok">✅ 這一關全部通過。</span><br>你寫的場景：533 個通過、0 個沒通過。<br><br><span class="ok">✅</span> 變異測試（只算範例程式）：改壞 74 次，抓到 74 次<br><span class="ok">✅</span> 覆蓋率：100%</p>
 </div>
 </div>
 
