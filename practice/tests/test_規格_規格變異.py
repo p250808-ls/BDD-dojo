@@ -6,7 +6,9 @@
 import importlib.util
 import json
 import re
+import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -368,6 +370,27 @@ def _no_specs(project):
     (root / "tests" / "test_其他.py").write_text("def test_其他():\n    pass\n", encoding="utf-8")
 
 
+def _too_slow(monkeypatch, slow):
+    """假裝跑到時間上限還沒跑完，不會真的等：slow(這次要跑的規格內容) 成立時就算跑太久，其他照常執行。"""
+    def run(command, **options):
+        feature = Path(options["cwd"]) / "specs" / "示範.feature"
+        if "--collect-only" not in command and slow(feature.read_text(encoding="utf-8")):
+            raise subprocess.TimeoutExpired(command, options["timeout"])
+        return subprocess.run(command, **options)
+    monkeypatch.setattr(spec_mutation, "subprocess",
+                        SimpleNamespace(run=run, TimeoutExpired=subprocess.TimeoutExpired))
+
+
+@given(parsers.re(r"「(?P<value>[^「」]+)」改掉以後，跑到時間上限還沒跑完"))
+def _value_too_slow(monkeypatch, value):
+    _too_slow(monkeypatch, lambda text: value not in text)
+
+
+@given("還沒改任何值，就跑到時間上限還沒跑完")
+def _baseline_too_slow(monkeypatch):
+    _too_slow(monkeypatch, lambda text: True)
+
+
 @when("跑規格變異測試")
 def _run(project, tmp_path):
     out = tmp_path / "spec-mutation.json"
@@ -390,6 +413,11 @@ def _survived(project, line):
 def _cannot(project, line):
     """沒被檢查的「那麼」句裡有這一句。"""
     assert any(s["text"] == line for s in project["result"].get("unchecked", [])), project["result"]
+
+
+@then(parsers.re(r"跑太久的句子有「(?P<line>.+)」"))
+def _timed_out(project, line):
+    assert any(s["text"] == line for s in project["result"].get("timeouts", [])), project["result"]
 
 
 @then(parsers.re(r"沒抓到的值是「(?P<values>.+)」"))

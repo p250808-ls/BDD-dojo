@@ -27,13 +27,16 @@
 3. 每改一個值，就只跑那一個場景一次：變紅算「抓到」，照樣通過算「沒抓到」。
    先不改任何值跑一次那個場景，本來就不會過的話，裡面的值列為沒辦法檢查（不然每個都會被誤算成抓到）。
    改了以後句子對不上任何步驟（改到的是句型固定的字），不算抓到，列為沒辦法檢查。
+   跑超過 TIMEOUT 秒就停掉：只知道跑太久，不知道值對不對，不算抓到，列為沒辦法檢查，也不換別的值再試。
 4. 真的沒辦法改的句子一律列進「沒辦法檢查」，不悄悄跳過；另外算出「那麼」句一共幾句、其中幾句有被檢查
    （至少改了一個值、改的值全部抓到，而且句子裡沒有改不了的值）。
 
 跑的時候把專案複製到 spec-mutants/ 底下（跟 mutmut 的 mutants/ 一樣），不會動到原本的檔案；跑完就刪掉。
 結果寫成 JSON：{"total": 改掉幾個, "killed": 抓到幾個, "survived": [沒抓到的值],
               "unchecked": [沒被檢查的「那麼」句和原因], "fixed": [句型固定的字（改了只會對不上步驟）],
-              "then_total": 「那麼」句幾句, "then_checked": 其中幾句有被檢查}
+              "then_total": 「那麼」句幾句, "then_checked": 其中幾句有被檢查,
+              "timeouts": [跑太久的值：哪一句、改成什麼、跑了幾秒]}
+步驟出錯而沒辦法檢查的句子，另外用 "error" 記下原本的錯誤（先經過 clean_error.py 遮住金鑰和資料夾位置）。
 專案裡還沒有任何規格檔時，另外加上 "no_specs": true（報表會寫「還沒有規格可以檢查」）。
 """
 import argparse
@@ -46,8 +49,16 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import NamedTuple
+
+if str(Path(__file__).resolve().parent) not in sys.path:      # 從別的地方載入時，也找得到同資料夾的 clean_error.py
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from clean_error import clean, one_line  # noqa: E402
+
+TIMEOUT = 300        # 一個場景最多跑幾秒
 
 # 繁中 Gherkin 的關鍵字：假設／假如／假定（前提）、當（動作）、那麼（預期）、而且／並且／同時、但是（接著寫）
 STEP = re.compile(r"^\s*(假設|假如|假定|當|那麼|而且|並且|同時|但是)\s+(.*?)\s*$")
@@ -342,55 +353,78 @@ def has_specs(project: Path) -> bool:
     return False
 
 
-def run_one(copy: Path, feature: Path, test: Path, text: str) -> str:
+class Run(NamedTuple):
+    """跑一次的結果：status 見 run_one；error 是原本的錯誤（已遮住金鑰）；seconds 是跑了幾秒。"""
+    status: str
+    error: str = ""
+    seconds: float = 0
+
+
+def original_error(output: str) -> str:
+    """從 pytest 的輸出找出原本的錯誤（一行）。一定要先遮整段再挑一行，跟報表一樣。"""
+    lines = clean(output).splitlines()
+    found = [x[2:].strip() for x in lines if x.startswith("E ")]
+    found = found or [x.split(" - ", 1)[1] for x in lines if x.startswith(("FAILED ", "ERROR ")) and " - " in x]
+    return one_line(found[0]) if found else "沒有留下錯誤訊息"
+
+
+def run_one(copy: Path, feature: Path, test: Path, text: str) -> Run:
     """在複本裡把規格換成 text，跑接上它的測試檔。
-    回傳 "passed"（通過）、"failed"（比對沒過，變紅）、"error"（變紅，但不是比對沒過，例如步驟看到不合法的值就報錯）
-    或 "no_step"（改了以後句子對不上任何步驟：「」裡是句型固定的字，不是預期值，這種變紅不算抓到）。"""
+    status 是 "passed"（通過）、"failed"（比對沒過，變紅）、
+    "error"（變紅，但不是比對沒過，例如步驟看到不合法的值就報錯）、
+    "no_step"（改了以後句子對不上任何步驟：「」裡是句型固定的字，不是預期值，這種變紅不算抓到）
+    或 "timeout"（跑超過 TIMEOUT 秒，停掉了：不知道值對不對，不算抓到）。"""
     target = copy / feature
     original = target.read_text(encoding="utf-8")
     target.write_text(text, encoding="utf-8")
+    began = time.monotonic()
     try:
         done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-rf", "-p", "no:cacheprovider", str(test)],
-                              cwd=copy, capture_output=True, text=True, encoding="utf-8", timeout=300,
+                              cwd=copy, capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT,
                               # 失敗摘要不要截斷（場景名稱很長時）；中文輸出一律用 UTF-8 印、用 UTF-8 讀
                               env={**os.environ, "COLUMNS": "100000", "PYTHONUTF8": "1"})
         if done.returncode == 0:
-            return "passed"
+            return Run("passed")
         if "StepDefinitionNotFoundError" in done.stdout:
-            return "no_step"
+            return Run("no_step")
         failed = [line for line in done.stdout.splitlines() if line.startswith("FAILED ")]
-        return "failed" if any(" - AssertionError" in x or " - assert " in x for x in failed) else "error"
+        if any(" - AssertionError" in x or " - assert " in x for x in failed):
+            return Run("failed")
+        return Run("error", original_error(f"{done.stdout}\n{done.stderr}"))
     except subprocess.TimeoutExpired:
-        return "failed"
+        return Run("timeout", seconds=time.monotonic() - began)
     finally:
         target.write_text(original, encoding="utf-8")
 
 
-def tighter(run, original: str, rejected: str) -> tuple[str, str]:
+def tighter(run, original: str, rejected: str) -> tuple[Run, str]:
     """門檻改成不可能的值（rejected）以後步驟報錯：步驟不接受這個值，不代表有比對門檻。
     在原本的門檻和 rejected 之間，找步驟接受、但比原本更嚴的整數再試（每次取中間）：
     比對沒過（failed）→ 步驟有比對門檻；一路試到步驟接受的最嚴的值都照樣通過（passed）→ 步驟沒有比對門檻。
-    回傳（結果, 最後試的值）；找不到更嚴、步驟又接受的值，回傳（"error", rejected）。"""
+    跑太久（timeout）→ 馬上停，不再試別的值（不然每試一次又要等一輪）。
+    回傳（結果, 最後試的值）；找不到更嚴、步驟又接受的值，結果是 "error"，值是 rejected。"""
     try:
         ok, bad = float(original), float(rejected)
     except ValueError:
-        return "error", rejected
+        return Run("error"), rejected
     tried = None
     for _ in range(64):
         c = math.floor((ok + bad) / 2) if bad > ok else math.ceil((ok + bad) / 2)
         if not min(ok, bad) < c < max(ok, bad):
             break
-        status = run(str(c))
-        if status == "failed":
-            return "failed", str(c)
-        if status == "passed":
+        done = run(str(c))
+        if done.status in ("failed", "timeout"):
+            return done, str(c)
+        if done.status == "passed":
             ok, tried = c, str(c)
         else:
             bad = c
-    return ("passed", tried) if tried else ("error", rejected)
+    return (Run("passed"), tried) if tried else (Run("error"), rejected)
 
 
 def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):     # Windows 導出輸出時預設不是 UTF-8，印不出中文摘要
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
     ap.add_argument("--project", default=".")
     ap.add_argument("--out", default="spec-mutation.json")
@@ -431,51 +465,68 @@ def main(argv: list[str] | None = None) -> int:
         shutil.copytree(project, dest, ignore=lambda _d, names: [x for x in names if x in SKIP])
         copies.put(dest)
 
-    def task(job: dict, edit) -> str:
+    def task(job: dict, edit) -> Run:
         copy = copies.get()
         try:
             return run_one(copy, job["feature"], job["test"], source(job, edit))
         finally:
             copies.put(copy)
 
+    timeouts: list[dict] = []
+
+    def too_long(item: dict, done: Run, changed: str) -> None:
+        """跑太久：列進沒辦法檢查，也另外記下是哪一句、改成什麼、跑了幾秒。"""
+        where = {k: item[k] for k in ("file", "line", "text")}
+        cannot.append(where | {"reason": f"{changed}跑太久，{done.seconds:.0f} 秒還沒跑完就停掉了，沒辦法判斷"})
+        timeouts.append(where | {"changed": changed, "seconds": round(done.seconds)})
+
     try:
         with ThreadPoolExecutor(max_workers=jobs_n) as pool:
             baseline = list(pool.map(lambda job: task(job, None), jobs))
             runnable = []
             for job, ok in zip(jobs, baseline, strict=True):
-                if ok == "passed":
+                if ok.status == "passed":
                     runnable += [(job, item) for item in job["todo"]]
+                elif ok.status == "timeout":
+                    for item in {item["line"]: item for item in job["todo"]}.values():      # 每一句只列一次
+                        too_long(item, ok, "還沒改任何值，單獨跑這個場景")
                 else:
                     cannot += [{k: item[k] for k in ("file", "line", "text")}
-                               | {"reason": "單獨跑這個場景本來就不會過，沒辦法比較"} for item in job["todo"]]
+                               | {"reason": "單獨跑這個場景本來就不會過，沒辦法比較", "error": ok.error}
+                               for item in job["todo"]]
             results = list(pool.map(lambda pair: task(pair[0], pair[1]), runnable))
             # 門檻改成不可能的值以後步驟報錯或對不上：改用步驟接受、但更嚴的值再試（見 tighter）
             retry = [n for n, ((_j, item), st) in enumerate(zip(runnable, results, strict=True))
-                     if item.get("limit") and st in ("error", "no_step")]
+                     if item.get("limit") and st.status in ("error", "no_step")]
 
-            def narrow(n: int) -> tuple[str, str]:
+            def narrow(n: int) -> tuple[Run, str]:
                 job, item = runnable[n]
                 return tighter(lambda v: task(job, {**item, "new": v}), item["value"], item["new"])
-            for n, (status, value) in zip(retry, pool.map(narrow, retry), strict=True):
-                if status != "error":
-                    results[n] = status
+            for n, (done, value) in zip(retry, pool.map(narrow, retry), strict=True):
+                if done.status != "error":
+                    results[n] = done
                     runnable[n] = (runnable[n][0], {**runnable[n][1], "new": value})
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
     survived, fixed, killed, total = [], [], 0, 0
     outcome: dict[tuple, set] = {}
-    for (_job, item), status in zip(runnable, results, strict=True):
+    for (_job, item), done in zip(runnable, results, strict=True):
+        status = done.status
+        if status == "timeout":
+            too_long(item, done, f"「{item['value']}」改成「{item['new']}」")
+            continue
         if item.get("limit") and status in ("error", "no_step"):
             # 門檻改成不可能的值以後，步驟報錯或對不上（例如步驟不接受負數）：不是比對沒過，不能算抓到
             cannot.append({k: item[k] for k in ("file", "line", "text")}
-                          | {"reason": f"門檻改成「{item['new']}」以後步驟出錯或對不上，不是比對沒過，沒辦法判斷"})
+                          | {"reason": f"門檻改成「{item['new']}」以後步驟出錯或對不上，不是比對沒過，沒辦法判斷",
+                             "error": done.error})
             continue
         if status == "error":
             # 值改掉以後步驟報錯（例如把「✗餐飲」轉成固定選項時轉不過去）：不是比對沒過，不能算抓到
             cannot.append({k: item[k] for k in ("file", "line", "text")}
                           | {"reason": f"「{item['value']}」改成「{item['new']}」以後步驟出錯，"
-                                       "不是比對沒過，沒辦法判斷"})
+                                       "不是比對沒過，沒辦法判斷", "error": done.error})
             continue
         for key in item["keys"]:
             outcome.setdefault(key, set()).add(status)
@@ -488,9 +539,9 @@ def main(argv: list[str] | None = None) -> int:
         else:
             killed += 1
     # 有被檢查：至少改了一個值，改的全部抓到，而且句子裡沒有改不了的值（句型固定的字不是預期值，不算）
-    reasons: dict[tuple, str] = {}
+    reasons: dict[tuple, dict] = {}
     for item in cannot:
-        reasons.setdefault((item["file"], item["line"]), item["reason"])
+        reasons.setdefault((item["file"], item["line"]), item)
     missed = {(s["file"], s["line"]) for s in survived}
     unchecked = []
     for s in sentences:
@@ -498,11 +549,12 @@ def main(argv: list[str] | None = None) -> int:
         seen = outcome.get(key, set())
         if "failed" in seen and key not in missed and key not in reasons:
             continue
-        reason = (reasons.get(key) or ("有值改掉以後測試照樣通過" if key in missed else "")
+        why = reasons.get(key, {})
+        reason = (why.get("reason") or ("有值改掉以後測試照樣通過" if key in missed else "")
                   or ("只有句型固定的字，沒有預期值" if "no_step" in seen else "句子裡沒有可以改的值"))
-        unchecked.append({**s, "reason": reason})
+        unchecked.append({**s, "reason": reason} | ({"error": why["error"]} if why.get("error") else {}))
     result = {"total": total, "killed": killed, "survived": survived, "unchecked": unchecked, "fixed": fixed,
-              "then_total": len(sentences), "then_checked": len(sentences) - len(unchecked),
+              "then_total": len(sentences), "then_checked": len(sentences) - len(unchecked), "timeouts": timeouts,
               "features": sorted(f.relative_to(project).as_posix() for f in bound)}
     if not has_specs(project):
         # 新專案還沒寫規格：不是工具出錯。有規格卻一個值都沒改到，報表會當成出問題擋下
@@ -512,6 +564,7 @@ def main(argv: list[str] | None = None) -> int:
           f"其中 {len(sentences) - len(unchecked)} 句有被檢查")
     print(f"那麼句沒被檢查：{len(unchecked)} 句")
     print(f"句型固定的字：{len(fixed)} 處")
+    print(f"跑太久：{len(timeouts)} 個")
     return 0
 
 

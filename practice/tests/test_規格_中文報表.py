@@ -207,6 +207,12 @@ def _spec_fixed(run, n):
                              "value": str(i)} for i in range(int(n))]
 
 
+@given(parsers.re(r"規格變異測試有 (?P<n>\d+) 個值跑了 (?P<seconds>\d+) 秒還沒跑完，是「(?P<line>.+)」"))
+def _spec_timeouts(run, n, seconds, line):
+    run["spec"]["timeouts"] = [{"file": "specs/示範.feature", "line": 50 + i, "text": line,
+                                "changed": "「已記錄」改成「✗已記錄」", "seconds": int(seconds)} for i in range(int(n))]
+
+
 @given("規格變異測試的結果是專案裡還沒有任何規格檔")
 def _spec_no_specs(run):
     run["spec"] = {"total": 0, "killed": 0, "survived": [], "no_specs": True}
