@@ -36,7 +36,7 @@
       <tr><td><code>那麼 回覆「已記錄：午餐 120 元（餐飲）」</code></td><td>比對系統回覆的文字，跟引號裡的<strong>一字不差</strong>才算通過</td></tr>
     </tbody>
   </table>
-  <div class="tip"><p><strong>所以 AI 沒辦法「改測試讓測試通過」。</strong>要讓報表變綠，只有兩條路：改程式去符合你的規格，或改你的規格。後者會跳出視窗問你（見<a href="stage3.html#lock">第 4 章</a>）。</p></div>
+  <div class="tip"><p><strong>所以 AI 沒辦法「改測試讓測試通過」。</strong>要讓報表變綠，只有兩條路：改程式去符合你的規格，或改你的規格。AI 想改規格時，用編輯工具改會先跳視窗問你，用指令改會直接擋下（見<a href="stage3.html#lock">第 4 章</a>）；放測試的 <code>tests/</code> 平常也鎖住（見<a href="protect.html#layers">第 9 章</a>）。</p></div>
 
   <h2 id="walkthrough">一步一步走：你會看到什麼</h2>
   <div class="card stepper">
@@ -59,9 +59,13 @@
     <tbody>
       <tr><td>功能還沒寫</td><td>程式還沒做這件事</td><td>「寫程式讓它通過，不可以改規格」</td></tr>
       <tr><td>這句規格還沒有對應的程式</td><td>你用了新句型，AI 還沒接上</td><td>「替這句規格補上步驟，不可以改規格」</td></tr>
-      <tr><td>結果和規格不一樣：應該……，實際……</td><td>程式的行為跟你要的不同</td><td>把整段報表貼給 AI：「請修到全綠」</td></tr>
+      <tr><td>結果和規格不一樣：應該……，實際……</td><td>程式的行為跟你要的不同</td><td>把整段報表貼給 AI：「請修到全綠，不可以改規格」</td></tr>
+      <tr><td>網頁打不開</td><td>測試要用瀏覽器開網頁，但是連不上。常見原因是網站沒有啟動，或網址不對</td><td>「先查網站有沒有啟動、網址對不對，告訴我原因再修，不可以跳過這個場景」</td></tr>
+      <tr><td>等太久</td><td>等到時間上限，還沒等到結果。可能是程式卡住，也可能是要等的東西一直沒出現</td><td>「先查卡在哪一步、為什麼，告訴我原因再修。不可以只把等待時間加長，也不可以只靠重跑」</td></tr>
+      <tr><td>步驟出錯</td><td>檢查做到一半就出錯，還沒比對到結果。可能是程式壞了，也可能是 AI 接的步驟寫錯</td><td>「先告訴我是程式還是步驟出錯、原因是什麼，再修。不可以改規格」</td></tr>
     </tbody>
   </table>
+  <div class="tip"><p><strong>為什麼「等太久」不能直接加長等待時間？</strong>那只是讓報表晚一點變紅，真正的問題還在，使用者一樣要等。先找到原因，再決定怎麼修。</p></div>
   <div class="warn"><p><strong>如果 AI 說「規格寫錯了」</strong>：先停下來想。也許它說得對（例如你寫了兩個互相矛盾的場景）；但決定權在你。不要讓它自己改規格。</p></div>
 
   <h2 id="external">外部服務：測試時一律用假的</h2>
@@ -75,7 +79,7 @@
   <h2 id="done">這一章的檢查清單</h2>
   <ul class="checklist" data-key="stage2">
     <li><label><input type="checkbox"><span>知道規格裡引號「」的字會被照字面比對</span></label></li>
-    <li><label><input type="checkbox"><span>能分辨報表上三種原因，並知道各自要對 AI 說什麼</span></label></li>
+    <li><label><input type="checkbox"><span>能分辨報表上六種原因，並知道各自要對 AI 說什麼</span></label></li>
     <li><label><input type="checkbox"><span>每次加新場景，都先確認它是紅的，再請 AI 寫程式</span></label></li>
     <li><label><input type="checkbox"><span>知道重構後報表要和重構前一樣全綠</span></label></li>
     <li><label><input type="checkbox"><span>會要求 AI 測試時不連真的外部服務，日期由規格決定</span></label></li>

@@ -22,7 +22,7 @@
     <tbody>
       <tr><td><strong>全域 CLAUDE.md</strong><br><code>~/.claude/CLAUDE.md</code></td><td>你這台電腦的每個專案</td><td>跟專案無關的個人原則：用中文白話、需求不清楚就問、不能改規格過測試</td><td style="white-space:nowrap">拜託</td></tr>
       <tr><td><strong>專案 CLAUDE.md</strong><br>專案根目錄的 <code>CLAUDE.md</code></td><td>任何人打開這個專案（跟著 repo 走）</td><td>這個專案特有的：在做什麼、規格放哪、檢查指令</td><td style="white-space:nowrap">拜託</td></tr>
-      <tr><td><strong>專案設定</strong><br><code>.claude/settings.json</code></td><td>在這個專案根目錄開 Claude Code 時</td><td>絕對不能破的規則：改規格、改關卡、改 CLAUDE.md 前一定先問</td><td style="white-space:nowrap"><strong>強制</strong></td></tr>
+      <tr><td><strong>專案設定</strong><br><code>.claude/settings.json</code></td><td>在這個專案根目錄開 Claude Code 時</td><td>絕對不能破的規則：規格、關卡、CLAUDE.md 沒有你同意就不能改</td><td style="white-space:nowrap"><strong>強制</strong></td></tr>
     </tbody>
   </table>
   <div class="warn"><p><strong>CLAUDE.md 是「拜託」，設定才是「強制」。</strong>CLAUDE.md 寫得再清楚，AI 在很長的工作裡還是可能忘記或判斷錯。所以真正不能破的規則，一定要放進設定；CLAUDE.md 負責解釋「為什麼」和「該怎麼做」。</p></div>
@@ -87,27 +87,59 @@
       <tr><td><code>Edit(**/.coveragerc)</code> 到 <code>Edit(**/conftest.py)</code></td><td>測試和覆蓋率的設定檔：多一個就能把程式排除在覆蓋率外、或讓測試被跳過，所以新增也要先問</td></tr>
     </tbody>
   </table>
+  <p>上面只列出一部分。完整的清單還有資安檢查的設定，以及套件清單（例如 <code>uv.lock</code>、<code>package.json</code>）和 <code>.gitignore</code>。</p>
   <p><code>Edit</code> 規則同時涵蓋「修改」和「整個重寫」。依官方文件，「要先問」的規則一打開專案就生效，不用先按「信任這個資料夾」。</p>
 
   <h2 id="hook">強制二：守門員 Hook</h2>
-  <p>權限規則管的是 AI 用「編輯檔案」的方式改；如果 AI 改用指令（例如一行指令直接改掉檔案內容），就要靠 <strong>Hook</strong>：Claude Code 每次做事的前後，各執行一小段程式檢查。</p>
+  <p>權限規則管的是 AI 用「編輯工具」改檔案；如果 AI 改用指令，就要靠 <strong>Hook</strong>：Claude Code 每次做事的前後，各執行一小段程式檢查。</p>
   <table>
-    <thead><tr><th>什麼時候</th><th>守門員做什麼</th></tr></thead>
+    <thead><tr><th>情況</th><th>守門員做什麼</th><th>為什麼</th></tr></thead>
     <tbody>
-      <tr><td>事前</td><td>指令只要提到規格或關卡，除非確定只是看檔案、跑測試、提交，<strong>一律跳視窗問你</strong>。能改檔案的寫法太多，所以用「哪些一定安全」來判斷，不是去猜「哪些會改檔案」。沒寫出檔名、但會動到放著規格或關卡的資料夾（例如 <code>rm -rf specs</code>、用萬用字元、先 <code>cd</code> 進去再改、把檔名拆開寫、先列出檔名再交給 <code>xargs</code> 或迴圈去改、把測試結果檔指到規格上），一樣先問；只是看檔案的組合（例如 <code>ls specs | wc -l</code>）照常放行。會一次改掉整個資料夾的 git 指令（例如 <code>git reset --hard</code>、<code>git stash</code>、<code>git revert</code>、把資料夾換回舊版本），也一律先問。AI 想合併 PR，也先問你。</td></tr>
-      <tr><td>事後</td><td>每個動作做完，比對規格和關卡檔案的內容；有新增、修改、刪除，就<strong>馬上提醒你</strong>，列出改了哪些檔案、問你要不要還原，也要求 AI 停下來說明。不管 AI 用什麼方法改（例如先寫一支程式再執行），都看得到。</td></tr>
-      <tr><td>兩個動作之間</td><td>上一個動作做完之後，規格或關卡又被改了（例如放到背景跑的指令、執行失敗的指令，或是你自己改的），下一個動作開始前就<strong>跳視窗告訴你</strong>改了哪些檔案。</td></tr>
+      <tr><td>AI 用<strong>編輯工具</strong>改規格或關卡</td><td><strong>先跳視窗問你</strong></td><td>視窗會讓你看到改了哪些內容，你可以判斷</td></tr>
+      <tr><td>AI 用<strong>指令</strong>改規格或關卡</td><td><strong>直接擋下</strong>，請 AI 改用編輯工具</td><td>只看指令，看不出檔案會變成什麼樣子</td></tr>
+      <tr><td>指令提到規格或關卡，但看不出會不會改到</td><td><strong>先跳視窗問你</strong></td><td>不確定就不自己放行。只是看檔案、跑測試，照常放行</td></tr>
+      <tr><td>規格或關卡已經變了，而且<strong>你沒有同意過</strong></td><td><strong>後面的修改先停下來</strong>，等你決定</td><td>每個動作前後都會比對內容，跟你上次同意的不一樣就停</td></tr>
     </tbody>
   </table>
-  <p>Hook 需要寫程式，<strong>你不用自己寫</strong>：起手包裡的 <code>.claude/hooks/guard.py</code> 已經寫好，<code>.claude/settings.json</code> 也已經設定好要執行它。你只要知道它在做什麼、看到視窗時怎麼判斷（見<a href="claude.html#guard">對 AI 說什麼</a>）。</p>
-  <p>守門員自己出狀況時<strong>不會放行</strong>：看不懂收到的資料，就跳視窗問你；電腦沒裝 uv、守門員根本跑不起來，就直接擋下這個動作，請你先把 uv 裝好。</p>
+  <p>停下來的時候，AI 還是可以看檔案，也可以跑一部分檢查；但是不能改其他檔案，也不能提交、推送、合併。要繼續，由你自己打關鍵字：記住現在的內容，或改回上次同意的內容（見<a href="claude.html#keywords">5 個關鍵字</a>）。</p>
+
+  <h3 id="block-or-ask">哪些動作直接擋下、哪些先問你</h3>
+  <p>除了改檔案，守門員也看 AI 要對 GitHub 做什麼：</p>
+  <table>
+    <thead><tr><th>直接擋下，連視窗都不跳</th><th>先跳視窗問你</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><ul>
+          <li>用指令改規格或關卡</li>
+          <li>沒有解鎖就改 <code>tests/</code>（見<a href="protect.html#layers">第 9 章</a>）</li>
+          <li>刪除 GitHub 專案</li>
+          <li>強制推送或刪掉 <code>main</code></li>
+          <li>刪除 <code>main</code> 的保護規則</li>
+          <li>停用 GitHub 的檢查</li>
+          <li>關掉提交前的檢查</li>
+        </ul></td>
+        <td><ul>
+          <li>用編輯工具改規格或關卡</li>
+          <li>合併 PR</li>
+          <li>直接推送 <code>main</code></li>
+          <li>強制推送或刪除其他分支</li>
+          <li>修改或停用 <code>main</code> 的保護規則</li>
+          <li>改專案的公開設定</li>
+          <li>改 GitHub 上的金鑰或變數</li>
+        </ul></td>
+      </tr>
+    </tbody>
+  </table>
+  <p>直接擋下的動作，真的需要時由你自己到 GitHub 或 PowerShell 操作。AI 推送自己的分支是平常會做的事，不會問你。</p>
+  <p>Hook 需要寫程式，<strong>你不用自己寫</strong>：起手包裡的 <code>.claude/hooks/</code> 已經寫好，<code>.claude/settings.json</code> 也已經設定好要執行它。你只要知道它在做什麼、看到視窗時怎麼判斷（見<a href="claude.html#guard">對 AI 說什麼</a>）。</p>
+  <p>守門員自己出狀況時<strong>不會放行</strong>：看不懂要做的動作，就跳視窗問你；電腦沒裝 uv、守門員根本跑不起來，就直接擋下，請你先把 uv 裝好。還是不行，照專案 <code>CLAUDE.md</code> 的〈守門員故障或誤擋時〉一步一步恢復，這些步驟由你自己做，不交給 AI。</p>
 
   <h2 id="limits">擋不到的地方</h2>
   <ul>
     <li><strong>只在 Claude Code 從專案根目錄打開時生效。</strong>從別的資料夾開，就讀不到專案的設定。</li>
     <li><strong>雲端版同時開多個 repo 時不讀專案設定。</strong>依官方文件，雲端工作階段只有開單一 repo 時，才會套用 repo 裡的 Hook 和權限規則。</li>
     <li><strong>在 GitHub 網頁上直接改檔案，不會跳視窗。</strong></li>
-    <li><strong>事後檢查只能提醒，不能把動作收回。</strong>看到提醒時，請 AI 說明；不是你同意的修改，請它還原。</li>
+    <li><strong>事後比對只能停住後面的修改，不會自己把檔案改回來。</strong>停下來時，先請 AI 說明改了什麼；不要這些修改，就自己打 <code>#還原關卡</code> 或 <code>#還原測試</code>，再由 AI 改回來。</li>
   </ul>
   <div class="tip"><p>所以最後一道防線一定是 <strong>PR 上的中文報表＋分支保護</strong>：不管規格是誰、在哪裡改的，報表都會標出「這次動到了規格」，沒過就合併不了。</p></div>
 

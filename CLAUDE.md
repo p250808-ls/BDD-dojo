@@ -201,6 +201,6 @@ uv run --group dev pytest exercises                                 # 練習題�
 - CI 裡用 git 列出中文檔名時要加 `-c core.quotepath=false`，否則路徑會變成 `\346\226...` 這種跳脫字元，比對不到檔案。
 - Windows 上直接打 `bash` 可能叫到 WSL（`C:\Windows\System32\bash.exe`），不是 Claude Code 用的 Git Bash；測試要模擬 Claude Code 時，要明確找 Git Bash。
 - Windows 讀子程式輸出、印出 ✅❌ 時預設不是 UTF-8：`subprocess` 要加 `encoding="utf-8"`，程式開頭把 stdout 改成 UTF-8。
-- repo 是私人的：CI 的部署工作要有 `permissions: contents: read` 才下載得到程式碼，不要拿掉。
+- repo 是公開的（以前是私人的）：CI 的部署工作有 `permissions: contents: read`，下載程式碼要用，不要拿掉。
 - 設計工作台預設是筆記模式（引導模式已拿掉）；畫面、拖拉、點畫布上的元件、新增和調整畫面只有自由模式才有，E2E 步驟要先切到自由模式（`practice/e2e/test_網站.py` 的 `_free_mode`）。
 - 網站內建簡報 `site/deck/index.html` 是使用者放在 claude.ai 上的面試簡報（Slides）的複本：改了這裡，要提醒使用者同步那一份。

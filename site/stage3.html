@@ -21,7 +21,7 @@
     <thead><tr><th>關卡</th><th>擋住什麼</th><th>沒過的時候</th></tr></thead>
     <tbody>
       <tr><td><strong>1. 迴歸測試</strong></td><td>改 B 時弄壞 A：每次修改都重跑<em>全部</em>規格，不是只跑新的</td><td>報表列出哪個舊場景壞了</td></tr>
-      <tr><td><strong>2. 規格鎖</strong></td><td>AI 為了讓測試通過，偷偷改你的規格或關卡設定</td><td>跳出視窗，由你決定同不同意</td></tr>
+      <tr><td><strong>2. 規格鎖</strong></td><td>AI 為了讓測試通過，偷偷改你的規格或關卡設定</td><td>先跳視窗問你，或直接擋下</td></tr>
       <tr><td><strong>3. 變異測試</strong></td><td>測試「看起來有」但其實抓不到錯</td><td>報表說「故意改壞 N 次，有 M 次沒抓到」</td></tr>
       <tr><td><strong>4. 覆蓋率</strong></td><td>有程式碼完全沒被任何場景跑到，等於沒人把關</td><td>低於 100% 就不准合併</td></tr>
       <tr><td><strong>5. 靜態檢查</strong></td><td>錯字、沒用到的變數、明顯的寫法錯誤</td><td>請 AI 修正</td></tr>
@@ -34,12 +34,21 @@
   <div class="tip"><p><strong>修 bug 的固定做法：先寫場景，再修。</strong>發現一個錯誤，先把它寫成一個場景（這時應該是紅的），再請 AI 修到綠。這個 bug 以後就不可能悄悄回來。</p></div>
 
   <h2 id="lock">2. 規格鎖：AI 改規格要經過你</h2>
-  <p>repo 裡的 <code>.claude/</code> 資料夾放了一個守門員。AI（Claude Code）只要想修改以下檔案，就會先停下來跳出確認視窗：</p>
+  <p>repo 裡的 <code>.claude/</code> 資料夾放了一個守門員，保護這些檔案：</p>
   <ul>
     <li>規格檔：所有 <code>.feature</code></li>
     <li>關卡設定：<code>.github/workflows/</code>、<code>pyproject.toml</code>（覆蓋率門檻在這裡）、報表程式、守門員自己</li>
   </ul>
-  <div class="warn"><p><strong>看到視窗時問自己：這是我要的改變嗎？</strong>如果是你剛剛請它加的場景，同意。如果是它為了讓測試通過而改了預期結果，拒絕，請它改程式。</p></div>
+  <p>AI（Claude Code）想改這些檔案時：</p>
+  <table>
+    <thead><tr><th>情況</th><th>會發生什麼</th></tr></thead>
+    <tbody>
+      <tr><td>用編輯工具改</td><td><strong>先跳視窗問你</strong>，你看得到改了什麼</td></tr>
+      <tr><td>用指令改</td><td><strong>直接擋下</strong>，因為看不出檔案會變成什麼樣子</td></tr>
+      <tr><td>檔案已經變了，但你沒有同意過</td><td><strong>後面的修改先停下來</strong>，等你自己打<a href="claude.html#keywords">關鍵字</a>決定要記住還是改回來</td></tr>
+    </tbody>
+  </table>
+  <div class="warn"><p><strong>看到視窗時問自己：這是我要的改變嗎？</strong>如果是你剛剛請它加的場景，同意。如果是它為了讓測試通過而改了預期結果，拒絕，請它改程式。視窗上 🔴、❓、🟡 的意思，見<a href="claude.html#marks">對 AI 說什麼</a>。</p></div>
   <p>守門員只管 AI。另外，在 GitHub 上開 PR 時，報表會特別標出「⚠️ 這次修改動到了規格」，列出哪些檔案，讓你合併前再確認一次。</p>
 
   <h2 id="mutation">3. 變異測試：檢查測試本身有沒有用</h2>
@@ -48,7 +57,7 @@
     <li>規格變紅了 → 抓到了，很好。</li>
     <li>規格還是全綠 → <strong>沒抓到</strong>：這個地方壞了也沒人發現，代表規格有漏洞。</li>
   </ul>
-  <div class="note"><p><strong>真實例子：</strong>這個 repo 第一次跑變異測試時，74 次改壞只抓到 73 次。漏掉的那一次是把「記錄在誰名下」改成空白——原本的規格只檢查「有記錄一筆 120 元」，沒檢查「記在誰的帳上」。於是規格補了一句「而且 這筆支出記在這位使用者名下」，之後 74 次全部抓到。<strong>變異測試找到的，是規格沒想到的地方。</strong></p></div>
+  <div class="note"><p><strong>真實例子（只算記帳範例程式）：</strong>這個 repo 第一次跑變異測試時，74 次改壞只抓到 73 次。漏掉的那一次是把「記錄在誰名下」改成空白——原本的規格只檢查「有記錄一筆 120 元」，沒檢查「記在誰的帳上」。於是規格補了一句「而且 這筆支出記在這位使用者名下」，之後 74 次全部抓到。<strong>變異測試找到的，是規格沒想到的地方。</strong></p></div>
 
   <h2 id="flow">把關卡串起來：分支 → PR → 合併</h2>
   <ol>
