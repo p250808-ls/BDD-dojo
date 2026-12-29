@@ -1,4 +1,4 @@
-"""民國生日解析（參考解答）。簡化自我的長照專案裡的 parse_birth。"""
+"""民國生日解析（參考解答）。改編自我工作中寫過的功能，情境換成軟體公司的員工名冊匯入。"""
 import re
 import unicodedata
 from datetime import date

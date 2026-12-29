@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>練習素材：我的長照專案｜AI 開發守門員</title>
+<title>練習素材：員工名冊匯入｜AI 開發守門員</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 <script type="module" src="assets/app.js"></script>
@@ -17,7 +17,7 @@
   <p class="lead">最好的練習對象是你已經很熟的功能。你清楚它該做什麼，就可以專心練「把需求寫成規格」，不用同時想需求。</p>
 
   <h2 id="main">主練習：民國生日解析</h2>
-  <p>我的長照專案匯入個案名冊時，出生日期有各種寫法：<code>57/3/11</code>、<code>057/03/11</code>、<code>民國57年3月11日</code>、<code>0570311</code>、<code>1968/03/11</code>……要全部轉成同一個日期。</p>
+  <p>改編自我工作中寫過的功能，情境換成軟體公司：匯入員工名冊時，出生日期有各種寫法，要全部轉成同一個日期。例如 <code>57/3/11</code>、<code>057/03/11</code>、<code>民國57年3月11日</code>、<code>0570311</code>、<code>1968/03/11</code>，都是同一天。</p>
   <p>這是很好的練習題：</p>
   <ul>
     <li><strong>規則清楚</strong>：文字進、日期出，不碰資料庫</li>
@@ -25,10 +25,11 @@
     <li><strong>有「今天」這個變數</strong>：「未來的日期不合理」要和今天比，所以規格要先寫「假設 今天是 2026-12-04」</li>
   </ul>
   <p>錯誤訊息只用四種：<strong>沒有出生日期／出生日期看不懂／出生日期不存在／出生日期不合理</strong>。</p>
+  <p>這題只檢查日期本身合不合理；幾歲才能到職是另一條規則，不在這題裡。</p>
 
   <h3>題目：第一個場景已經寫好</h3>
   <div class="code"><span class="label">practice/exercises/roc_birth/規格.feature</span><pre class="gwt"># language: zh-TW
-功能: 解析個案的出生日期
+功能: 解析員工的出生日期
 
   背景:
     <span class="kw">假設</span> 今天是 2026-12-04
@@ -53,14 +54,14 @@
   </ol>
   <p>每一步要對 AI 說什麼，<a href="claude.html">下一章</a>有可以直接複製的指令。</p>
 
-  <h2 id="more">更多題目（都在我的長照專案裡）</h2>
+  <h2 id="more">更多題目（改編自我工作中寫過的功能）</h2>
   <table>
     <thead><tr><th>功能</th><th>做什麼</th><th>難度</th><th>可以想的情況</th></tr></thead>
     <tbody>
       <tr><td>民國日期顯示</td><td>西元日期轉民國 <code>057/03/11</code></td><td>入門</td><td>空值、民國 100 年以後、1 月 1 日</td></tr>
       <tr><td>姓名清理</td><td>「王 小 明」→「王小明」</td><td>入門</td><td>全形空白、英文名、看不見的字元、沒填</td></tr>
       <tr><td>民國生日解析</td><td>本頁主練習</td><td>中等</td><td>見上面</td></tr>
-      <tr><td>長照試算結果解析</td><td>讀懂 LINE 傳來的「長照試算結果」文字</td><td>進階</td><td>缺欄位、輔具租賃月數、多個服務項目</td></tr>
+      <tr><td>雲端費用試算結果解析</td><td>讀懂 LINE 傳來的「雲端費用試算結果」文字</td><td>進階</td><td>缺欄位、主機租用月數、多個服務項目</td></tr>
     </tbody>
   </table>
   <div class="warn"><p>練習時在這個 repo 裡重做一份，<strong>不要直接改正在使用的系統</strong>。練熟了，再把好的規格帶回去。</p></div>

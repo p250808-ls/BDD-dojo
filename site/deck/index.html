@@ -331,11 +331,11 @@ html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
 
 </section>
 <section aria-roledescription="投影片" aria-label="第 16 頁，共 21 頁" id="real">
-<p class="eyebrow">取材自實際工作</p>
-<h2 class="head">練習題來自我的長照專案：民國生日解析</h2>
+<p class="eyebrow">改編自我工作中寫過的功能，情境換成軟體公司</p>
+<h2 class="head">練習題：匯入員工名冊的民國生日解析</h2>
 <div class="row">
 <div class="col">
-<p class="lead">匯入個案名冊時，出生日期有各種寫法，都要轉成標準日期。練習者只寫規格，程式交給 AI。</p>
+<p class="lead">匯入員工名冊時，出生日期有各種寫法，要全部轉成同一個日期。練習者只寫規格，程式交給 AI。</p>
 <div class="chips" style="margin-top:32px">
 <p class="chip">57/3/11</p><p class="chip">057/03/11</p><p class="chip">57.03.11</p><p class="chip">民國57年3月11日</p><p class="chip">0570311</p><p class="chip">1968/03/11</p><p class="chip">５７/３/１１</p>
 </div>
@@ -359,7 +359,7 @@ html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
 <h2 class="head">PII Guard：送給 AI 之前，先把個資遮掉</h2>
 <div class="row">
 <div class="col">
-<p class="code"><span class="c"># 機構程式送出的內容</span><br>個案陳美玉 A123456789 今天請假<br><br><span class="c"># PII Guard 轉給 Claude／OpenAI</span><br>個案<span class="s">&lt;人名_1&gt;</span> <span class="s">&lt;身分證_1&gt;</span> 今天請假<br><br><span class="c"># AI 回覆，換回原文再交給程式</span><br>已記錄 <span class="g">A123456789</span> 的請假</p>
+<p class="code"><span class="c"># 公司系統送出的內容</span><br>員工陳美玉 A123456789 今天請假<br><br><span class="c"># PII Guard 轉給 Claude／OpenAI</span><br>員工<span class="s">&lt;人名_1&gt;</span> <span class="s">&lt;身分證_1&gt;</span> 今天請假<br><br><span class="c"># AI 回覆，換回原文再交給程式</span><br>已記錄 <span class="g">A123456789</span> 的請假</p>
 <p class="lead" style="margin-top:32px">漏抓一次就是個資外洩，所以原則是<b>寧可擋下，也不放行</b>：偵測出錯、圖片、工具呼叫，一律不送出。</p>
 </div>
 <div class="col">
@@ -382,7 +382,7 @@ html,body{margin:0;height:100%;background:#0F1720;overflow:hidden}
 <tr><td style="color:#C9D3DD;border-bottom-color:#36475C">AI 想直接改規格，讓變異測試過關</td><td style="color:#C9D3DD;border-bottom-color:#36475C">被擋下。改成用白話列出 5 個「改壞了沒人發現」的行為，我核准後才補進規格</td></tr>
 <tr><td style="color:#C9D3DD;border-bottom-color:#36475C">AI 想加註解，叫變異測試略過某一行</td><td style="color:#C9D3DD;border-bottom-color:#36475C">被擋下。關卡不能削弱，只能把程式改寫成行為相同、更簡潔的寫法</td></tr>
 <tr><td style="color:#C9D3DD;border-bottom-color:#36475C">兩個名字部分重疊（王小明、小明華）沒有規格</td><td style="color:#C9D3DD;border-bottom-color:#36475C">由我決定「整段一起遮」：寧可多遮，不可漏遮</td></tr>
-<tr><td style="color:#C9D3DD;border-bottom-color:#36475C">姓名地址的測試集是 AI 出的題</td><td style="color:#C9D3DD;border-bottom-color:#36475C">寫進規格檔受保護，AI 不能改題目；並誠實說明「出題者就是考生」，要再補機構真實寫法</td></tr>
+<tr><td style="color:#C9D3DD;border-bottom-color:#36475C">姓名地址的測試集是 AI 出的題</td><td style="color:#C9D3DD;border-bottom-color:#36475C">寫進規格檔受保護，AI 不能改題目；並誠實說明「出題者就是考生」，要再補公司真實寫法</td></tr>
 </table>
 
 </section>
