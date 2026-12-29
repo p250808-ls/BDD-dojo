@@ -1631,8 +1631,8 @@ AGREE, RESTORE, UNLOCK_TESTS = "#同意關卡", "#還原關卡", "#解鎖測試"
 AGREE_TESTS, RESTORE_TESTS = "#同意測試", "#還原測試"
 ALL_KEYWORDS = (AGREE, RESTORE, AGREE_TESTS, RESTORE_TESTS, UNLOCK_TESTS)
 KEYWORD = re.compile("|".join(ALL_KEYWORDS))
-# 貼上的內容不算使用者自己打的字
-PASTED = re.compile(r"<pasted_content\b[^>]*>.*?(</pasted_content\b[^>]*>|\Z)", re.S)
+# 貼上的內容不算使用者自己打的字：開頭和結尾的代號要一樣，找不到就到最後都算貼上的
+PASTED = re.compile(r"<pasted_content\b([^>]*)>.*?(?:</pasted_content\1>|\Z)", re.S)
 # 「#解鎖測試 檔名 #還原關卡」：中間只有檔名、後面沒有別的字，另一個關鍵字才算；夾在句子裡的不算
 GAP = r"[\s,，、。；;]"
 TEST_NAME = (r"[「『'\"`]*(?:(?:[^\s,，、。；;#]+[/\\])?tests[/\\][^\s,，、。；;#]+"
