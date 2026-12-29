@@ -19,6 +19,8 @@
       | starter/project/.claude/hooks/guard.py  | .claude/hooks/guard.py   |
       | starter/project/tools/spec_mutation.py  | practice/tools/spec_mutation.py |
       | starter/project/.claude/hooks/test_lock.py | .claude/hooks/test_lock.py |
+      | starter/project/.claude/hooks/shared.py | .claude/hooks/shared.py  |
+      | starter/project/.claude/hooks/explain.py | .claude/hooks/explain.py |
       | starter/project/tools/security.py       | practice/tools/security.py |
       | starter/project/tools/clean_error.py    | practice/tools/clean_error.py |
 

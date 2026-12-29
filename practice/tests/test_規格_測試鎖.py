@@ -5,6 +5,7 @@
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -32,6 +33,7 @@ def lock(tmp_path):
     (project / "tests").mkdir(parents=True)
     for name in ("test_offline.py", "test_規格_示範.py"):
         (project / "tests" / name).write_text("def test_x():\n    assert True\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=project, check=True)
     return {"project": project, "env": {**os.environ, "CLAUDE_PROJECT_DIR": str(project)}}
 
 
@@ -62,6 +64,13 @@ def _message(lock) -> str:
 def _locked(lock):
     """第一次執行時測試鎖會記下 tests/ 目前的樣子，之後拿來比對。"""
     _send(lock, {"hook_event_name": "Stop"})
+
+
+@given(parsers.re(r"專案的「(?P<folder>.+)」已經鎖住"))
+def _deeper(lock, folder):
+    (lock["project"] / folder).mkdir(parents=True)
+    (lock["project"] / folder / "test_規格_示範.py").write_text("def test_x():\n    assert True\n", encoding="utf-8")
+    _locked(lock)
 
 
 @given(parsers.re(r"這一輪使用者打了「(?P<text>[^「」]+)」"))
@@ -112,6 +121,21 @@ def _added(lock, name):
     (lock["project"] / name).write_text("def test_新的():\n    assert True\n", encoding="utf-8")
 
 
+@when(parsers.re(r"AI 把「(?P<name>[^「」]+)」改回原本的內容"))
+def _restored(lock, name):
+    (lock["project"] / name).write_text("def test_x():\n    assert True\n", encoding="utf-8")
+
+
+@when("測試鎖的紀錄整個不見了")
+def _records_gone(lock):
+    shutil.rmtree(lock["project"] / ".claude" / "test-lock")
+
+
+@when(parsers.re(r"AI 用腳本刪掉了「(?P<name>[^「」]+)」"))
+def _removed(lock, name):
+    (lock["project"] / name).unlink()
+
+
 @when("這一輪結束")
 def _turn_ends(lock):
     _send(lock, {"hook_event_name": "Stop"})
@@ -123,6 +147,12 @@ def _turn_ends(lock):
 def _denied(lock):
     decision = _reply(lock).get("hookSpecificOutput", {}).get("permissionDecision")
     assert decision == "deny", lock["out"]
+
+
+@then("測試鎖要求確認")
+def _asks(lock):
+    decision = _reply(lock).get("hookSpecificOutput", {}).get("permissionDecision")
+    assert decision == "ask", lock["out"]
 
 
 @then("測試鎖放行")
