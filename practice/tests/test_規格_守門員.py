@@ -1,7 +1,8 @@
 """把 specs/守門員.feature 接到 .claude/hooks/guard.py 上（步驟定義）。
 
 這個檔案由 AI 維護。照 Claude Code 的方式，把「AI 要做的動作」用 JSON 從標準輸入交給守門員，
-再看它的回答：要求確認（ask）、放行（沒有輸出），或擋下（結束碼 2）。
+再看它的回答：要求確認（ask）、擋下（deny）、放行（沒有輸出），或跑不起來時的擋下（結束碼 2）。
+守門員只放行使用者同意過的版本，所以用一份「已經同意過」的專案複本來問，不會動到真的專案和它的紀錄。
 引號「」裡的字會原封不動傳進來，所以預期結果寫在規格裡，不是寫在這裡。
 """
 import json
@@ -29,13 +30,34 @@ ROOT = _repo_root()
 GUARD = ROOT / ".claude" / "hooks" / "guard.py"
 
 
+def _say(project: Path, text: str, env: dict):
+    """使用者送出訊息。"""
+    event = {"hook_event_name": "UserPromptSubmit", "cwd": str(project), "prompt": text}
+    subprocess.run([sys.executable, str(GUARD)], input=json.dumps(event).encode("utf-8"), capture_output=True,
+                   env={**env, "CLAUDE_PROJECT_DIR": str(project)}, check=True)
+
+
+@pytest.fixture(scope="session")
+def agreed(tmp_path_factory):
+    """專案的複本，使用者已經打過 #同意關卡。"""
+    copy = tmp_path_factory.mktemp("複本") / "專案"
+    listing = ["git", "-c", "core.quotepath=false", "ls-files", "-co", "--exclude-standard"]
+    names = subprocess.run(listing, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    for name in names.splitlines():
+        if (ROOT / name).is_file():
+            (copy / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, copy / name)
+    _say(copy, "#同意關卡", dict(os.environ))
+    return copy
+
+
 @pytest.fixture
-def run(tmp_path):
+def run(tmp_path, agreed):
     """每個場景各用一個暫存資料夾放守門員的紀錄，不會被上一個場景或平常開發留下的紀錄影響。"""
     (tmp_path / "紀錄").mkdir()
     return {"env": None, "guard_env": {**os.environ, "TMPDIR": str(tmp_path / "紀錄"),
                                        "TEMP": str(tmp_path / "紀錄"), "TMP": str(tmp_path / "紀錄"),
-                                       "CLAUDE_PROJECT_DIR": str(ROOT)}}
+                                       "CLAUDE_PROJECT_DIR": str(agreed)}}
 
 
 def _ask_guard(run, stdin: str):
@@ -46,6 +68,9 @@ def _ask_guard(run, stdin: str):
 
 @when(parsers.re(r"AI 要寫入「(?P<path>.+)」"))
 def _write(run, path):
+    if "project" in run:                     # 場景前面做了假專案：改的是假專案裡的檔案
+        run["guard_env"] = {**run["guard_env"], "CLAUDE_PROJECT_DIR": str(run["project"])}
+        path = str(run["project"] / path)
     _ask_guard(run, json.dumps({"tool_name": "Write", "tool_input": {"file_path": path, "content": "x"}}))
 
 
@@ -54,7 +79,8 @@ def _bash(run, cmd):
     """指令從專案根目錄執行（跟 Claude Code 一樣），所以 practice/specs 這類路徑對得到真的資料夾。
     場景前面做了假專案（「專案裡有…」）時，改在假專案裡執行，守門員才看得到兩個動作之間被改的檔案。"""
     if "project" not in run:
-        _ask_guard(run, json.dumps({"tool_name": "Bash", "cwd": str(ROOT), "tool_input": {"command": cmd}}))
+        _ask_guard(run, json.dumps({"tool_name": "Bash", "cwd": run["guard_env"]["CLAUDE_PROJECT_DIR"],
+                                    "tool_input": {"command": cmd}}))
         return
     event = {"hook_event_name": "PreToolUse", "cwd": str(run["project"]), "tool_name": "Bash",
              "tool_input": {"command": cmd}}
@@ -106,6 +132,12 @@ def _asks(run):
     assert json.loads(run["out"])["hookSpecificOutput"]["permissionDecision"] == "ask", run
 
 
+@then("守門員擋下")
+def _denies(run):
+    assert run["code"] == 0 and run["out"].strip(), run     # 先比對有回答，沒回答（放行）就是比對沒過，不是報錯
+    assert json.loads(run["out"])["hookSpecificOutput"]["permissionDecision"] == "deny", run
+
+
 @then("守門員放行")
 def _allows(run):
     assert run["code"] == 0 and run["out"].strip() == "", run
@@ -131,6 +163,19 @@ def _project(run, tmp_path, a, b):
         (project / name).parent.mkdir(parents=True, exist_ok=True)
         (project / name).write_text("原本的內容\n", encoding="utf-8")
     run["project"] = project
+    _say(project, "#同意關卡", run["guard_env"])
+
+
+@given(parsers.re(r"一個還沒有同意過的專案，裡面有「(?P<name>.+)」"))
+def _new_project(run, tmp_path, name):
+    run["project"] = tmp_path / "新專案"
+    (run["project"] / name).parent.mkdir(parents=True)
+    (run["project"] / name).write_text("原本的內容\n", encoding="utf-8")
+
+
+@when(parsers.re(r"使用者送出訊息「(?P<text>.+)」"))
+def _user_says(run, text):
+    _say(run["project"], text, run["guard_env"])
 
 
 def _guard_event(run, event_name: str):
@@ -173,11 +218,10 @@ def _long_bash(run, path):
     _bash(run, cmd)
 
 
-@then(parsers.re(r"確認說明寫出「(?P<text>.+)」"))
+@then(parsers.re(r"(確認|擋下的)說明寫出「(?P<text>.+)」"))
 def _reason_says(run, text):
     reason = json.loads(run["out"])["hookSpecificOutput"]["permissionDecisionReason"]
     assert text in reason, reason
-
 
 
 @then(parsers.re(r"「(?P<folder>.+)」裡的「(?P<name>.+)」會被 git 忽略"))
@@ -205,19 +249,30 @@ def _changed_between(run, name):
     (run["project"] / name).write_text("兩個動作之間被改過\n", encoding="utf-8")
 
 
+@when(parsers.re(r"「(?P<name>.+)」又被改了一次"))
+def _changed_again(run, name):
+    (run["project"] / name).write_text("又被改了一次\n", encoding="utf-8")
+
+
 @when(parsers.re(r"AI 執行一個指令，途中刪掉了「(?P<name>.+)」，但指令失敗、沒有做事後檢查"))
 def _failed_action(run, name):
     _guard_event(run, "PreToolUse")
     (run["project"] / name).unlink()
 
 
+@when(parsers.re(r"AI 把「(?P<name>.+)」改成「(?P<text>.+)」，你在視窗同意"))
+def _agreed_edit(run, name, text):
+    """用編輯工具改：動作前守門員會問，使用者同意後才寫入，寫完再檢查一次。"""
+    path = run["project"] / name
+    for event_name in ("PreToolUse", "PostToolUse"):
+        event = {"hook_event_name": event_name, "cwd": str(run["project"]), "tool_name": "Write", "tool_use_id": "改",
+                 "tool_input": {"file_path": str(path), "content": text + "\n"}}
+        subprocess.run([sys.executable, str(GUARD)], input=json.dumps(event).encode("utf-8"), capture_output=True,
+                       env={**run["guard_env"], "CLAUDE_PROJECT_DIR": str(run["project"])}, check=True)
+        path.write_text(text + "\n", encoding="utf-8")
+
+
 @when("AI 要開始下一個動作")
 def _next_action(run):
     _guard_event(run, "PreToolUse")
-
-
-@then(parsers.re(r"確認說明沒有寫「(?P<text>.+)」"))
-def _reason_not(run, text):
-    reason = json.loads(run["out"])["hookSpecificOutput"]["permissionDecisionReason"]
-    assert text not in reason, reason
 

@@ -5,6 +5,7 @@
 import importlib.util
 import re
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -84,6 +85,8 @@ def _deck_sample(found):
 
 
 def _load(name: str, path: Path):
+    if str(path.parent) not in sys.path:     # 守門員會載入同資料夾的 shared.py
+        sys.path.insert(0, str(path.parent))
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
