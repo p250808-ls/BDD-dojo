@@ -1,0 +1,9 @@
+{
+  "mutate": ["web/rules/**/*.{js,mjs,cjs,ts,mts,cts}"],
+  "testRunner": "command",
+  "commandRunner": { "command": "python -m pytest tests/js -x -q -p no:cacheprovider" },
+  "ignorePatterns": [".venv", "mutants", "spec-mutants", "js-results", "Claude outputs"],
+  "reporters": ["clear-text", "json"],
+  "jsonReporter": { "fileName": "js-results/mutation.json" },
+  "thresholds": { "high": 100, "low": 100, "break": null }
+}

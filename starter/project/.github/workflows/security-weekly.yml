@@ -44,6 +44,16 @@ jobs:
             fi
           done
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: hashFiles('tools/js_checks.py') != ''
+        with:
+          node-version: 22
+
+      - name: JavaScript 套件漏洞（有裝選配才跑）
+        if: hashFiles('tools/js_checks.py') != ''
+        continue-on-error: true
+        run: uv run --no-project python tools/js_checks.py audit
+
       - name: 整理結果（白話、不印出金鑰）；有問題或沒跑完就擋下
         shell: bash                 # 有 pipefail：左邊沒通過時，這一步也算沒通過
         run: >
@@ -51,5 +61,6 @@ jobs:
           --gitleaks "$RUNNER_TEMP/gitleaks.json" --env
           --pip-audit "專案套件=$RUNNER_TEMP/pip-audit-project.json"
           ${{ hashFiles('requirements.txt') != '' && '--pip-audit "requirements.txt=$RUNNER_TEMP/pip-audit-requirements.json"' || '' }}
+          ${{ hashFiles('tools/js_checks.py') != '' && '--npm-audit js-results/npm-audit.json' || '' }}
           --accept security-accept.toml
           | tee -a "$GITHUB_STEP_SUMMARY"

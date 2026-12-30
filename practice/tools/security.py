@@ -4,12 +4,14 @@
     python tools/security.py --out security.json
         [--gitleaks gitleaks.json] [--env] [--bandit bandit.json]
         [--pip-audit 專案套件=a.json] [--accept security-accept.toml] [--zizmor zizmor.json] [--web]
+        [--eslint js-results/eslint.json] [--npm-audit js-results/npm-audit.json]
 
 規則（specs/資安檢查.feature）：
 - 有指定、結果檔卻不在或看不懂：等於工具沒跑完，算沒通過，不可以當作沒問題。
 - 絕不印出金鑰內容：gitleaks 只取檔案、行數、哪一次提交、哪一種金鑰，不碰 Secret、Match 這些欄位。
 - 沒有修正版的套件漏洞只列出來、由使用者決定，不擋合併；有修正版的擋下。
-- --web：專案有網頁檔時寫「尚未開始」（起手包還沒有網頁檢查），不算通過、也不擋。
+- --web：專案有網頁檔、又沒有交 --eslint 時寫「尚未開始」（還沒有裝 JavaScript 檢查），不算通過、也不擋。
+- --eslint、--npm-audit：裝了選配的 JavaScript 檢查才有（specs/JavaScript檢查.feature）。
 
 結果印在畫面上（白話），也寫進 --out 指定的 JSON。有任何一項沒通過或沒跑完，結束碼是 1。
 """
@@ -20,13 +22,20 @@ import subprocess
 import sys
 import tomllib
 from datetime import date
+from html.parser import HTMLParser
 from pathlib import Path
 
 PASSED, FAILED, INCOMPLETE, NOT_STARTED = "passed", "failed", "incomplete", "not_started"
 MARK = {PASSED: "✅", FAILED: "❌", INCOMPLETE: "❌", NOT_STARTED: "⏸️"}
 ENV_FILE = re.compile(r"(^|/)\.env(\.[^/]+)?$")
 ENV_EXAMPLES = re.compile(r"\.(example|sample|template)$")
-WEB_FILES = ("*.html", "*.htm", "*.js", "*.mjs", "*.cjs")
+PAGES = ("*.html", "*.htm")
+SCRIPTS = ("*.js", "*.mjs", "*.cjs", "*.jsx", "*.ts", "*.mts", "*.cts", "*.tsx")
+WEB_FILES = PAGES + SCRIPTS
+# 會讓別人的程式混進網頁的寫法（ESLint 的規則名稱）；其他規則算「寫法」，由 tools/report.py 判斷
+DANGER = {"no-unsanitized/method", "no-unsanitized/property", "no-eval", "no-implied-eval", "no-new-func",
+          "no-script-url"}
+NPM_SCOPE = "JavaScript 套件"       # 暫時接受清單裡，JavaScript 套件的範圍（scope）
 
 
 def load(path: str):
@@ -147,6 +156,29 @@ def accepted_until(accept: dict, label: str, package: str, vuln: dict) -> str | 
     return None
 
 
+def accept_note(entries: list[dict], accepted: list[str]) -> str:
+    """「暫時接受幾個、到期日」；清單是空的就不寫。"""
+    listed = sum(len(e.get("ids", [])) for e in entries)
+    if not listed:
+        return ""
+    dates = "、".join(sorted(set(accepted))) or "、".join(sorted({str(e.get("until")) for e in entries}))
+    return f"；**暫時接受 {len(accepted)} 個，到期日 {dates}**（清單上共 {listed} 個編號）"
+
+
+def accept_row(where: str, until: str, risk: str, today: date) -> tuple[bool, dict]:
+    """暫時接受清單上的漏洞：回傳（過期了嗎, 要列出來的那一列）。"""
+    try:
+        expired = date.fromisoformat(until) < today
+    except ValueError:       # 到期日寫錯：不能當成接受
+        expired = True
+    if expired:
+        return True, {"where": where, "what": f"暫時接受的期限（{until}）已經過了，自動變回擋下",
+                      "risk": "照著漏洞說明，別人可能利用這個套件攻擊",
+                      "fix": "升級，或由你決定是否再延長（最多 30 天）"}
+    return False, {"where": where, "what": f"暫時接受，到 {until}", "risk": risk,
+                   "fix": "到期前升級；到期後自動變回擋下"}
+
+
 def pip_audit(specs: list[str], accept_path: str | None = None, today: date | None = None) -> dict:
     name, tool = "套件漏洞", "pip-audit"
     today = today or date.today()
@@ -170,19 +202,9 @@ def pip_audit(specs: list[str], accept_path: str | None = None, today: date | No
                 where = f"{label}：`{dep.get('name')}` {dep.get('version')}（{vuln.get('id', '')}）"
                 until = accepted_until(accept, label, dep.get("name", ""), vuln)
                 if until is not None:
-                    try:
-                        expired = date.fromisoformat(until) < today
-                    except ValueError:       # 到期日寫錯：不能當成接受
-                        expired = True
-                    if expired:
-                        findings.append({"where": where, "what": f"暫時接受的期限（{until}）已經過了，自動變回擋下",
-                                         "risk": "照著漏洞說明，別人可能利用這個套件攻擊",
-                                         "fix": "升級，或由你決定是否再延長（最多 30 天）"})
-                    else:
-                        accepted.append(until)
-                        notes.append({"where": where, "what": f"暫時接受，到 {until}",
-                                      "risk": short(vuln.get("description")),
-                                      "fix": "到期前升級；到期後自動變回擋下"})
+                    expired, row = accept_row(where, until, short(vuln.get("description")), today)
+                    (findings if expired else notes).append(row)
+                    accepted += [] if expired else [until]
                     continue
                 if vuln.get("fix_versions"):
                     findings.append({"where": where, "what": "這個版本有已知漏洞，而且已經有修正版",
@@ -192,11 +214,7 @@ def pip_audit(specs: list[str], accept_path: str | None = None, today: date | No
                     notes.append({"where": where, "what": "有已知漏洞，但還沒有修正版",
                                   "risk": short(vuln.get("description")) or "請 AI 說明影響",
                                   "fix": "由你決定：換掉、等待，或接受（接受要寫期限，最多 30 天）"})
-    listed = sum(len(e.get("ids", [])) for e in accept.get("accept", []))
-    accept_text = ""
-    if listed:
-        dates = "、".join(sorted(set(accepted))) or "、".join(sorted({str(e.get("until")) for e in accept["accept"]}))
-        accept_text = f"；**暫時接受 {len(accepted)} 個，到期日 {dates}**（清單上共 {listed} 個編號）"
+    accept_text = accept_note([e for e in accept.get("accept", []) if e.get("scope") != NPM_SCOPE], accepted)
     unfixed = len(notes) - len(accepted)
     if findings:
         return check(name, tool, FAILED, f"有 {len(findings)} 個漏洞要處理（有修正版或接受已到期）{accept_text}",
@@ -233,6 +251,162 @@ def zizmor(path: str) -> dict:
     if findings:
         return check(name, tool, FAILED, f"發現 {len(findings)} 個中度以上的問題", findings)
     return check(name, tool, PASSED, "沒有中度以上的問題")
+
+
+def patched_version(advisory_range: str) -> str | None:
+    """受影響的範圍寫「<2.5.6」，代表 2.5.6 已經修好；寫「<=2.88.2」或「*」，代表還沒有修正版。"""
+    found = re.findall(r"<\s*(\d[^\s|]*)", advisory_range)
+    return found[-1] if found else None
+
+
+def npm_audit(path: str, accept_path: str | None = None, today: date | None = None) -> dict:
+    """npm audit --json 的結果。連不上網時它也會寫出 JSON，但沒有漏洞清單，不可以當成 0 個漏洞。"""
+    name, tool = "JavaScript 套件漏洞", "npm audit"
+    today = today or date.today()
+    accept, data = load_accept(accept_path), load(path)
+    if accept is None:
+        return check(name, tool, INCOMPLETE, f"**讀不到暫時接受清單 `{accept_path}`**，算沒通過")
+    if not isinstance(data, dict) or not isinstance(data.get("vulnerabilities"), dict):
+        return incomplete(name, tool)
+    total = data.get("metadata", {}).get("dependencies", {}).get("total", 0)
+    if not total:
+        return check(name, tool, INCOMPLETE, "**npm audit 沒有檢查到任何套件**，算沒通過")
+    findings, notes = [], []
+    accepted: list[str] = []
+    for package, entry in data["vulnerabilities"].items():
+        # via 裡的文字是「因為用了哪個套件」，那個套件自己會另外列一筆；有內容的才是漏洞本身
+        for advisory in [via for via in entry.get("via", []) if isinstance(via, dict)]:
+            number = advisory.get("url", "").rsplit("/", 1)[-1]
+            where, risk = f"`{package}`（{number}）", short(advisory.get("title")) or "請 AI 說明影響"
+            until = accepted_until(accept, NPM_SCOPE, package, {"id": number})
+            if until is not None:
+                expired, row = accept_row(where, until, risk, today)
+                (findings if expired else notes).append(row)
+                accepted += [] if expired else [until]
+                continue
+            # npm 說不能修，常常只是上層套件鎖住舊版；修正版已經有了，就要擋下
+            patched = patched_version(advisory.get("range", ""))
+            if patched or entry.get("fixAvailable"):
+                fix = f"升級到 {patched} 以上" if patched else "請 AI 用 npm audit 查看要升級哪個套件"
+                findings.append({"where": where, "what": "這個版本有已知漏洞，而且已經有修正版", "risk": risk,
+                                 "fix": fix + "；上層套件鎖住舊版時，在 package.json 的 overrides 指定版本"})
+            else:
+                notes.append({"where": where, "what": "有已知漏洞，但還沒有修正版（或公告沒寫清楚）", "risk": risk,
+                              "fix": "由你決定：換掉、等待，或接受（接受要寫期限，最多 30 天）"})
+    if data["vulnerabilities"] and not findings and not notes:
+        return check(name, tool, INCOMPLETE, "**npm audit 說有漏洞，卻找不到是哪一個**，算沒通過")
+    text = accept_note([e for e in accept.get("accept", []) if e.get("scope") == NPM_SCOPE], accepted)
+    if findings:
+        return check(name, tool, FAILED, f"有 {len(findings)} 個漏洞要處理（有修正版或接受已到期）{text}",
+                     findings, notes)
+    summary = f"檢查了 {total} 個套件，沒有可以修正的漏洞{text}"
+    if len(notes) > len(accepted):
+        summary += f"；有 {len(notes) - len(accepted)} 個還沒有修正版的漏洞，列在下面由你決定"
+    return check(name, tool, PASSED, summary, notes=notes)
+
+
+def eslint_results(path: str) -> tuple[set[str], list[dict]] | None:
+    """ESLint 的結果：回傳（檢查過的檔案, 發現的問題）。路徑換成從專案算起；看不懂就回傳 None。"""
+    data = load(path)
+    if not isinstance(data, list):
+        return None
+    try:
+        files, found = set(), []
+        for result in data:
+            file = Path(result["filePath"])
+            file = file.resolve().relative_to(Path.cwd().resolve()) if file.is_absolute() else file
+            files.add(file.as_posix())
+            found += [{"file": file.as_posix(), "line": m.get("line", "?"), "rule": m.get("ruleId"),
+                       "text": m.get("message", "")} for m in result["messages"]]
+        return files, found
+    except (TypeError, KeyError, ValueError, AttributeError):
+        return None
+
+
+class Page(HTMLParser):
+    """找出直接寫在網頁檔裡的程式：ESLint 看不到，所以一律要搬到獨立的程式檔。"""
+
+    def __init__(self, text: str):
+        super().__init__()
+        self.found: list[tuple[int, str]] = []
+        self.feed(text)
+        self.close()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        line, values = self.getpos()[0], dict(attrs)
+        kind = (values.get("type") or "").strip().lower()
+        # 有 src 的是另外的檔案；type 是資料（例如 application/json、text/template）的不會被執行
+        if tag == "script" and "src" not in values and (kind in ("", "module") or "javascript" in kind
+                                                       or "ecmascript" in kind):
+            self.found.append((line, "直接寫在 `<script>` 裡的程式"))
+        for name, value in attrs:
+            if name.startswith("on"):
+                self.found.append((line, f"直接寫在 `{name}` 裡的程式"))
+            elif re.sub(r"[\s\x00-\x1f]", "", value or "").lower().startswith("javascript:"):
+                self.found.append((line, f"寫在 `{name}` 裡的 javascript: 網址"))
+
+
+def third_party(entries: list[dict]) -> tuple[list[dict], list[str]]:
+    """使用者同意不檢查的檔案（別人寫好的程式）：回傳（要列出來的, 內容和同意時不一樣的檔案）。"""
+    notes, changed = [], []
+    for entry in entries:
+        file = str(entry.get("file"))
+        if not Path(file).is_file():             # 已經刪掉的，不用管
+            continue
+        if (git_lines("hash-object", "--", file) or [None])[0] != entry.get("hash"):
+            changed.append(file)
+        else:
+            notes.append({"where": f"`{file}`", "what": "別人寫好的程式，你同意不檢查",
+                          "risk": "裡面有危險的寫法也不會列出來",
+                          "fix": short(entry.get("reason")) or "（沒有寫原因）"})
+    return notes, changed
+
+
+def web_code(path: str, accept_path: str | None = None) -> dict:
+    """會讓別人的程式混進網頁的寫法：程式檔看 ESLint 的結果，網頁檔自己找。"""
+    name, tool = "網頁與 JavaScript 寫法", "ESLint"
+    result = eslint_results(path)
+    if result is None:
+        return incomplete(name, tool)
+    accept = load_accept(accept_path)
+    if accept is None:
+        return check(name, tool, INCOMPLETE, f"**讀不到清單 `{accept_path}`**，算沒通過")
+    checked, found = result
+    # 還沒 git add 的新檔案也要檢查，本機和 GitHub 的結果才會一樣
+    listed = ("ls-files", "--cached", "--others", "--exclude-standard")
+    pages, scripts = git_lines(*listed, *PAGES), git_lines(*listed, *SCRIPTS)
+    if pages is None or scripts is None:
+        return incomplete(name, "git")
+    notes, changed = third_party(accept.get("third_party", []))
+    if changed:
+        files = "、".join(f"`{f}`" for f in changed)
+        return check(name, tool, FAILED, f"**{files} 的內容和你同意的時候不一樣**，要重新檢查或重新同意", notes=notes)
+    skipped = {n["where"].strip("`") for n in notes}
+    pages, scripts = ([f for f in files if f not in skipped and Path(f).exists()] for files in (pages, scripts))
+    found = [m for m in found if m["file"] not in skipped]
+    rows = [(m["file"], m["line"], f"{m['rule']}：{short(m['text'])}") for m in found if m["rule"] in DANGER]
+    for page in pages:
+        try:
+            rows += [(page, line, what) for line, what in Page(Path(page).read_text(encoding="utf-8")).found]
+        except (OSError, UnicodeDecodeError):
+            checked.discard(page)
+            scripts.append(page)
+    findings = [{"where": f"`{file}` 第 {line} 行", "what": what,
+                 "risk": "別人輸入的內容可能變成程式，在其他使用者的網頁上執行",
+                 "fix": "內容改用 textContent 顯示；網頁檔裡的程式搬到獨立的 .js 檔。"
+                        "別人寫好的程式或誤報，由你決定要不要列進不檢查的清單"}
+                for file, line, what in rows]
+    # ESLint 讀不懂的檔案（ruleId 是空的）等於沒檢查；被設定略過的檔案不會出現在結果裡
+    unread = {m["file"] for m in found if m["rule"] is None}
+    missed = sorted({s for s in scripts if s not in checked} | unread)
+    if missed:
+        files = "、".join(f"`{p}`" for p in missed)
+        return check(name, tool, INCOMPLETE, f"**有 {len(missed)} 個檔案沒檢查到**：{files}，算沒通過", findings, notes)
+    if findings:
+        return check(name, tool, FAILED, f"發現 {len(findings)} 個危險的寫法", findings, notes)
+    more = f"；另外 {len(notes)} 個檔案你同意不檢查，列在下面" if notes else ""
+    return check(name, tool, PASSED, f"檢查了 {len(scripts)} 個程式檔、{len(pages)} 個網頁檔，沒有發現危險的寫法{more}",
+                 notes=notes)
 
 
 def web_files() -> dict | None:
@@ -278,6 +452,8 @@ def main(argv: list[str] | None = None, today: date | None = None) -> int:
     ap.add_argument("--pip-audit", action="append", default=[], metavar="名稱=結果.json")
     ap.add_argument("--zizmor")
     ap.add_argument("--web", action="store_true")
+    ap.add_argument("--eslint", help="有裝 JavaScript 檢查時才有：ESLint 的結果")
+    ap.add_argument("--npm-audit", help="有裝 JavaScript 檢查時才有：npm audit 的結果")
     ap.add_argument("--accept", help="暫時接受清單（security-accept.toml）")
     args = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):     # Windows 導出輸出時預設不是 UTF-8，印不出 ✅、❌
@@ -293,7 +469,11 @@ def main(argv: list[str] | None = None, today: date | None = None) -> int:
         checks.append(pip_audit(args.pip_audit, args.accept, today))
     if args.zizmor:
         checks.append(zizmor(args.zizmor))
-    if args.web and (web := web_files()):
+    if args.npm_audit:
+        checks.append(npm_audit(args.npm_audit, args.accept, today))
+    if args.eslint:
+        checks.append(web_code(args.eslint, args.accept))
+    elif args.web and (web := web_files()):
         checks.append(web)
     Path(args.out).write_text(json.dumps({"checks": checks}, ensure_ascii=False, indent=2), encoding="utf-8")
     print(render(checks))
