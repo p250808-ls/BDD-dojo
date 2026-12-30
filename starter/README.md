@@ -7,17 +7,26 @@
 | `global/CLAUDE.md` | 自己電腦的 `~/.claude/CLAUDE.md` | 所有專案共用的合作原則（只要放一次） |
 | `global/skills/apply-gatekeeper/` | 自己電腦的 `~/.claude/skills/apply-gatekeeper/` | 技能：在任何專案說「幫這個專案套上守門員」就會自動套用 |
 | `global/skills/find-root-cause/` | 自己電腦的 `~/.claude/skills/find-root-cause/` | 技能（查錯流程）：測試失敗、出錯、時好時壞時，先留證據、找出原因再修 |
+| `global/skills/change-computer/` | 自己電腦的 `~/.claude/skills/change-computer/` | 技能（換電腦）：離開舊電腦前檢查有沒有東西還沒推上 GitHub；到新電腦後一步一步設定好 |
 | `project/` | 每個新專案的根目錄 | 專案 CLAUDE.md、規格鎖、守門員、審查員、畫面審查員、自動關卡（含變異測試、規格變異測試、資安檢查）、中文報表、範例規格 |
 | `optional/PII-Guard.md` | 不用自己放；套用時 AI 會問你要不要 | 選配：程式會把個資送給 Claude／OpenAI 時，先經過 PII Guard 遮蔽（目前是訓練用，只能用假個資） |
 | `optional/frontend-design-zh/` | 不用自己放；專案有畫面時，AI 會問你要不要 | 選配（外觀設計技能）：替還沒有定案圖的繁體中文網站提出顏色、字體、間距和版面 |
 
 ## 三種用法
 
-1. **最簡單**：裝好上面三個 `global/` 的東西後，在新專案打開 Claude Code，說「幫這個專案套上守門員」。
+1. **最簡單**：裝好上面四個 `global/` 的東西後，在新專案打開 Claude Code，說「幫這個專案套上守門員」。
 2. **手動複製**：把 `project/` 裡的所有檔案（包含 `.claude/`、`.github/` 這些點開頭的資料夾）複製到新專案根目錄。要不要加 PII Guard，看 `optional/PII-Guard.md`。
 3. **請 AI 照這份說明做**：把這個 README 的網址給 Claude Code，請它幫你放好。
 
 需要先安裝 [uv](https://docs.astral.sh/uv/)（守門員和檢查都用它來跑 Python）。
+
+## 換電腦
+
+- **離開舊電腦前**：說「我要換電腦了」。它會列出還沒提交、還沒推送、只存在這台電腦上的東西。只看不改，要不要推送由你決定。
+- **到新電腦後**：新電腦還沒有這個技能，所以把這段話貼給 Claude Code：
+  「請照 https://github.com/p250808-ls/BDD-dojo 的 `starter/global/skills/change-computer/SKILL.md`，幫我設定新電腦。」
+- 只用來檢查你自己建立、或自己從 GitHub 下載的專案。別人傳給你的整包專案（例如壓縮檔）先移到別的地方，不要拿來檢查。
+- 金鑰和密碼不會幫你搬，要在新電腦重新登入或設定。
 
 ## 資安檢查
 
