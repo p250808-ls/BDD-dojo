@@ -42,7 +42,10 @@
       "Edit(**/stryker.config.*)",
       "Edit(**/.stryker.config.*)",
       "Edit(**/stryker.conf.*)",
-      "Edit(**/.stryker.conf.*)"
+      "Edit(**/.stryker.conf.*)",
+      "Edit(**/tools/eslint.checks.mjs)",
+      "Edit(**/tsconfig*.json)",
+      "Edit(**/tools/js_checks.py)"
     ]
   },
   "hooks": {

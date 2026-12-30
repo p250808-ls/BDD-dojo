@@ -3,6 +3,7 @@
 # Linux（ubuntu）和 Windows 各跑一次；變異測試（mutmut）不支援 Windows，只在 ubuntu 跑。
 # 檢查都用 Python 指令寫，不依賴 bash：本機和 CI 跑的是同一個指令。
 # 「資安檢查」工作：金鑰、.env、Python 寫法、套件漏洞、自動化設定，結果寫進同一份中文報表；工具沒跑完等於沒通過。
+# 有裝選配的 JavaScript 檢查（專案有 tools/js_checks.py）時，多跑寫法、型別、變異測試、套件漏洞和危險寫法。
 # action 一律固定到完整的 commit SHA，checkout 不留下登入資訊。
 # 要加部署：請 AI 新增一個 deploy 工作，用 needs: [security, check] 讓它只在全部通過、而且是 main 時才跑，
 # 部署後再加一個冒煙測試。改這個檔案時，守門員會先跳視窗問你。
@@ -33,6 +34,11 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: hashFiles('tools/js_checks.py') != ''
+        with:
+          node-version: 22
+
       # 每個工具出錯也先往下走；有沒有跑完、有沒有問題，由 tools/security.py 判斷（結果檔不在就是沒跑完）
       - name: 金鑰外流（gitleaks，全部提交歷史）
         continue-on-error: true
@@ -47,7 +53,7 @@ jobs:
       - name: Python 寫法（bandit）
         continue-on-error: true
         run: >
-          uv run --only-group security bandit -r . -x ./.venv,./mutants,./spec-mutants
+          uv run --only-group security bandit -r . -x ./.venv,./mutants,./spec-mutants,./node_modules
           -f json -o "$RUNNER_TEMP/bandit.json"
 
       - name: 套件漏洞（pip-audit：uv.lock；有 requirements.txt 也一起查）
@@ -70,6 +76,16 @@ jobs:
           uv run --only-group security zizmor --format json --min-severity medium .github/workflows/
           > "$RUNNER_TEMP/zizmor.json"
 
+      - name: 安裝 JavaScript 檢查工具（照 package-lock.json 的指紋；有裝選配才跑）
+        if: hashFiles('tools/js_checks.py') != ''
+        continue-on-error: true       # 裝不起來時沒有結果檔，報表會寫「沒有跑完」並擋下
+        run: npm ci --ignore-scripts
+
+      - name: JavaScript 危險寫法和套件漏洞（有裝選配才跑）
+        if: hashFiles('tools/js_checks.py') != ''
+        continue-on-error: true
+        run: uv run --no-project python tools/js_checks.py eslint audit
+
       - name: 整理結果（白話、不印出金鑰）
         id: summary
         continue-on-error: true
@@ -80,6 +96,7 @@ jobs:
           ${{ hashFiles('requirements.txt') != '' && '--pip-audit "requirements.txt=$RUNNER_TEMP/pip-audit-requirements.json"' || '' }}
           --accept security-accept.toml
           --zizmor "$RUNNER_TEMP/zizmor.json" --web
+          ${{ hashFiles('tools/js_checks.py') != '' && '--eslint js-results/eslint.json --npm-audit js-results/npm-audit.json' || '' }}
 
       - name: 保存結果給中文報表
         if: always()
@@ -114,6 +131,11 @@ jobs:
           persist-credentials: false  # 留言用 GH_TOKEN，不需要 checkout 留下的登入資訊
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: hashFiles('tools/js_checks.py') != ''
+        with:
+          node-version: 22
+
       - name: 拿「資安檢查」的結果
         continue-on-error: true       # 拿不到時報表會寫「資安檢查沒有跑完」並擋下
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -147,6 +169,21 @@ jobs:
         continue-on-error: true
         run: uv run --group dev python tools/spec_mutation.py --out spec-mutation.json
 
+      - name: 安裝 JavaScript 檢查工具（照 package-lock.json 的指紋；有裝選配才跑）
+        if: hashFiles('tools/js_checks.py') != ''
+        continue-on-error: true       # 裝不起來時沒有結果檔，報表會寫「沒有跑完」並擋下
+        run: npm ci --ignore-scripts
+
+      - name: JavaScript 寫法和 TypeScript 型別（有裝選配才跑）
+        if: hashFiles('tools/js_checks.py') != ''
+        continue-on-error: true
+        run: uv run --group dev python tools/js_checks.py eslint types
+
+      - name: JavaScript 變異測試（故意改壞 web/rules/ 的規則；有裝選配才跑，和 mutmut 一樣只在 ubuntu 跑）
+        if: runner.os == 'Linux' && hashFiles('tools/js_checks.py') != ''
+        continue-on-error: true
+        run: uv run --group dev python tools/js_checks.py mutation
+
       - name: 中文報表
         # 改到的所有檔案都交給報表（--changed-since），不在這裡篩選：哪些是規格（.feature、ux/ 設計檔）、
         # 哪些是自動關卡、哪些步驟變了，由報表判斷（規則和守門員一模一樣）。
@@ -160,6 +197,8 @@ jobs:
           --coverage-json coverage.json --spec-mutation spec-mutation.json
           --changed-since "${{ github.event.pull_request.base.sha || github.event.before }}"
           --security security.json
+          ${{ hashFiles('tools/js_checks.py') != '' && '--js-eslint js-results/eslint.json --js-types js-results/types.json' || '' }}
+          ${{ runner.os == 'Linux' && hashFiles('tools/js_checks.py') != '' && '--js-mutation js-results/mutation.json' || '' }}
           --lint ${{ steps.lint.outcome }} --tests ${{ steps.tests.outcome }} --out report.md
 
       - name: 換行檢查（缺少 .gitattributes 或出現不該有的 CRLF 就亮紅燈）

@@ -49,12 +49,13 @@ TEST_CONFIG = r"\.coveragerc|\.?pytest\.(ini|toml)|\.?ruff\.toml|setup\.cfg|tox\
 # 資安檢查的設定檔：提交前的檢查、整理結果的程式、各工具的排除設定
 SECURITY_CONFIG = (r"\.githooks/|tools/security\.py$|security-accept\.toml$|\.gitleaks\.toml$|\.gitleaksignore$|"
                    r"\.semgrepignore$|zizmor\.ya?ml$")
-# 套件清單和鎖定檔、JavaScript 檢查（Biome、StrykerJS）的設定、哪些檔案不提交
+# 套件清單和鎖定檔、JavaScript 檢查（ESLint、TypeScript、StrykerJS、Biome）的設定、哪些檔案不提交
 PACKAGE_CONFIG = (r"package\.json|package-lock\.json|npm-shrinkwrap\.json|\.npmrc|uv\.lock|\.gitignore|"
-                  r"biome\.jsonc?|\.?stryker\.(conf|config)\.(json|js|mjs|cjs)")
+                  r"biome\.jsonc?|\.?stryker\.(conf|config)\.(json|js|mjs|cjs)|tsconfig[\w.-]*\.json")
 GATES = re.compile(
     r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|tools/spec_mutation\.py$|"
-    r"tools/eol_check\.py$|tools/clean_error\.py$|claude\.md$|" + SECURITY_CONFIG
+    r"tools/eol_check\.py$|tools/clean_error\.py$|tools/js_checks\.py$|tools/eslint\.checks\.mjs$|claude\.md$|"
+    + SECURITY_CONFIG
     + r"|(" + TEST_CONFIG + r"|" + PACKAGE_CONFIG + r")$)"
 )
 
@@ -332,6 +333,7 @@ def build(
     spec_mutation_missing: bool = False,
     security: dict | None = None,
     security_missing: bool = False,
+    javascript: tuple[list[str], list[str], str] = ([], [], "passed"),
 ) -> tuple[str, bool]:
     skipped = skipped or []
     changed_specs = [p for p in changed if kind(p) == "規格"]
@@ -464,9 +466,14 @@ def build(
         guard_lines.append(f"| {'✅' if ok else '❌'} 覆蓋率 | 有 {shown:g}% 的程式被測試跑到"
                            + ("" if ok else f"（門檻 {fail_under:g}%）：沒跑到的程式碼沒人把關") + " |")
 
+    js_rows, js_details, js_status = javascript
+    guards_ok &= js_status != "failed"
+    guard_lines += js_rows
+    spec_lines += js_details
+
     # 資安檢查（tools/security.py 的結果）：沒有結果、或任何一項沒通過、沒跑完，都不能合併
     security_text: list[str] = []
-    waiting = False
+    waiting = js_status == "not_started"
     if security_missing:
         guards_ok = False
         security_text = ["### ❌ 資安檢查沒有跑完", "",
@@ -475,7 +482,7 @@ def build(
         checks = security.get("checks", [])
         if not checks or any(c.get("status") not in ("passed", "not_started") for c in checks):
             guards_ok = False
-        waiting = any(c.get("status") == "not_started" for c in checks)
+        waiting |= any(c.get("status") == "not_started" for c in checks)
         security_text = [_security_render(checks), ""]
 
     nothing_ran = passed_total + failed_total == 0
@@ -544,6 +551,83 @@ def _security_render(checks: list[dict]) -> str:
     return render(checks)
 
 
+def _read_json(path: str):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _listed(title: str, note: str, rows: list[str]) -> list[str]:
+    return [f"### ❌ {title}", "", note, "", *(f"- {r}" for r in rows), ""] if rows else []
+
+
+def _js_style(path: str) -> tuple[str, list[str]]:
+    from security import DANGER, eslint_results  # noqa: PLC0415 — 只有裝了 JavaScript 檢查才需要
+
+    result = eslint_results(path)
+    if not result or not result[0]:
+        return "| ❌ JavaScript 寫法 | **JavaScript 寫法檢查沒有跑完**：不知道有沒有問題，算沒通過 |", []
+    bad = [m for m in result[1] if m["rule"] not in DANGER]          # 危險的寫法列在資安檢查
+    if not bad:
+        return f"| ✅ JavaScript 寫法 | 檢查了 {len(result[0])} 個檔案，沒有問題 |", []
+    return (f"| ❌ JavaScript 寫法 | **JavaScript 寫法有問題**：{len(bad)} 個地方，列在下面 |",
+            _listed(f"JavaScript 寫法：{len(bad)} 個地方有問題", "把下面的內容貼給 AI，請它修正：",
+                    [f"`{m['file']}` 第 {m['line']} 行：{_as_code(m['text'])}（{m['rule'] or '看不懂這個檔案'}）"
+                     for m in bad]))
+
+
+def _js_types(path: str) -> tuple[str, list[str]]:
+    data = _read_json(path)
+    try:
+        files, errors = int(data["files"]), [(e["file"], e["line"], e["text"]) for e in data["errors"]]
+    except (TypeError, KeyError, ValueError):
+        return "| ❌ TypeScript 型別 | **TypeScript 型別檢查沒有跑完**：不知道有沒有問題，算沒通過 |", []
+    if not errors:
+        return (f"| ✅ TypeScript 型別 | 檢查了 {files} 個檔案，都對得起來 |" if files else ""), []
+    return (f"| ❌ TypeScript 型別 | **TypeScript 型別對不起來**：{len(errors)} 個地方，例如把文字當成金額，列在下面 |",
+            _listed(f"TypeScript 型別：{len(errors)} 個地方對不起來", "把下面的內容貼給 AI，請它修正：",
+                    [f"`{file}` 第 {line} 行：{_as_code(text)}" for file, line, text in errors]))
+
+
+def _js_mutation(path: str) -> tuple[str, list[str]]:
+    name = "JavaScript 變異測試"
+    try:
+        mutants = [(file, m["status"], m["location"]["start"]["line"])
+                   for file, result in _read_json(path)["files"].items() for m in result["mutants"]]
+    except (TypeError, KeyError, AttributeError):
+        return f"| ❌ {name} | **{name}沒有跑完**：不知道改壞規則時測試抓不抓得到 |", []
+    if not mutants:
+        return f"| ❌ {name} | **一次都沒有把程式改壞**：沒有真的檢查到，請 AI 查明原因 |", []
+    killed, slow = (sum(status == wanted for _, status, _ in mutants) for wanted in ("Killed", "Timeout"))
+    # 只有「抓到」算數；沒抓到、沒測到、被略過、中途出錯都算沒抓到
+    missed = [(file, line) for file, status, line in mutants if status not in ("Killed", "Timeout")]
+    ok = not missed and killed > 0
+    row = (f"| {'✅' if ok else '❌'} {name} | 故意把程式改壞 {len(mutants)} 次，抓到 {killed} 次"
+           + (f"；跑太久 {slow} 次，沒辦法檢查" if slow else "")
+           + (f"，**有 {len(missed)} 次沒抓到**：代表規格或測試有漏洞" if missed else "") + " |")
+    return row, _listed(f"{name}：有 {len(missed)} 次沒抓到",
+                        "下面這些地方改壞了，測試還是通過。請 AI 說明原因、建議補哪個場景：",
+                        [f"`{file}` 第 {line} 行" for file, line in dict.fromkeys(missed)])
+
+
+def javascript_checks(eslint: str | None, types: str | None, mutation: str | None) -> tuple[list[str], list[str], str]:
+    """選配的 JavaScript 檢查（specs/JavaScript檢查.feature）：回傳（表格的列, 沒通過的清單, 狀態）。
+
+    有指定、結果檔卻不在或看不懂，就是沒跑完，算沒通過。都沒指定：專案有程式檔就寫「尚未開始」，沒有就不列。
+    """
+    done = [judge(path) for judge, path in ((_js_style, eslint), (_js_types, types), (_js_mutation, mutation)) if path]
+    if done:
+        rows = [row for row, _ in done if row]
+        failed = any(row.startswith("| ❌") for row in rows)
+        return rows, [line for _, lines in done for line in lines], "failed" if failed else "passed"
+    files = (_git(".", "ls-files", *(f"*.{e}" for e in ("js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx"))) or "")
+    if not files:
+        return [], [], "passed"
+    return ([f"| ⏸️ JavaScript 和 TypeScript | **尚未開始**：專案有 {len(files.splitlines())} 個程式檔，還沒有裝檢查。"
+             "這一項不是通過，請 AI 接上起手包選配的 JavaScript 檢查 |"], [], "not_started")
+
+
 def read_fail_under(pyproject: str) -> float:
     """覆蓋率門檻只在 pyproject.toml 設定一次；讀不到就用最嚴格的 100%。"""
     path = Path(pyproject)
@@ -565,6 +649,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--base")
     ap.add_argument("--spec-mutation")
     ap.add_argument("--security", help="tools/security.py 的結果；有指定、檔案卻不在或看不懂，就是沒跑完，不能合併")
+    ap.add_argument("--js-eslint", help="以下三個有裝 JavaScript 檢查才有；結果檔不在或看不懂，就是沒跑完，不能合併")
+    ap.add_argument("--js-types")
+    ap.add_argument("--js-mutation")
     ap.add_argument("--title", default="測試報表")
     # 以下是 CI 和本機共用的選項（以前寫在 CI 的 bash 裡，現在改由報表自己做，Windows 和 Linux 都一樣）
     ap.add_argument("--changed-since", help="跟這個版本比，這次改到的所有檔案都交給報表（版本不存在就當沒改）")
@@ -611,7 +698,8 @@ def main(argv: list[str] | None = None) -> int:
                      fail_under=read_fail_under(args.pyproject),
                      steps=step_changes(changed, args.base) if args.base else ([], []),
                      spec_mutation=spec, spec_mutation_missing=spec_missing,
-                     security=security, security_missing=bool(args.security) and security is None)
+                     security=security, security_missing=bool(args.security) and security is None,
+                     javascript=javascript_checks(args.js_eslint, args.js_types, args.js_mutation))
 
     print(text)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")

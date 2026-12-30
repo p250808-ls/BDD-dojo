@@ -7,7 +7,14 @@
 #
 # 寫法（拿掉開頭的 # 再改成實際內容）：
 # [[accept]]
-# scope = "專案套件"            # uv.lock 裡的套件寫「專案套件」；requirements.txt 裡的寫「requirements.txt」
+# scope = "專案套件"            # uv.lock 裡的套件寫「專案套件」；requirements.txt 裡的寫「requirements.txt」；package-lock.json 裡的寫「JavaScript 套件」
 # package = "套件名稱"
 # ids = ["漏洞編號"]
 # until = "2099-01-31"          # 到期日
+#
+# 別人寫好的程式檔（例如 htmx.min.js），使用者同意不檢查時，每個檔案寫一筆（有裝選配的 JavaScript 檢查才用得到）。
+# 內容改了，hash 就對不上，會變回擋下，要重新同意：
+# [[third_party]]
+# file = "web/htmx.min.js"      # 從專案根目錄算起
+# hash = "檔案的代號"            # 執行 git hash-object web/htmx.min.js 得到的那一串
+# reason = "為什麼不檢查"

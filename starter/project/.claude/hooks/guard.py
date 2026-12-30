@@ -87,12 +87,13 @@ TEST_CONFIG = r"\.coveragerc|\.?pytest\.(ini|toml)|\.?ruff\.toml|setup\.cfg|tox\
 # 資安檢查的設定檔：提交前的檢查、整理結果的程式、各工具的排除設定
 SECURITY_CONFIG = (r"\.githooks/|tools/security\.py$|security-accept\.toml$|\.gitleaks\.toml$|\.gitleaksignore$|"
                    r"\.semgrepignore$|zizmor\.ya?ml$")
-# 套件清單和鎖定檔、JavaScript 檢查（Biome、StrykerJS）的設定、哪些檔案不提交
+# 套件清單和鎖定檔、JavaScript 檢查（ESLint、TypeScript、StrykerJS、Biome）的設定、哪些檔案不提交
 PACKAGE_CONFIG = (r"package\.json|package-lock\.json|npm-shrinkwrap\.json|\.npmrc|uv\.lock|\.gitignore|"
-                  r"biome\.jsonc?|\.?stryker\.(conf|config)\.(json|js|mjs|cjs)")
+                  r"biome\.jsonc?|\.?stryker\.(conf|config)\.(json|js|mjs|cjs)|tsconfig[\w.-]*\.json")
 GATES = re.compile(
     r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|tools/spec_mutation\.py$|"
-    r"tools/eol_check\.py$|tools/clean_error\.py$|claude\.md$|" + SECURITY_CONFIG
+    r"tools/eol_check\.py$|tools/clean_error\.py$|tools/js_checks\.py$|tools/eslint\.checks\.mjs$|claude\.md$|"
+    + SECURITY_CONFIG
     + r"|(" + TEST_CONFIG + r"|" + PACKAGE_CONFIG + r")$)"
 )
 # 守門員和測試鎖自己的紀錄：AI 用任何工具都不可以改，同意也不行
@@ -101,7 +102,7 @@ RECORD = re.compile(r"(^|/)(\.claude/(guard|test-lock)|claude-guard)(/|$)")
 MENTION = re.compile(
     r"\.feature|(^|[^a-z0-9])ux/|\.github|\.claude|pyproject\.toml|report\.py|spec_mutation\.py|eol_check\.py|"
     r"guard\.py|test_lock\.py|claude-guard|settings(\.local)?\.json|claude\.md|"
-    r"clean_error\.py|\.githooks|security\.py|security-accept|\.gitleaks|\.semgrepignore|zizmor\.ya?ml|"
+    r"clean_error\.py|js_checks\.py|eslint\.checks|\.githooks|security\.py|security-accept|\.gitleaks|\.semgrepignore|zizmor\.ya?ml|"
     + TEST_CONFIG + "|" + PACKAGE_CONFIG
 )
 

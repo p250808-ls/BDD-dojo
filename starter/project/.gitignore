@@ -15,5 +15,8 @@ report.json
 report.xml
 report.md
 security.json
+node_modules/
+.stryker-tmp/
+js-results/
 .claude/settings.local.json
 .claude/test-lock/

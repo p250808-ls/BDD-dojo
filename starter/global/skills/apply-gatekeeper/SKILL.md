@@ -30,6 +30,17 @@ description: 幫目前的專案套上「AI 開發守門員」起手包：中文�
    - 不是 Python：只複製 `CLAUDE.md` 和 `.claude/`（規格鎖與守門員）；`specs/` 不複製，照它的寫法替這個專案寫規格。
      用白話告訴使用者原因：起手包的範例規格和步驟是給 Python 專案用的，直接複製到別種專案跑不起來，所以只參考寫法、替這個專案重新寫。
      也告訴他：自動關卡和中文報表要依專案語言另外接，問他要不要現在做。
+   - 用什麼語言：使用者不會寫程式，**不要直接問他「有沒有用 JavaScript」**。
+     規劃時已經選好的（專案文件或 `CLAUDE.md` 有寫），直接照用，不再問一次。
+     還沒選的，先問清楚專案要做什麼，再用白話建議一種、說明原因和缺點，列出 2 到 3 個選項讓他選：
+     | 要做的東西 | 建議 |
+     |---|---|
+     | 後台、訂單、報表、AI、資料處理 | Python（畫面也由 Python 產生，加少量 JavaScript） |
+     | 內容為主的網站、教材 | Python 產生網頁＋少量 JavaScript |
+     | 拖拉、白板、多人同時編輯 | TypeScript 和前端框架（起手包還沒有這種專案的自動檢查，要先說清楚） |
+     Python 專案有用到 JavaScript 或 TypeScript：照 `starter/optional/javascript/README.md` 裝上選配的檢查。
+     它的第一段寫了哪些專案可以裝；只有 JavaScript、沒有 Python 的專案，或用了前端框架的，還不支援，不要裝。
+     沒有用到：不要裝。使用者的選擇寫進專案 `CLAUDE.md`。
    - 畫面審查員（`.claude/agents/design-reviewer.md`）只給有畫面的專案。先問使用者：「這個專案有沒有給人看的畫面，例如網頁或後台？」
      - 有：留著，第 5 步一起填設定。再問一句：「要不要放外觀設計技能？還沒決定顏色和字體時，它可以幫你提案，你同意後才做畫面。」
        - 要：把整個 `starter/optional/frontend-design-zh/` 資料夾（含 `LICENSE.txt`）複製到專案的 `.claude/skills/frontend-design-zh/`。
@@ -37,7 +48,7 @@ description: 幫目前的專案套上「AI 開發守門員」起手包：中文�
        - 不要或還不確定：不複製。
      - 沒有：不複製這個檔案。
      - 還不確定：留著，設定先不填，第一次做畫面之前再問。
-   完成：列出複製了哪些檔案，使用者也回答了有沒有畫面；有畫面時，也回答了要不要放外觀設計技能。
+   完成：列出複製了哪些檔案，使用者選了語言，也回答了有沒有畫面；有畫面時，也回答了要不要放外觀設計技能。
 5. **填專案說明**：請使用者用一兩句話說明專案在做什麼，填進 `CLAUDE.md` 的 [ ] 處（改這個檔案會跳確認視窗，這是正常的）。完成：`CLAUDE.md` 裡沒有剩下 [ ]。
    專案有畫面時，再替 `design-reviewer.md` 最後的〈這個專案的設定〉擬好內容：定案的設計放在哪裡、要檢查哪些寬度。
    使用者同意後才填；還沒有定案的設計就寫「還沒有」，不可以自己編一個標準。
@@ -62,7 +73,7 @@ description: 幫目前的專案套上「AI 開發守門員」起手包：中文�
    - 推上 GitHub 後，到 Settings → Rules → Rulesets 替 `main` 開分支保護（這一步要使用者自己按）：Active、目標 default branch，
      勾 Restrict deletions、Block force pushes、Require a pull request（Required approvals 設 0）、Require status checks
      （用 Add checks 打字搜尋，加入 CI 每個工作的名稱，包含「資安檢查」）。私人 repo 要 GitHub Pro 才能用；免費的私人 repo 只能靠一律開 PR。
-   - 資安檢查還沒有網頁檢查：專案有網頁檔時，中文報表會寫「尚未開始」，那不是通過，可以請 AI 接上。
+   - 專案有網頁檔或 JavaScript、卻沒有裝選配的檢查時，中文報表會寫「尚未開始」，那不是通過，可以請 AI 裝上。
    - 開 PR 前，AI 會請審查員（`.claude/agents/reviewer.md`）檢查這次的改動，並用白話說明模組；也可以自己說「請用 reviewer 審查這次的改動」。
    - 有改到畫面時，AI 還會請畫面審查員（`.claude/agents/design-reviewer.md`）拿截圖和定案的設計比對；也可以自己說「請用 design-reviewer 檢查現有畫面」。
      剛套用完要重開 Claude Code，才找得到這兩位審查員；叫不到就先重開，不要用一般代理代替。
