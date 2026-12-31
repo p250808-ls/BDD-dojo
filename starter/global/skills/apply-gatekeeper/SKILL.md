@@ -42,7 +42,8 @@ description: 幫目前的專案套上「AI 開發守門員」起手包：中文�
      它的第一段寫了哪些專案可以裝；只有 JavaScript、沒有 Python 的專案，或用了前端框架的，還不支援，不要裝。
      沒有用到：不要裝。使用者的選擇寫進專案 `CLAUDE.md`。
    - 畫面審查員（`.claude/agents/design-reviewer.md`）只給有畫面的專案。先問使用者：「這個專案有沒有給人看的畫面，例如網頁或後台？」
-     - 有：留著，第 5 步一起填設定。再問一句：「要不要放外觀設計技能？還沒決定顏色和字體時，它可以幫你提案，你同意後才做畫面。」
+     - 有：留著，第 5 步一起填設定。Python 專案再照 `starter/optional/web/README.md` 裝上選配的網頁畫面檢查
+       （用真的瀏覽器打開每一頁；還沒有任何網頁時先不裝，做出第一頁再裝，並在專案 `CLAUDE.md` 記一句）。再問一句：「要不要放外觀設計技能？還沒決定顏色和字體時，它可以幫你提案，你同意後才做畫面。」
        - 要：把整個 `starter/optional/frontend-design-zh/` 資料夾（含 `LICENSE.txt`）複製到專案的 `.claude/skills/frontend-design-zh/`。
          專案裡已經有同名的，先問使用者要保留原本的還是換掉，不要直接覆蓋。
        - 不要或還不確定：不複製。
@@ -73,7 +74,7 @@ description: 幫目前的專案套上「AI 開發守門員」起手包：中文�
    - 推上 GitHub 後，到 Settings → Rules → Rulesets 替 `main` 開分支保護（這一步要使用者自己按）：Active、目標 default branch，
      勾 Restrict deletions、Block force pushes、Require a pull request（Required approvals 設 0）、Require status checks
      （用 Add checks 打字搜尋，加入 CI 每個工作的名稱，包含「資安檢查」）。私人 repo 要 GitHub Pro 才能用；免費的私人 repo 只能靠一律開 PR。
-   - 專案有網頁檔或 JavaScript、卻沒有裝選配的檢查時，中文報表會寫「尚未開始」，那不是通過，可以請 AI 裝上。
+   - 專案有網頁檔或 JavaScript、卻沒有裝選配的檢查時，中文報表會寫「尚未開始」，那不是通過，可以請 AI 裝上（`starter/optional/javascript/`、`starter/optional/web/`）。
    - 開 PR 前，AI 會請審查員（`.claude/agents/reviewer.md`）檢查這次的改動，並用白話說明模組；也可以自己說「請用 reviewer 審查這次的改動」。
    - 有改到畫面時，AI 還會請畫面審查員（`.claude/agents/design-reviewer.md`）拿截圖和定案的設計比對；也可以自己說「請用 design-reviewer 檢查現有畫面」。
      剛套用完要重開 Claude Code，才找得到這兩位審查員；叫不到就先重開，不要用一般代理代替。

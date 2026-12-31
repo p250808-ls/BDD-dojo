@@ -13,6 +13,11 @@ dev = [
     "ruff>=0.8",            # 靜態檢查
 ]
 mutation = ["mutmut>=3"]    # 變異測試
+e2e = [                     # 選配的網頁畫面檢查才用得到（tools/web_checks.py）
+    "pytest-bdd>=8",
+    "pytest-playwright>=0.7",
+    "axe-playwright-python>=0.1.10",    # 無障礙檢查
+]
 security = [
     "bandit>=1.8",          # 找程式裡的資安寫法問題
     "pip-audit>=2.7",       # 找套件的已知漏洞
