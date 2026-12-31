@@ -1,0 +1,13 @@
+# 網頁畫面檢查的清單。受守門員保護：AI 要改，先問使用者。
+
+# 怎麼打開網站：{port} 會換成當時空著的埠號，只在這台電腦裡開。python 用的是專案自己的環境。
+# 例如 command = "python -m uvicorn app.main:app --port {port}"
+command = "python -m http.server {port} --bind 127.0.0.1 --directory web/demo"
+
+# 要檢查的頁面。網站上點得到、卻沒有列在這裡的頁面，會擋下。
+pages = ["/", "/new.html"]
+
+# 使用者同意不檢查的頁面，寫原因；報表每次都會列出來。* 代表任何文字：
+# [[skip]]
+# path = "/orders/*"
+# reason = "和 /orders/1 是同一種頁面"

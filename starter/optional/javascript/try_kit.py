@@ -140,6 +140,9 @@ def main() -> int:
         shutil.copytree(HERE / "files", project, dirs_exist_ok=True, ignore=shutil.ignore_patterns("node_modules"))
         must(project, "git", "init", "-q")
         must(project, "npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund")
+        # 起手包自己的寫法和資安檢查，也不可以被選配帶進來的程式擋下
+        must(project, "uv", "run", "--group", "dev", "ruff", "check", ".")
+        must(project, "uv", "run", "--only-group", "security", "bandit", "-q", "-ll", "-r", "tools", "tests")
         text = checks(project, mutation=True, audit=False)
         print(f"{'✅' if OK in text else '❌'} 什麼都沒弄壞：應該全部通過", flush=True)
         if OK not in text:
