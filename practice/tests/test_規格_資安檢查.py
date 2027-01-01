@@ -103,6 +103,11 @@ def _web_file(run, path):
     _commit(run["repo"], path)
 
 
+@given("這次只交了「.env 檢查」的結果")
+def _only_env(run):
+    run["only_env"] = True
+
+
 @when("整理資安檢查的結果")
 def _summarise(run, tmp_path, capsys, monkeypatch):
     paths = {}
@@ -114,10 +119,13 @@ def _summarise(run, tmp_path, capsys, monkeypatch):
     accept = tmp_path / "security-accept.toml"
     accept.write_text(run["accept"], encoding="utf-8")
     monkeypatch.chdir(run["repo"])
-    run["code"] = security.main([
+    args = [
         "--out", str(tmp_path / "security.json"), "--gitleaks", str(paths["gitleaks"]), "--env",
         "--bandit", str(paths["bandit"]), "--pip-audit", f"專案套件={paths['pip-audit']}", "--accept", str(accept),
-        "--zizmor", str(paths["zizmor"]), "--web"], today=run["today"])
+        "--zizmor", str(paths["zizmor"]), "--web"]
+    if run.get("only_env"):
+        args = [*args[:2], "--env"]
+    run["code"] = security.main(args, today=run["today"])
     # 印出來的和交給中文報表的檔案都算「結果」：兩邊都不可以有金鑰內容
     run["text"] = capsys.readouterr().out
     run["file"] = (tmp_path / "security.json").read_text(encoding="utf-8")

@@ -11,6 +11,7 @@
 - 絕不印出金鑰內容：gitleaks 只取檔案、行數、哪一次提交、哪一種金鑰，不碰 Secret、Match 這些欄位。
 - 沒有修正版的套件漏洞只列出來、由使用者決定，不擋合併；有修正版的擋下。
 - --web：專案有網頁檔、又沒有交 --eslint 時寫「尚未開始」（還沒有裝 JavaScript 檢查），不算通過、也不擋。
+- 沒有交結果的工具（例如在自己的電腦上只跑了一部分）：寫「這次沒有檢查」，不算通過、也不擋。
 - --eslint、--npm-audit：裝了選配的 JavaScript 檢查才有（specs/JavaScript檢查.feature）。
 
 結果印在畫面上（白話），也寫進 --out 指定的 JSON。有任何一項沒通過或沒跑完，結束碼是 1。
@@ -58,6 +59,17 @@ def check(name: str, tool: str, status: str, summary: str, findings: list[dict] 
 def incomplete(name: str, tool: str) -> dict:
     return check(name, tool, INCOMPLETE,
                  f"**{tool} 沒有跑完**（沒有產生結果，或結果看不懂）：不知道有沒有問題，算沒通過")
+
+
+def not_checked(name: str, tool: str) -> dict:
+    """沒有交結果的工具：老實寫出來，不然看起來像全部都檢查過。"""
+    return check(name, tool, NOT_STARTED, "**這次沒有檢查**，不是通過。以 GitHub 上 PR 的檢查為準")
+
+
+# 每個專案都要有的檢查：沒有交結果時也要列出來
+ALWAYS = (("gitleaks", "金鑰外流（全部提交歷史）", "gitleaks"), ("env", ".env 沒有被提交", "git"),
+          ("bandit", "Python 寫法", "bandit"), ("pip_audit", "套件漏洞", "pip-audit"),
+          ("zizmor", "自動化設定（.github/workflows/）", "zizmor"))
 
 
 def gitleaks(path: str) -> dict:
@@ -475,6 +487,7 @@ def main(argv: list[str] | None = None, today: date | None = None) -> int:
         checks.append(web_code(args.eslint, args.accept))
     elif args.web and (web := web_files()):
         checks.append(web)
+    checks += [not_checked(name, tool) for option, name, tool in ALWAYS if not getattr(args, option)]
     Path(args.out).write_text(json.dumps({"checks": checks}, ensure_ascii=False, indent=2), encoding="utf-8")
     print(render(checks))
     return 1 if blocking(checks) else 0

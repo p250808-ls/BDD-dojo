@@ -2008,6 +2008,7 @@ KEYS, HOOKS_OFF, MERGE = "會改 GitHub 的金鑰或變數", "會關掉提交前
 MAIN_LOST, UNPROTECT = "會蓋掉或刪掉 GitHub 上的 main", "會拿掉 GitHub 的保護"
 STOPPED = {GONE, MAIN_LOST, UNPROTECT, CHECKS, HOOKS_OFF}         # 直接擋下；其他的先問
 HIDDEN_WRITE = "看不出會改 GitHub 的什麼"
+NEW_PUBLIC, NEW_PRIVATE, PUSHED = "建立公開的專案，所有人都看得到", "建立私人的專案", "會把目前的分支推上去"
 
 OUTWARD = [
     ("gh repo delete a/b --yes", GONE), ("gh api -X DELETE repos/a/b", GONE),
@@ -2042,6 +2043,9 @@ OUTWARD = [
     ("gh api graphql -f query='mutation { deleteBranchProtectionRule(input: {}) { clientMutationId } }'", UNPROTECT),
     ("gh api graphql --input q.json", HIDDEN_WRITE), ("gh api graphql -F query=@q.graphql", HIDDEN_WRITE),
     ("gh api -X DELETE \"$URL\"", HIDDEN_WRITE),
+    ("gh repo create a/b --public --source . --push", NEW_PUBLIC), ("gh repo create a/b --private", NEW_PRIVATE),
+    ("gh repo create a/b --private --source=. --remote=origin --push", PUSHED),
+    ("gh repo new a/b --public", NEW_PUBLIC),
 ]
 
 

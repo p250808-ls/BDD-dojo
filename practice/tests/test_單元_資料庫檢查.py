@@ -106,7 +106,7 @@ def project(tmp_path, monkeypatch):
 def test_只新增建表檔案_沒有問題(project):
     folder, _ = project
     _write(folder / "0003.sql", "ALTER TABLE a ADD COLUMN b text;\n")
-    assert db_checks.compare("main") == {"changed": [], "destroys": [], "compared": True}
+    assert db_checks.compare("main") == {"changed": [], "destroys": [], "compared": True, "first": False}
 
 
 def test_合併過的建表檔案被改或刪掉_都看得出來(project):
@@ -135,9 +135,22 @@ def test_只看這次新增的檔案會不會刪掉資料_註解不算(project):
         ("db/migrations/0003.sql", "DROP COLUMN"), ("db/migrations/0003.sql", "DELETE FROM")]
 
 
-@pytest.mark.parametrize("base", ["", "0" * 40, "沒有這個分支"])
-def test_找不到可以比對的版本_照實說(project, base):
-    assert db_checks.compare(base)["compared"] is False
+@pytest.mark.parametrize("base, first", [("", False), ("0" * 40, True), ("沒有這個分支", False)])
+def test_找不到可以比對的版本_照實說(project, base, first):
+    found = db_checks.compare(base)
+    assert (found["compared"], found["first"]) == (False, first)
+
+
+def test_還沒有任何提交_也算第一次(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    subprocess.run(["git", "init", "-q"], check=True)
+    _write(tmp_path / "db/migrations/0001.sql", "SELECT 1;\n")
+    assert db_checks.compare("main")["first"] is True
+
+
+def test_跟著別張表分客戶的_再跟下去的也算():
+    links = {"a": "customer_id", "b": "a_id -> a", "c": "b_id -> b", "d": "customer_id"}
+    assert db_checks.followers("a", list(links), links) == ["b", "c"]
 
 
 def test_沒有建表檔案_停下來(tmp_path, monkeypatch):

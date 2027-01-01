@@ -245,6 +245,20 @@ def _security_missing(run):
     run["security_missing"] = True
 
 
+@given(parsers.re(r"另外執行了 (?P<total>\d+) 個「(?P<kind>畫面|資料庫)」的場景，有 (?P<bad>\d+) 個沒通過"))
+def _other_scenes(run, total, kind, bad):
+    """選配的檢查交出來的結果：除了場景，其他都沒有問題。"""
+    run["other"] = ("--web" if kind == "畫面" else "--db", {
+        "pages": ["/"], "version": "16.0", "tables": 1, "separated": 0, "features": 1, "scenarios": int(total),
+        "problems": [], "notes": [],
+        "scenario_problems": [{"where": f"場景{i}", "text": "沒通過"} for i in range(int(bad))]})
+
+
+@given(parsers.re(r"要比對的版本是「(?P<base>.+)」"))
+def _compare_to(run, base):
+    run["compare"] = base
+
+
 def _repo_root() -> Path:
     for folder in Path(__file__).resolve().parents:
         if (folder / "CLAUDE.md").is_file() and (folder / "starter").is_dir():
@@ -393,6 +407,11 @@ def _make_report(run, tmp_path, capsys, monkeypatch):
             done = {"total": 1, "killed": 1, "survived": [], "features": ["specs/示範.feature"]}
             (tmp_path / "spec-mutation.json").write_text(json.dumps(done), encoding="utf-8")
         args = _ci_args(run, tmp_path, monkeypatch)
+    if "other" in run:
+        option, data = run["other"]
+        (tmp_path / "other.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        args += [option, str(tmp_path / "other.json")]
+    args += ["--changed-since", run["compare"]] if "compare" in run else []
     run["code"] = report.main(args)
     run["text"] = capsys.readouterr().out
 

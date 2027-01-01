@@ -841,7 +841,7 @@ e2e = [
     { name = "pytest-bdd", specifier = ">=8" },
     { name = "pytest-playwright", specifier = ">=0.7" },
 ]
-mutation = [{ name = "mutmut", specifier = ">=3" }]
+mutation = [{ name = "mutmut", specifier = ">=3.9" }]
 security = [
     { name = "bandit", specifier = ">=1.8" },
     { name = "pip-audit", specifier = ">=2.7" },

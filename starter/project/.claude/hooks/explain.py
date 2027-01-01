@@ -519,6 +519,9 @@ def do_gh(name: str, args: list[str], spot: Spot) -> None:
         return spot.say("合併 PR", where, (target or "目前分支的 PR") + branch + rule)
     what = {"pr create": "開 PR", "pr comment": f"在 PR {target} 留言", "pr close": f"關掉 PR {target}{branch}",
             "pr review": f"{'核准' if {'-a', '--approve'} & given else '審查'} PR {target}"}.get(sub, f"{sub} {target}")
+    if sub in ("repo create", "repo new"):
+        kind = "公開" if "--public" in given else "私人" if "--private" in given else "新"
+        what = f"建立{kind}專案 {target}" + "，並推上目前的分支" * ("--push" in given)
     if "--delete-last" in given:
         what = f"刪掉 {words[0]} {target} 的留言"
     spot.say("刪除" if sub.endswith("delete") else "改 GitHub", where, what)
