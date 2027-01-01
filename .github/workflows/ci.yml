@@ -197,6 +197,12 @@ jobs:
         run: uv run --group e2e playwright install --with-deps chromium
       - name: 選配的網頁畫面檢查（真的開瀏覽器，故意弄壞的都要擋下，正常使用不可以誤擋）
         run: uv run --no-project python ../optional/web/try_kit.py
+      - name: 選配的資料庫檢查（真的開 PostgreSQL，故意弄壞的都要擋下，正常使用不可以誤擋）
+        # 給專案用的 CI 只在 Linux 跑這個檢查，所以這裡也只在 ubuntu 試
+        if: runner.os == 'Linux'
+        run: |
+          ls /usr/lib/postgresql/*/bin/initdb || (sudo apt-get update && sudo apt-get install -y postgresql)
+          uv run --no-project python ../optional/database/try_kit.py
       - name: 規格變異測試（範例規格的預期值改掉，每一個都要抓到）
         run: |
           uv run --group dev python tools/spec_mutation.py --out spec-mutation.json

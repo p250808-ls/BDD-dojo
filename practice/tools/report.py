@@ -54,7 +54,7 @@ PACKAGE_CONFIG = (r"package\.json|package-lock\.json|npm-shrinkwrap\.json|\.npmr
                   r"biome\.jsonc?|\.?stryker\.(conf|config)\.(json|js|mjs|cjs)|tsconfig[\w.-]*\.json")
 GATES = re.compile(
     r"(^|/)(\.github/workflows/|\.claude/|pyproject\.toml$|tools/report\.py$|tools/spec_mutation\.py$|"
-    r"tools/eol_check\.py$|tools/clean_error\.py$|tools/js_checks\.py$|tools/eslint\.checks\.mjs$|tools/web_checks\.(py|toml)$|"
+    r"tools/eol_check\.py$|tools/clean_error\.py$|tools/js_checks\.py$|tools/eslint\.checks\.mjs$|tools/(web|db)_checks\.(py|toml)$|"
     r"claude\.md$|" + SECURITY_CONFIG
     + r"|(" + TEST_CONFIG + r"|" + PACKAGE_CONFIG + r")$)"
 )
@@ -335,6 +335,7 @@ def build(
     security_missing: bool = False,
     javascript: tuple[list[str], list[str], str] = ([], [], "passed"),
     web: tuple[list[str], list[str], str] = ([], [], "passed"),
+    database: tuple[list[str], list[str], str] = ([], [], "passed"),
 ) -> tuple[str, bool]:
     skipped = skipped or []
     changed_specs = [p for p in changed if kind(p) == "規格"]
@@ -467,14 +468,14 @@ def build(
         guard_lines.append(f"| {'✅' if ok else '❌'} 覆蓋率 | 有 {shown:g}% 的程式被測試跑到"
                            + ("" if ok else f"（門檻 {fail_under:g}%）：沒跑到的程式碼沒人把關") + " |")
 
-    for rows, details, status in (javascript, web):          # 選配的檢查
+    for rows, details, status in (javascript, web, database):          # 選配的檢查
         guards_ok &= status != "failed"
         guard_lines += rows
         spec_lines += details
 
     # 資安檢查（tools/security.py 的結果）：沒有結果、或任何一項沒通過、沒跑完，都不能合併
     security_text: list[str] = []
-    waiting = "not_started" in (javascript[2], web[2])
+    waiting = "not_started" in (javascript[2], web[2], database[2])
     if security_missing:
         guards_ok = False
         security_text = ["### ❌ 資安檢查沒有跑完", "",
@@ -669,6 +670,43 @@ def web_checks(path: str | None) -> tuple[list[str], list[str], str]:
     return rows, details, "passed" if ok and not problems else "failed"
 
 
+def db_checks(path: str | None) -> tuple[list[str], list[str], str]:
+    """選配的資料庫檢查（specs/PostgreSQL檢查.feature）：讀 tools/db_checks.py 的結果。回傳（表格的列, 清單, 狀態）。"""
+    if not path:
+        if not _git(".", "ls-files", "*.sql", "*alembic.ini", "specs/資料庫*.feature"):
+            return [], [], "passed"
+        return (["| ⏸️ 資料庫 | **尚未開始**：專案有用資料庫，還沒有用真的資料庫檢查。這一項不是通過。"
+                 "用 PostgreSQL 的，請 AI 接上起手包選配的資料庫檢查；其他資料庫還不支援 |"], [], "not_started")
+    data = _read_json(path)
+    try:
+        version, tables, separated = safe_name(str(data["version"])), int(data["tables"]), int(data["separated"])
+        features, total = int(data["features"]), int(data["scenarios"])
+        problems, scenes, notes = ([f"`{r['where']}`：{r['text']}" if key != "scenario_problems"
+                                    else f"{safe_name(r['where'])}：{r['text']}" for r in data[key]]
+                                   for key in ("problems", "scenario_problems", "notes"))
+    except (TypeError, KeyError, ValueError):
+        return ["| ❌ 資料庫 | **資料庫檢查沒有跑完**：不知道客戶的資料有沒有隔開，算沒通過 |"], [], "failed"
+    if not tables:
+        return ["| ❌ 資料庫 | **一張表都沒有檢查到**：請 AI 查明原因 |"], [], "failed"
+    rows = [f"| {'❌' if problems else '✅'} 資料庫 | 用臨時的 PostgreSQL {version} 檢查了 {tables} 張表"
+            f"（{separated} 張每個客戶分開），"
+            + (f"**有 {len(problems)} 個問題**，列在下面 |" if problems else "沒有問題 |")]
+    ok = not features or (not scenes and total > 0)
+    if features:
+        rows.append(f"| {'✅' if ok else '❌'} 資料庫規格 | 在真的資料庫執行 {total} 個場景，"
+                    + ("全部通過 |" if ok else f"**有 {len(scenes)} 個沒有通過**，列在下面 |" if scenes
+                       else "**一個場景都沒有** |"))
+    else:
+        rows.append("| 📝 資料庫規格 | 還沒有資料庫規格（`specs/資料庫.feature`）：只檢查了資料表 |")
+    note = "把下面的內容貼給 AI，請它修正："
+    details = _listed(f"資料庫：{len(problems)} 個問題", note, problems)
+    details += _listed(f"資料庫規格：{len(scenes)} 個沒有通過", note, scenes)
+    if notes:
+        details += [f"<details><summary>資料庫：{len(notes)} 件事請你確認（不擋合併）</summary>", "",
+                    *(f"- {n}" for n in notes), "", "</details>", ""]
+    return rows, details, "passed" if ok and not problems else "failed"
+
+
 def read_fail_under(pyproject: str) -> float:
     """覆蓋率門檻只在 pyproject.toml 設定一次；讀不到就用最嚴格的 100%。"""
     path = Path(pyproject)
@@ -694,6 +732,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--js-types")
     ap.add_argument("--js-mutation")
     ap.add_argument("--web", help="有裝網頁畫面檢查才有：tools/web_checks.py 的結果")
+    ap.add_argument("--db", help="有裝資料庫檢查才有：tools/db_checks.py 的結果")
     ap.add_argument("--title", default="測試報表")
     # 以下是 CI 和本機共用的選項（以前寫在 CI 的 bash 裡，現在改由報表自己做，Windows 和 Linux 都一樣）
     ap.add_argument("--changed-since", help="跟這個版本比，這次改到的所有檔案都交給報表（版本不存在就當沒改）")
@@ -742,7 +781,7 @@ def main(argv: list[str] | None = None) -> int:
                      spec_mutation=spec, spec_mutation_missing=spec_missing,
                      security=security, security_missing=bool(args.security) and security is None,
                      javascript=javascript_checks(args.js_eslint, args.js_types, args.js_mutation),
-                     web=web_checks(args.web))
+                     web=web_checks(args.web), database=db_checks(args.db))
 
     print(text)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
