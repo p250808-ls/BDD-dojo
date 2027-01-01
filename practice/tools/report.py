@@ -336,6 +336,8 @@ def build(
     javascript: tuple[list[str], list[str], str] = ([], [], "passed"),
     web: tuple[list[str], list[str], str] = ([], [], "passed"),
     database: tuple[list[str], list[str], str] = ([], [], "passed"),
+    other_scenes: str = "",
+    compare_note: str = "",
 ) -> tuple[str, bool]:
     skipped = skipped or []
     changed_specs = [p for p in changed if kind(p) == "規格"]
@@ -492,11 +494,13 @@ def build(
     if all_ok:
         verdict = "✅ **這一關全部通過。** 還要等 GitHub 上其他的檢查也全綠（例如 E2E），才可以合併、上線。"
         if waiting:
-            verdict += "\n\n⏸️ 下面標「尚未開始」的項目還沒有檢查，**不是通過**。"
+            verdict += "\n\n⏸️ 下面標 ⏸️ 的項目還沒有檢查，**不是通過**。"
     else:
         verdict = "❌ **有問題，不能合併，也不會上線。** 把下面的內容貼給 AI，請它修正。"
     out += [f"## {title}", "", verdict, "",
-            f"你寫的場景：{passed_total} 個通過、{failed_total} 個沒通過。", ""]
+            f"你寫的場景：{passed_total} 個通過、{failed_total} 個沒通過。{other_scenes}", ""]
+    if compare_note:
+        out += [f"📝 {compare_note}", ""]
     if nothing_ran:
         out += ["### ❌ 一個場景都沒有跑到", "",
                 "沒有任何規格真的被檢查，不能算通過。請 AI 查出為什麼場景沒有執行。", ""]
@@ -630,6 +634,29 @@ def javascript_checks(eslint: str | None, types: str | None, mutation: str | Non
              "這一項不是通過，請 AI 接上起手包選配的 JavaScript 檢查 |"], [], "not_started")
 
 
+def other_scenes(web: str | None, database: str | None) -> str:
+    """畫面和資料庫的場景另外執行：數字分開寫，不然開頭會說「0 個沒通過」，下面卻是紅的。"""
+    said = []
+    for path, name in ((web, "畫面"), (database, "資料庫")):
+        data = _read_json(path) if path else None
+        try:
+            total, bad = int(data["scenarios"]), len({r["where"] for r in data["scenario_problems"]})
+        except (TypeError, KeyError, ValueError):
+            continue                         # 沒跑完、看不懂：由各自的那一列擋下
+        if total:
+            said.append(f"{name} {total} 個（" + (f"有 {bad} 個沒通過" if bad else "全部通過") + "）")
+    return f"另外執行的場景：{'、'.join(said)}。" if said else ""
+
+
+def no_base(base: str | None) -> str:
+    """沒有可以比對的版本時，說清楚為什麼沒有列出改了哪些規格和關卡。"""
+    if not base or _git(".", "cat-file", "-e", base) is not None:
+        return ""
+    if not base.strip("0") or _git(".", "rev-parse", "--verify", "HEAD") is None:
+        return "這是第一次，沒有舊版可以比對，所以沒有列出改了哪些規格和關卡。"
+    return f"找不到可以比對的版本（{safe_name(base)}），所以**沒有列出改了哪些規格和關卡**。"
+
+
 def web_checks(path: str | None) -> tuple[list[str], list[str], str]:
     """選配的網頁畫面檢查（specs/網頁畫面檢查.feature）：讀 tools/web_checks.py 的結果。
 
@@ -678,6 +705,12 @@ def db_checks(path: str | None) -> tuple[list[str], list[str], str]:
         return (["| ⏸️ 資料庫 | **尚未開始**：專案有用資料庫，還沒有用真的資料庫檢查。這一項不是通過。"
                  "用 PostgreSQL 的，請 AI 接上起手包選配的資料庫檢查；其他資料庫還不支援 |"], [], "not_started")
     data = _read_json(path)
+    if isinstance(data, dict) and isinstance(data.get("stopped"), str):
+        why = _as_code(data["stopped"])
+        # 電腦上沒有裝 PostgreSQL：本機不算紅燈，由 GitHub 檢查；在 GitHub 上遇到一樣擋下
+        if data.get("no_postgres") is True and not os.environ.get("CI"):
+            return [f"| ⏸️ 資料庫 | **這次沒有檢查**，不是通過：{why} |"], [], "not_started"
+        return [f"| ❌ 資料庫 | **資料庫檢查沒有跑完**：{why}。不知道客戶的資料有沒有隔開，算沒通過 |"], [], "failed"
     try:
         version, tables, separated = safe_name(str(data["version"])), int(data["tables"]), int(data["separated"])
         features, total = int(data["features"]), int(data["scenarios"])
@@ -690,7 +723,8 @@ def db_checks(path: str | None) -> tuple[list[str], list[str], str]:
         return ["| ❌ 資料庫 | **一張表都沒有檢查到**：請 AI 查明原因 |"], [], "failed"
     rows = [f"| {'❌' if problems else '✅'} 資料庫 | 用臨時的 PostgreSQL {version} 檢查了 {tables} 張表"
             f"（{separated} 張每個客戶分開），"
-            + (f"**有 {len(problems)} 個問題**，列在下面 |" if problems else "沒有問題 |")]
+            + (f"**有 {len(problems)} 個問題**，列在下面" if problems else "沒有問題")
+            + ("（這是第一次，建表檔案沒有舊版可以比對）" if data.get("first") is True else "") + " |"]
     ok = not features or (not scenes and total > 0)
     if features:
         rows.append(f"| {'✅' if ok else '❌'} 資料庫規格 | 在真的資料庫執行 {total} 個場景，"
@@ -781,7 +815,8 @@ def main(argv: list[str] | None = None) -> int:
                      spec_mutation=spec, spec_mutation_missing=spec_missing,
                      security=security, security_missing=bool(args.security) and security is None,
                      javascript=javascript_checks(args.js_eslint, args.js_types, args.js_mutation),
-                     web=web_checks(args.web), database=db_checks(args.db))
+                     web=web_checks(args.web), database=db_checks(args.db),
+                     other_scenes=other_scenes(args.web, args.db), compare_note=no_base(args.changed_since))
 
     print(text)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")

@@ -1,6 +1,6 @@
 # AI 開發守門員起手包：防止「改 A 壞 B」的自動關卡。
 # 每次 push 或開 PR：跑全部規格（迴歸測試）＋靜態檢查＋覆蓋率＋變異測試＋規格變異測試＋換行檢查，產生中文報表並留言在 PR。
-# Linux（ubuntu）和 Windows 各跑一次；變異測試（mutmut）不支援 Windows，只在 ubuntu 跑。
+# Linux（ubuntu）和 Windows 各跑一次；變異測試（mutmut）比較花時間，只在 ubuntu 跑。
 # 檢查都用 Python 指令寫，不依賴 bash：本機和 CI 跑的是同一個指令。
 # 「資安檢查」工作：金鑰、.env、Python 寫法、套件漏洞、自動化設定，結果寫進同一份中文報表；工具沒跑完等於沒通過。
 # 有裝選配的 JavaScript 檢查（專案有 tools/js_checks.py）時，多跑寫法、型別、變異測試、套件漏洞和危險寫法。
@@ -237,7 +237,7 @@ jobs:
           --cucumberjson=report.json --junitxml=report.xml
 
       - name: 變異測試（故意改壞程式，看測試抓不抓得到）
-        # mutmut 不支援 Windows，只在 ubuntu 跑；ubuntu 這一份照樣一定要過
+        # 比較花時間，只在 ubuntu 跑；ubuntu 這一份照樣一定要過
         if: runner.os == 'Linux'
         id: mutation
         continue-on-error: true

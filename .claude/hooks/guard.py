@@ -365,6 +365,8 @@ MERGE, GONE, FORCED = "合併由你決定", "刪掉就救不回來", "會蓋掉 
 GONE_BRANCH, LOST, PROTECT = "會刪掉 GitHub 上的分支", "沒合併的內容會不見", "會改專案的保護或設定"
 CHECKS_OFF, KEYS, HOOKS = "會停用 GitHub 的檢查", "會改 GitHub 的金鑰或變數", "會改提交前的檢查"
 HIDDEN_WRITE, TO_MAIN = "看不出會改 GitHub 的什麼", "會直接推送 main"
+NEW_PUBLIC, NEW_PRIVATE = "會在 GitHub 建立公開的專案，所有人都看得到", "會在 GitHub 建立私人的專案"
+NEW_REPO, PUSHED = "會在 GitHub 建立新專案，沒寫是公開還是私人", "會把目前的分支推上去"
 MAIN_LOST, UNPROTECT, HOOKS_OFF = "會蓋掉或刪掉 GitHub 上的 main", "會拿掉 GitHub 的保護", "會關掉提交前的檢查"
 # 這幾種直接擋下，同意也不行：真的需要時由使用者自己執行
 NEVER = {GONE, MAIN_LOST, UNPROTECT, CHECKS_OFF, HOOKS_OFF}
@@ -452,6 +454,9 @@ def gh_outward(args: list[str]) -> list[str]:
         return [GONE_BRANCH]
     if sub == "repo sync" and "--force" in args:
         return [FORCED]
+    if sub in ("repo create", "repo new"):
+        kind = NEW_PUBLIC if "--public" in args else NEW_PRIVATE if "--private" in args else NEW_REPO
+        return [kind] + [PUSHED] * ("--push" in args)
     return [GH_ACTIONS[sub]] if sub in GH_ACTIONS else []
 
 

@@ -189,7 +189,7 @@ uv run --group dev pytest exercises                                 # 練習題�
 - `practice/tools/eol_check.py`：換行檢查（關卡的一部分）
 - `practice/tools/clean_error.py`：錯誤訊息寫進報表前，先遮住金鑰和電腦路徑（關卡的一部分）
 - `practice/tools/security.py`：把資安工具的結果整理成白話（關卡的一部分；給起手包用，這個 repo 自己的 CI 還沒有跑資安檢查）
-- CI 的檢查一律寫成 Python 指令，不依賴 bash，ubuntu 和 windows 各跑一次；變異測試（mutmut）不支援 Windows，只在 ubuntu 跑。
+- CI 的檢查一律寫成 Python 指令，不依賴 bash，ubuntu 和 windows 各跑一次；變異測試（mutmut）只在 ubuntu 跑（3.9 以前不支援 Windows）。
 - `.github/workflows/ci.yml`：全部檢查通過、而且是 main，才部署；部署後冒煙測試
 - `starter/`：新專案起手包（`global/` 給使用者電腦、`project/` 給新專案）。改了守門員、報表或 CI 時，記得同步這裡的副本；
   CI 的 starter 工作會檢查它能跑，`practice/specs/專案一致.feature` 會檢查守門員、測試鎖、報表、規格變異測試和資安整理程式的副本跟主程式一模一樣。

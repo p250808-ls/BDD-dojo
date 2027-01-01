@@ -12,7 +12,8 @@
    兩個客戶的假資料由 tests/db/prepare.py 的 prepare(db, tenants) 放進去。
 3. 照 specs/資料庫*.feature 執行 tests/db/ 的步驟。
 
-中途出錯就沒有結果檔，等於沒跑完，會被擋下。每次執行會先清空 db-results/，不要把自己的檔案放在裡面。
+中途出錯時，結果檔只寫原因，等於沒跑完，會被擋下。電腦上沒有裝 PostgreSQL 時，由 GitHub 檢查。
+每次執行會先清空 db-results/，不要把自己的檔案放在裡面。
 """
 import glob
 import importlib.util
@@ -53,6 +54,7 @@ CROSS_TEXT = {
     "give": "可以把自己的資料改成別的客戶的",
     "builtin": "改得到或刪得掉沒有寫是哪個客戶的資料（例如系統內建的），其他客戶也會受影響",
 }
+OPEN = "沒有打開客戶隔離"
 UNSURE_TEXT = {"update": "改", "delete": "刪", "insert": "新增"}
 DESTROYS = {
     "DROP TABLE": r"\bdrop\s+table\b",
@@ -86,7 +88,7 @@ def table_problems(table: dict) -> list[str]:
                 "在 tools/db_checks.toml 寫成「自己的欄位 -> 那張表」，例如 ticket_id -> tickets；不要改列成大家共用"]
     bad = []
     if table.get("rls") is False:
-        bad.append("沒有打開客戶隔離（ROW LEVEL SECURITY），每個客戶都看得到全部的資料")
+        bad.append(OPEN + "（ROW LEVEL SECURITY），每個客戶都看得到全部的資料")
     elif table.get("empty"):
         bad.append("沒有放兩個客戶的假資料，等於沒檢查到。請在 tests/db/prepare.py 替兩個客戶各放一筆")
     else:
@@ -107,6 +109,14 @@ def link(text: str) -> tuple[str, str | None, str | None]:
         return column, None, None
     name, _, key = parent.partition("(")
     return column, name.strip(), key.strip(" )") or "id"
+
+
+def followers(name: str, separated: list[str], tenant: dict) -> list[str]:
+    """哪些表是跟著這張表分客戶的（包含再跟下去的）。"""
+    found = [name]
+    for one in found:
+        found += [n for n in separated if n not in found and link(tenant.get(n, ""))[1] == one]
+    return found[1:]
 
 
 def judge(facts: dict, config: dict, expected: dict, ran: list[dict]) -> dict:
@@ -130,8 +140,10 @@ def judge(facts: dict, config: dict, expected: dict, ran: list[dict]) -> dict:
         add(problems, name, "在 tools/db_checks.toml 同時寫成「每個客戶分開」和「大家共用」，只能選一種")
     separated = [n for n in tables if (tables[n].get("part_of") or n) in tenant]
     for name in separated:
+        after = "、".join(map(quote, followers(name, separated, tenant)))
         for text in table_problems(tables[name]):
-            add(problems, name, text)
+            add(problems, name, text + (f"。跟著它分客戶的 {after} 也會一起受影響，請先修這一張"
+                                        if after and text.startswith(OPEN) else ""))
         if tables[name].get("nobody"):
             add(notes, name, "有些資料沒有寫是哪個客戶的，每個客戶都看得到。請確認是故意的（例如系統內建的資料）")
         for what in tables[name].get("unsure", []):
@@ -161,7 +173,7 @@ def judge(facts: dict, config: dict, expected: dict, ran: list[dict]) -> dict:
         add(problems, name, "已經合併過的建表檔案又被改或刪掉。正式的資料庫不會再執行一次，要改請新增一個檔案")
     for name, what in facts.get("destroys", []):
         add(notes, name, f"會刪掉資料（{quote(what)}）。請確認正式的資料已經不需要，或有備份")
-    if not facts.get("compared", True):
+    if not facts.get("compared", True) and not facts.get("first"):
         add(notes, MIGRATIONS, "找不到 main 的版本，沒辦法比對合併過的建表檔案有沒有被改")
 
     scenes, total = [], 0
@@ -173,11 +185,15 @@ def judge(facts: dict, config: dict, expected: dict, ran: list[dict]) -> dict:
                 if result["outcome"] == "skipped":
                     scenes.append({"where": name, "text": "被跳過，沒有真的檢查"})
                 elif result["outcome"] != "passed":
-                    scenes.append({"where": name, "text": f"沒通過：{message(result.get('error', ''))}"})
+                    step = result.get("step", "")
+                    scenes.append({"where": name, "text": f"沒通過：{f'卡在 {message(step)}，原因是 ' if step else ''}"
+                                                          f"{message(result.get('error', ''))}"})
             if len(mine) < times:
                 scenes.append({"where": name, "text": f"沒有執行（應該 {times} 次，實際 {len(mine)} 次）。"
                                "同一份規格裡有兩個場景同名時，也會這樣，請改成不同的名稱"})
-    return {"version": facts.get("version", ""), "tables": len(tables), "separated": len(separated),
+    problems.sort(key=lambda p: not p["text"].startswith(OPEN))      # 真正的原因先寫，被連累的在後面
+    return {"version": facts.get("version", ""), "first": bool(facts.get("first")),
+            "tables": len(tables), "separated": len(separated),
             "problems": problems, "notes": notes,
             "features": len(expected), "scenarios": total, "scenario_problems": scenes}
 
@@ -186,6 +202,10 @@ def judge(facts: dict, config: dict, expected: dict, ran: list[dict]) -> dict:
 
 class Stop(Exception):
     """沒辦法檢查：訊息直接給使用者看。"""
+
+
+class NoPostgres(Stop):
+    """電腦上沒有裝 PostgreSQL。"""
 
 
 def find_programs() -> Path:
@@ -197,7 +217,7 @@ def find_programs() -> Path:
         return max(found, key=lambda p: [int(n) for n in re.findall(r"\d+", p.parent.name)])
     if program := shutil.which("initdb"):
         return Path(program).resolve().parent
-    raise Stop("這台電腦沒有裝 PostgreSQL，沒辦法在本機檢查。GitHub 上會自動檢查，以那邊的結果為準")
+    raise NoPostgres("這台電腦沒有裝 PostgreSQL，沒辦法在本機檢查。GitHub 上會自動檢查，以那邊的結果為準")
 
 
 def about_database(name: str, value: str) -> bool:
@@ -705,7 +725,9 @@ def compare(base: str) -> dict:
             text = re.sub(r"\s+", " ", without_comments(file.read_text(encoding="utf-8")))
             destroys += [(file.as_posix(), word) for word, pattern in DESTROYS.items()
                          if re.search(pattern, text, re.IGNORECASE)]
-    return {"changed": changed, "destroys": destroys, "compared": bool(start)}
+    # 第一次推送時 GitHub 給的是一串 0；還沒有任何提交也一樣，本來就沒有舊版
+    first = bool(base) and not base.strip("0") or git("rev-parse", "--verify", "HEAD") is None
+    return {"changed": changed, "destroys": destroys, "compared": bool(start), "first": first}
 
 
 # ── 照資料庫規格執行 ──
@@ -717,7 +739,11 @@ import pytest
 from pytest_bdd.scenario import scenario_wrapper_template_registry as registry
 
 sys.addaudithook(stay_home)
-found = []
+found, steps = [], {}
+
+
+def pytest_bdd_step_error(request, step):
+    steps[request.node.nodeid] = f"{step.keyword} {step.name}"
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -733,7 +759,8 @@ def pytest_runtest_makereport(item, call):
         error = str(call.excinfo.value).strip().splitlines() if call.excinfo else []
         outcome = "skipped" if hasattr(report, "wasxfail") else report.outcome
         found.append({"id": item.nodeid, "feature": template.feature.filename, "scenario": template.name,
-                      "outcome": outcome, "error": error[0][:20000] if error else ""})
+                      "outcome": outcome, "error": error[0][:20000] if error else "",
+                      "step": steps.get(item.nodeid, "")})
 
 
 def pytest_sessionfinish(session):
@@ -839,9 +866,11 @@ def main() -> int:
             os.chdir(home)             # 還待在副本裡的話，Windows 刪不掉它
             server.close()
         result = judge(facts, config, expected, ran)
-    except Exception as e:  # noqa: BLE001 — 任何原因沒跑完，都不留下結果檔，由報表擋下
+    except Exception as e:  # noqa: BLE001 — 任何原因沒跑完，結果檔只寫原因，由報表擋下
         why = str(e) if isinstance(e, Stop) else f"{type(e).__name__}：{e}"
         print(f"❌ 資料庫檢查沒有跑完：{clean(why)}")
+        stopped = {"stopped": one_line(why), "no_postgres": isinstance(e, NoPostgres)}
+        RESULT.write_text(json.dumps(stopped, ensure_ascii=False), encoding="utf-8", newline="\n")
         return 2
     RESULT.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
     bad = result["problems"] + result["scenario_problems"]

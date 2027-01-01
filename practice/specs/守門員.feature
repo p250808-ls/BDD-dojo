@@ -476,6 +476,9 @@
       | git push origin --delete feat/x      | 會刪掉 GitHub 上的分支   |
       | git branch -D feat/x                 | 沒合併的內容會不見       |
       | gh repo edit a/b --visibility public | 會改專案的保護或設定     |
+      | gh repo create a/b --public          | 會在 GitHub 建立公開的專案，所有人都看得到 |
+      | gh repo create a/b --private         | 會在 GitHub 建立私人的專案 |
+      | gh repo create a/b                   | 會在 GitHub 建立新專案，沒寫是公開還是私人 |
       | gh secret set KEY --body x           | 會改 GitHub 的金鑰或變數 |
       | git config core.hooksPath .githooks  | 會改提交前的檢查         |
 

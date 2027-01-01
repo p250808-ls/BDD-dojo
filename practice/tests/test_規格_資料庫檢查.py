@@ -55,6 +55,7 @@ def run(tmp_path, monkeypatch):
     repo.mkdir()
     _git(repo, "init", "-q")
     monkeypatch.chdir(repo)
+    monkeypatch.delenv("CI", raising=False)
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)     # 在 GitHub 上跑測試時，不要寫進真的摘要頁
     return {"repo": repo, "facts": {"version": "16.0", "tables": {}}, "expected": {}, "ran": [], "db": None,
             "config": {"app_role": "app_user", "tenant_tables": {}, "shared_tables": []}}
@@ -167,6 +168,18 @@ def _nobody(run, name):
     run["facts"]["tables"][name]["nobody"] = True
 
 
+@given(parsers.re(r"「(?P<name>\w+)」跟著「(?P<parent>\w+)」分客戶"))
+def _follows(run, name, parent):
+    run["config"]["tenant_tables"] = {name: f"ticket_id -> {parent}", **run["config"]["tenant_tables"]}
+    run["facts"]["tables"] = {name: {"columns": ["id", "ticket_id"], "column": "ticket_id", "rls": True},
+                              **run["facts"]["tables"]}
+
+
+@given("這是第一次推送")
+def _first(run):
+    run["facts"] |= {"first": True, "compared": False}
+
+
 @given("找不到 main 的版本可以比對")
 def _no_base(run):
     run["facts"]["compared"] = False
@@ -190,6 +203,29 @@ def _bad_scene(run, name, how):
 def _error(run, error):
     run["expected"] = {FEATURE: {"示範": 1}}
     run["ran"] = [{"feature": FEATURE, "scenario": "示範", "outcome": "failed", "error": error}]
+
+
+@given(parsers.re(r"資料庫規格的「(?P<name>.+)」場景，卡在『(?P<step>.+)』這一句"))
+def _stuck(run, name, step):
+    run["expected"] = {FEATURE: {name: 1}}
+    run["ran"] = [{"feature": FEATURE, "scenario": name, "outcome": "failed", "error": "assert '2' == '1'",
+                   "step": step}]
+
+
+@given(parsers.re(r"在「(?P<where>自己的電腦|GitHub)」檢查，(那裡沒有裝 PostgreSQL|中途停下來，原因是「(?P<why>.+)」)"))
+def _stopped(run, monkeypatch, where, why):
+    """照檢查程式的做法停下來，看它寫的結果檔。"""
+    if where == "GitHub":
+        monkeypatch.setenv("CI", "true")
+
+    def stop():
+        raise db_checks.Stop(why) if why else db_checks.NoPostgres("這台電腦沒有裝 PostgreSQL")
+    monkeypatch.setattr(db_checks, "find_programs", stop)
+    monkeypatch.setattr(db_checks.signal, "signal", lambda *_: None)
+    _add(run, "tools/db_checks.toml", 'app_role = "app_user"\nshared_tables = ["plans"]\n')
+    _add(run, "db/migrations/0001.sql", "SELECT 1;\n")
+    assert db_checks.main() == 2
+    run["db"] = db_checks.RESULT.read_text(encoding="utf-8")
 
 
 @given("專案還沒有資料庫規格")
@@ -271,6 +307,12 @@ def _says(run, text):
 @then(parsers.re(r"報表沒有寫「(?P<text>.+)」"))
 def _not_says(run, text):
     assert text not in run["text"], run["text"]
+
+
+@then(parsers.re(r"第一個列出來的問題是「(?P<name>.+)」"))
+def _first_problem(run, name):
+    listed = [line for line in run["text"].splitlines() if line.startswith("- `")]
+    assert listed[0].startswith(f"- `{name}`"), run["text"]
 
 
 @then(parsers.re(r"報表「(?P<name>.+)」這一項標示「(?P<mark>.+)」"))

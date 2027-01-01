@@ -12,7 +12,7 @@ dev = [
     "pytest-cov>=6",        # 覆蓋率
     "ruff>=0.8",            # 靜態檢查
 ]
-mutation = ["mutmut>=3"]    # 變異測試
+mutation = ["mutmut>=3.9"]  # 變異測試（3.9 以上才支援 Windows）
 e2e = [                     # 選配的網頁畫面檢查才用得到（tools/web_checks.py）
     "pytest-bdd>=8",
     "pytest-playwright>=0.7",

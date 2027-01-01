@@ -148,6 +148,8 @@ def test_檔名不可以假裝成說明的其他部分(guard, root):
     ("git push -f origin main", "🔴強制推送 main（遠端）"),
     ("git push origin --delete old", "🔴刪除 分支 old（遠端）"),
     ("gh pr merge 3 --admin", "🔴合併 PR 3，跳過規定（GitHub）"),
+    ("gh repo create a/b --public", "🔴改 GitHub（建立公開專案 a/b）"),
+    ("gh repo create a/b --private --source . --push", "🔴改 GitHub（建立私人專案 a/b，並推上目前的分支）"),
     ("gh pr comment 3 -b 好", "🔴改 GitHub（在 PR 3 留言）"),
     ("gh auth token", "🔴會讀出你的登入憑證｜問你是因為：拿到的人可以用你的身分做事"),
     ("sed -i s/x/y/ CLAUDE.md", "🔴修改 CLAUDE.md（專案的關卡）"),

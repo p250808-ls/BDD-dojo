@@ -40,7 +40,7 @@
 1. 執行 `node --version`。需要 22.18 以上；沒有就把安裝指令給使用者（Windows：`winget install --id OpenJS.NodeJS.LTS -e --source winget`；
    Mac、Linux 看 https://nodejs.org/ ），**使用者同意才裝**，裝好重開終端機和 Claude Code。
 2. 把 `files/` 裡的全部檔案放到專案根目錄，資料夾照原樣。
-   - 守門員還沒開始運作（正在套用起手包）：直接複製。
+   - 守門員還沒開始運作（正在套用起手包，`.claude/` 還沒放進來）：直接複製，`.claude/` 留到最後才放。
    - 守門員已經在運作：用指令複製會被擋下。用編輯工具一個一個建立，會跳確認視窗，這是正常的；
      `package-lock.json` 不用自己寫，其他檔案放好後，在專案根目錄執行 `npm install --package-lock-only --ignore-scripts` 產生。
      放好後守門員可能會說「修改先停下來」，請使用者看過清單，自己打 `#同意關卡`。
@@ -49,7 +49,7 @@
      專案原本的 ESLint 設定可以留著，不會影響這裡的檢查。
 3. 執行 `npm ci --ignore-scripts`。對不上就停下來，不要更新版本。
 4. 把下面「專案 CLAUDE.md 要加的內容」加進專案的 `CLAUDE.md`。
-5. 照下面的指令跑一次，把中文報表給使用者看。範例規格「會員折扣」應該全綠，JavaScript 的每一項都打勾。
+5. 照下面的指令跑一次（正在套用起手包時，留到最後一起跑），把中文報表給使用者看。範例規格「會員折扣」應該全綠，JavaScript 的每一項都打勾。
    不是全綠就停下來說明原因，不可以改規格或設定讓它變綠。
 
 自動檢查（`.github/workflows/ci.yml`）不用改：看到 `tools/js_checks.py` 就會自動多跑這些檢查。
@@ -79,7 +79,7 @@
 ```bash
 npm ci --ignore-scripts                                                    # 第一次、或換電腦時執行一次
 uv run --group dev python tools/js_checks.py eslint types mutation audit   # 執行檢查，結果放在 js-results/
-uv run --no-project python tools/security.py --out security.json --accept security-accept.toml \
+uv run --no-project python tools/security.py --out security.json --env --accept security-accept.toml \
     --eslint js-results/eslint.json --npm-audit js-results/npm-audit.json
 ```
 

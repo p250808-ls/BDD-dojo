@@ -1,6 +1,6 @@
 # [專案名稱]（CLAUDE.md）
 
-> 這是「AI 開發守門員」起手包的專案規則。把 [ ] 裡的字換成你的專案；其他照留。
+> 這是「AI 開發守門員」起手包的專案規則。專案名稱和〈這個專案在做什麼〉要換成你的專案；其他照留。
 > 這個檔案寫的是「拜託 AI 遵守」的規則；真正不能破的，另外用 `.claude/settings.json` 強制。
 
 ## 這個專案在做什麼
@@ -59,7 +59,7 @@
 
 ## 每次修改的流程
 
-1. 在新分支工作，不直接改 `main`。
+1. 在新分支工作，不直接改 `main`。唯一的例外：專案第一次推上 GitHub，還沒有 `main` 可以比對的那一次，由使用者同意。
 2. 新功能或修 bug：先確認對應的場景存在而且是紅的，再寫程式。修 bug 時，先把 bug 寫成場景，請使用者確認。
    原因不明、或檢查時好時壞時，先用 `find-root-cause`（查錯流程）技能找出原因再修；PR 說明寫出原因、證據和還不知道的事。
    沒有這個技能時，至少做到：先存下原始錯誤、能重現、分清楚已確認和推測、最多查 1 小時就回報。
@@ -102,15 +102,17 @@ uv run --group dev pytest --cov --cov-report=term --cov-report=json:coverage.jso
     --cucumberjson=report.json --junitxml=report.xml
 uv run --group dev --group mutation mutmut run && uv run --group mutation mutmut export-cicd-stats
 uv run --group dev python tools/spec_mutation.py --out spec-mutation.json      # 規格變異測試
-uv run --no-project python tools/report.py report.json --junit report.xml \
+uv run --no-project python tools/security.py --out security.json --env          # 資安整理：這台電腦沒跑的工具會寫「這次沒有檢查」
+uv run --no-project python tools/report.py report.json --junit report.xml --security security.json \
     --mutation mutants/mutmut-cicd-stats.json --coverage-json coverage.json --spec-mutation spec-mutation.json \
-    --changed-since main                                                       # 中文報表（跟 CI 同一個指令）
+    --changed-since main                                                       # 中文報表（跟 CI 同一支程式）
 uv run --no-project python tools/eol_check.py                                 # 換行檢查（缺 .gitattributes 或有 CRLF 就沒通過）
 python tools/check_env.py                                                     # 環境檢查：uv、git 有沒有裝（只列出 winget 安裝指令，不會自己裝）
 uv sync --locked                                                              # Python 套件：只從 PyPI、照 uv.lock 的指紋安裝
 ```
 
-CI 的檢查一律寫成 Python 指令，不依賴 bash，ubuntu 和 windows 各跑一次；變異測試（mutmut）不支援 Windows，只在 ubuntu 跑。
+CI 的檢查一律寫成 Python 指令，不依賴 bash，ubuntu 和 windows 各跑一次；變異測試（mutmut）只在 ubuntu 跑。
+mutmut 3.9 以上也可以在 Windows 的電腦上跑；比較舊的版本不行，以 GitHub 的結果為準。
 
 變異測試有「沒抓到」的時候：先用白話告訴使用者「哪個行為改壞了也沒人發現」，建議補哪一句規格，由使用者決定。
 規格變異測試（故意改掉規格「」裡的預期值）有「沒抓到」的時候：代表那一句的步驟沒有真的在比對這個值，
@@ -121,6 +123,7 @@ CI 的檢查一律寫成 Python 指令，不依賴 bash，ubuntu 和 windows 各
 CI 的「資安檢查」工作跑 gitleaks（全部歷史的金鑰）、`.env` 檢查、bandit（Python 寫法）、pip-audit（套件漏洞）、zizmor（自動化設定），
 由 `tools/security.py` 整理成白話放進中文報表；每週再檢查一次金鑰和套件漏洞。
 
+- 在自己的電腦上通常只檢查一部分，報表會把沒檢查的標成「⏸️ 這次沒有檢查」：那不是通過，以 GitHub 的結果為準，不可以跟使用者說資安全部通過。
 - 工具沒跑完等於沒通過。報表不可以印出金鑰內容，只寫檔案和行數。
 - 密碼和金鑰不寫進程式：本機放 `.env`（不提交），CI 放 GitHub Secrets，不要請使用者貼在對話裡。
 - 金鑰已經推上 GitHub 時，先請使用者到該服務的後台停用，再處理檔案；只刪掉檔案不夠。
@@ -226,7 +229,7 @@ CI 的「資安檢查」工作跑 gitleaks（全部歷史的金鑰）、`.env` �
 - `ux/設計.json`：畫面與流程設計（使用者用設計工作台做的）
 - `specs/`：規格（使用者的），包含 `specs/畫面.feature`
 - `tests/`：步驟定義與單元測試（你的）
-- `app/`：程式（你的）。[如果改了資料夾名稱，記得同步 pyproject.toml 的 coverage 和 mutmut 設定，並先問使用者]
+- `app/`：程式（你的）。改資料夾名稱前先問使用者，並同步 pyproject.toml 的 coverage 和 mutmut 設定
 - `.claude/hooks/`：`guard.py` 守門員、`test_lock.py` 測試鎖、`shared.py` 兩者共用、`explain.py` 寫確認視窗的白話說明；
   紀錄在 `.git/claude-guard/`、`.claude/guard/`、`.claude/test-lock/`（不提交，AI 不可以改）
 - `.claude/agents/reviewer.md`：審查員，開 PR 前檢查這次的改動，並用白話說明模組
