@@ -1,0 +1,31 @@
+# 資料庫檢查的清單。受守門員保護：AI 要改，先問使用者。
+
+# 程式平常連資料庫用的帳號（不是建表用的那一個）
+app_role = "app_user"
+
+# 程式連上以後，用哪個設定告訴資料庫「現在是哪個客戶」
+setting = "app.tenant_id"
+
+# 檢查用的兩個假客戶，格式要和分客戶的欄位一樣。假資料放在 tests/db/prepare.py
+tenants = ["aaaaaaaa-0000-4000-8000-000000000001", "bbbbbbbb-0000-4000-8000-000000000002"]
+
+# 建表檔案用到要另外安裝的 PostgreSQL 功能時寫在這裡，GitHub 檢查時會先裝好，例如 ["pgvector", "postgis-3"]
+extensions = []
+
+# 大家共用的表（例如方案、縣市）。新增的表沒有寫在這裡或下面，會擋下。
+shared_tables = ["plans"]
+
+# 每個客戶分開的表 = 用哪個欄位分客戶
+# 自己沒有客戶欄位、跟著別張表分的，寫成「自己的欄位 -> 那張表」
+[tenant_tables]
+customers = "id"
+tickets = "customer_id"
+comments = "ticket_id -> tickets"
+
+# 隔離規則除了客戶以外，還要設定別的值（例如使用者）時才寫：分別給兩個客戶用的值
+# [extra_settings]
+# "app.user_id" = ["1", "2"]
+
+# 有客戶欄位、或接到上面那些表，卻真的要大家共用的（例如登入時還不知道是哪個客戶），使用者同意後寫原因：
+# [shared_reasons]
+# members = "登入時要先用信箱找人"

@@ -46,7 +46,8 @@
       "Edit(**/tools/eslint.checks.mjs)",
       "Edit(**/tsconfig*.json)",
       "Edit(**/tools/js_checks.py)",
-      "Edit(**/tools/web_checks.*)"
+      "Edit(**/tools/web_checks.*)",
+      "Edit(**/tools/db_checks.*)"
     ]
   },
   "hooks": {

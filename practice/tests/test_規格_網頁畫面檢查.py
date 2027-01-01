@@ -220,7 +220,7 @@ def _ci():
     saves = [s for s in steps if "upload-artifact" in s and "path: web-results/" in s]
     assert runs and all(f"if: {installed}" in s and "continue-on-error" not in s for s in runs)
     assert saves and all(f"if: always() && {installed}" in s for s in saves)
-    assert "needs: [security, web]" in jobs["check"] and "if: always()" in jobs["check"]
+    assert re.search(r"needs: \[.*\bweb\b.*\]", jobs["check"]) and "if: always()" in jobs["check"]
     assert f"${{{{ {installed} && '--web web-results/web.json' || '' }}}}" in jobs["check"]
 
 

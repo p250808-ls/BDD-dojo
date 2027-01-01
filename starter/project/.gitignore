@@ -19,5 +19,6 @@ node_modules/
 .stryker-tmp/
 js-results/
 web-results/
+db-results/
 .claude/settings.local.json
 .claude/test-lock/

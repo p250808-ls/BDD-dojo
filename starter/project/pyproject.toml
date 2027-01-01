@@ -18,6 +18,10 @@ e2e = [                     # 選配的網頁畫面檢查才用得到（tools/we
     "pytest-playwright>=0.7",
     "axe-playwright-python>=0.1.10",    # 無障礙檢查
 ]
+db = [                      # 選配的資料庫檢查才用得到（tools/db_checks.py）
+    "pytest-bdd>=8",
+    "psycopg[binary]>=3.2",
+]
 security = [
     "bandit>=1.8",          # 找程式裡的資安寫法問題
     "pip-audit>=2.7",       # 找套件的已知漏洞
